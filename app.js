@@ -103,7 +103,7 @@
   const F = { date: 0, pid: 1, rev: 2, sold: 3, ret: 4, comm: 5, logi: 6, stor: 7, acc: 8, pen: 9, acq: 10, ads: 11, comp: 12, pay: 13, serviceLogi: 14 };
   const COST_KEYS = ["comm", "logi", "stor", "acc", "pen", "acq", "serviceLogi"];
   let D = null;           // расшифрованные данные
-  const RANGE = { ord: null, fin: null, report: null, finance: null, analyticsAds: null };
+  const RANGE = { ord: null, fin: null, report: null, finance: null, analyticsSummary: null, analyticsAds: null };
   const DAY = { home: null, fin: null, ord: null }; // выбранный в календаре день (режим «1 день»); null — по умолчанию
   let IX = null;          // индексы
 
@@ -115,7 +115,7 @@
     const finTos = D.stores.filter((s) => s.finTo).map((s) => s.finTo).sort();
     const minOf = (rows) => rows.reduce((m, r) => (r[0] < m ? r[0] : m), today);
     IX = { prod, stores, today, finTo: finTos[0] || addDays(today, -1), finToMax: finTos[finTos.length - 1] || addDays(today, -1), ordMin: minOf(D.orders), finMin: minOf(D.fin) };
-    RANGE.ord = null; RANGE.fin = null; RANGE.report = null; RANGE.finance = null; RANGE.analyticsAds = null;
+    RANGE.ord = null; RANGE.fin = null; RANGE.report = null; RANGE.finance = null; RANGE.analyticsSummary = null; RANGE.analyticsAds = null;
     DAY.home = null; DAY.fin = null; DAY.ord = null; UNIT = null;
   }
   const dayStr = (d) => new Date(d.getTime() + 3 * 3600e3).toISOString().slice(0, 10); // по Москве, как у площадок
@@ -409,22 +409,40 @@
   function demoNote() { return D.demo ? `<div class="demo-note">Выдуманные товары для проверки — это не ваши цифры. <button class="link" data-act="lock">Выйти</button></div>` : ""; }
 
   // ================= Выбор дня (режим «1 день») =================
-  function dayPicker(kind, day, min, max) {
+  function dayPicker(kind, day, min, max, shortcuts = true) {
     return `<div class="day-pick" role="group" aria-label="Выбор дня">
       <button class="btn" data-act="day-step" data-v="${kind}" data-step="-1" ${day <= min ? "disabled" : ""} aria-label="Предыдущий день">←</button>
       <input type="date" data-day="${kind}" value="${day}" min="${min}" max="${max}" aria-label="День">
       <button class="btn" data-act="day-step" data-v="${kind}" data-step="1" ${day >= max ? "disabled" : ""} aria-label="Следующий день">→</button>
-      <button class="btn" data-act="day-set" data-v="${kind}" data-day="${addDays(IX.today, -1)}">Вчера</button>
-      <button class="btn" data-act="day-set" data-v="${kind}" data-day="${IX.today}">Сегодня</button>
+      ${shortcuts ? `<button class="btn" data-act="day-set" data-v="${kind}" data-day="${addDays(IX.today, -1)}">Вчера</button>
+      <button class="btn" data-act="day-set" data-v="${kind}" data-day="${IX.today}">Сегодня</button>` : ""}
     </div>`;
   }
   const clampDay = (d, min, max) => (d < min ? min : d > max ? max : d);
+  const calendarToday = () => D.demo ? IX.today : dayStr(new Date());
+  function quickDays(from, to) {
+    const today = calendarToday();
+    return `<div class="seg period-quick" role="group" aria-label="Быстрый выбор дня">
+      ${[[today, "Сегодня"], [addDays(today, -1), "Вчера"]].map(([date, label]) =>
+        `<button type="button" data-quick-date="${date}" aria-pressed="${date === from && date === to}">${label}</button>`).join("")}
+    </div>`;
+  }
   function rangePicker(kind, from, to, min) {
+    const today = calendarToday();
+    const earliest = min < addDays(today, -1) ? min : addDays(today, -1);
+    from = clampDay(from, earliest, today);
+    to = clampDay(to, earliest, today);
     return `<form class="period-range" data-period-range="${kind}" aria-label="Выбор периода">
-      <label class="field">Начало периода<input name="from" type="date" value="${clampDay(from, min, IX.today)}" min="${min}" max="${IX.today}" required></label>
-      <label class="field">Конец периода<input name="to" type="date" value="${clampDay(to, min, IX.today)}" min="${min}" max="${IX.today}" required></label>
-      <button type="submit" class="btn primary">Применить</button>
-      <p class="rnp-range-error small" role="alert" hidden>Начало периода должно быть раньше конца или совпадать с ним.</p>
+      ${quickDays(from, to)}
+      <details class="period-calendar">
+        <summary>Календарь <span class="muted small">${from === to ? dmy(from) : `${dmy(from)} — ${dmy(to)}`}</span></summary>
+        <div class="period-fields">
+          <label class="field">Начало периода<input name="from" type="date" value="${from}" min="${earliest}" max="${today}" required></label>
+          <label class="field">Конец периода<input name="to" type="date" value="${to}" min="${earliest}" max="${today}" required></label>
+          <button type="submit" class="btn primary">Применить</button>
+          <p class="rnp-range-error small" role="alert" hidden>Начало периода должно быть раньше конца или совпадать с ним.</p>
+        </div>
+      </details>
     </form>`;
   }
   function customPeriod(kind) {
@@ -446,8 +464,8 @@
     renderAnalyticsSummary();
   }
   function renderAnalyticsSummary() {
-    const n = [7, 14, 28].includes(state.view.analyticsSummary) ? state.view.analyticsSummary : 14;
-    const to = IX.today, from = addDays(to, 1 - n);
+    const preset = [7, 14, 28].includes(state.view.analyticsSummary) ? state.view.analyticsSummary : 14;
+    const { n, from, to } = customPeriod("analyticsSummary") || { n: preset, from: addDays(IX.today, 1 - preset), to: IX.today };
     const { rows, T } = ordPeriod(from, to, "all");
     const current = aggOrders(from, to);
     const stores = reportStores();
@@ -465,7 +483,8 @@
     app.innerHTML = `${demoNote()}
       ${sectionHeading("analytics", "summary")}
       <div class="finance-filters">
-        <div class="finance-filter-line">${storeChips()}${seg("analyticsSummary", [[7, "7 дней"], [14, "14 дней"], [28, "28 дней"]], n, "Период")}</div>
+        <div class="finance-filter-line">${storeChips()}${seg("analyticsSummary", [[7, "7 дней"], [14, "14 дней"], [28, "28 дней"]], RANGE.analyticsSummary ? "custom" : preset, "Период")}</div>
+        ${rangePicker("analyticsSummary", from, to, IX.ordMin)}
         <p class="muted small finance-coverage">${dmy(from)} — ${dmy(to)} · По датам оформления заказов</p>
       </div>
       ${metricCards([
@@ -474,11 +493,12 @@
         ["Рентабельность по заказам", pct(T.rent)],
         ["ДРР по заказам", pct(adsIncomplete || T.unpriced ? null : T.drr)]
       ])}
-      ${unavailable.length ? `<p class="banner small">Заказы за сегодня доступны не полностью · ${unavailable.map((s) => esc(s.name)).join(", ")}.</p>` : ""}
+      ${unavailable.length ? `<p class="banner small">Данные о заказах по ${dmy(to)} доступны не полностью · ${unavailable.map((s) => esc(s.name)).join(", ")}.</p>` : ""}
       ${issues.length ? `<p class="banner small">${issues.join(" ")}</p>` : ""}
       <section class="finance-section">
-        <div class="finance-section-head"><h2>Заказы по дням</h2><a href="#/orders" class="btn">Открыть заказы</a></div>
-        ${hasOrders ? `${ordersChart(current.byDay, null, from, to, n)}
+        <div class="finance-section-head"><h2>Заказы ${n === 1 ? "по часам" : "по дням"}</h2><a href="#/orders" class="btn">Открыть заказы</a></div>
+        ${hasOrders ? `${n === 1 ? barChart(Array.from({ length: 24 }, (_, h) => h), ordByTime(from, to, "all", true).sum, null,
+          (h) => `${String(h).padStart(2, "0")}ч`, rub, "Заказы по часам") : ordersChart(current.byDay, null, from, to, n)}
           <p class="muted small finance-note">${int(T.qty)} шт. без отмен · ${int(T.cq)} шт. отменено · ${int(T.covered)} шт. уже связаны с отчётами.</p>` :
           '<p class="muted small finance-note">За этот период данные о заказах недоступны.</p>'}
       </section>`;
@@ -489,6 +509,8 @@
     const { from, to } = RANGE.analyticsAds || { from: addDays(lastDay, -13), to: lastDay };
     const earliest = (D.ads || []).reduce((date, row) => row[0] < date ? row[0] : date, IX.finMin);
     const stores = reportStores();
+    const withoutPerformance = stores.filter((s) => s.mp === "ozon" && s.warnings?.some((warning) =>
+      warning.includes("не подключён Performance API")));
     const group = new Map(stores.map((s) => [s.id, { spend: 0, impressions: 0, clicks: 0, hasSpend: false, hasTraffic: false }]));
     for (const [day, pid, spend, impressions, clicks] of D.ads || []) {
       const row = group.get(storeOf(pid));
@@ -511,6 +533,8 @@
         <div class="finance-filter-line">${storeChips()}</div>
         ${rangePicker("analyticsAds", from, to, earliest < from ? earliest : from)}
       </div>
+      ${withoutPerformance.length ? `<p class="banner small">Рекламный API Ozon Performance не подключён ·
+        ${withoutPerformance.map((s) => esc(s.name)).join(", ")}. Расходы появятся по мере поступления финансовых начислений.</p>` : ""}
       <section class="finance-section">
         <div class="finance-section-head"><h2>Расходы по магазинам</h2></div>
         <div class="tbl-wrap finance-scroll" role="region" aria-label="Реклама по магазинам" tabindex="0">
@@ -766,7 +790,7 @@
       <div class="head-row"><h2>${analytics ? "Данные по товарам" : "Отчёт по товару"}</h2>${seg("fin", [[1, "1 день"], [7, "7 дней"], [14, "14 дней"], [28, "28 дней"], [90, "90 дней"]], RANGE.fin ? "custom" : n, "Период")}</div>
       ${storeChips()}
       ${rangePicker("fin", from, to, IX.finMin)}
-      ${n === 1 && !RANGE.fin ? dayPicker("fin", to, IX.finMin, IX.today) : ""}
+      ${n === 1 && !RANGE.fin ? dayPicker("fin", to, IX.finMin, IX.today, false) : ""}
       <p class="updated">По отчётам площадок за ${n === 1 ? dmy(to) : dm(from) + "–" + dm(to)}. ${D.stores.map((s) => `${esc(s.name)}: по ${dm(s.finTo)}`).join(" · ")}</p>
       ${noReportNote(to)}
       ${!taxRate() ? `<div class="banner small">Налог не указан — прибыль без налога. <a href="#/settings">Указать</a></div>` : ""}
@@ -1180,8 +1204,8 @@
       ${storeChips()}
       ${rangePicker("ord", from, to, IX.ordMin)}
       <div class="ord-ctl">${seg("ord-scheme", [["all", "Все схемы"], ["fbo", "FBO"], ["fbs", "FBS"]], scheme, "Схема")}</div>
-      ${day ? dayPicker("ord", day, IX.ordMin, IX.today) : ""}
-      <p class="updated">${n === 1 ? `За ${dmy(to)}${to === IX.today ? " (день ещё идёт)" : ""}` : `За ${dm(from)}–${dm(to)}`} · % — к ${n === 1 ? dm(pTo) : `${dm(pFrom)}–${dm(pTo)}`}</p>
+      ${day ? dayPicker("ord", day, IX.ordMin, IX.today, false) : ""}
+      <p class="updated">${n === 1 ? `За ${dmy(to)}${to === calendarToday() ? " (день ещё идёт)" : ""}` : `За ${dm(from)}–${dm(to)}`} · % — к ${n === 1 ? dm(pTo) : `${dm(pFrom)}–${dm(pTo)}`}</p>
       <div class="ord-grid">
         <section class="panel ord-kpi">
           <h2>Показатели</h2>
@@ -1251,6 +1275,7 @@
   const REPORT_RATIOS = new Set(["margin", "drr", "roi"]);
   const REPORT_GROUPS = [["day", "По дням"], ["week", "По неделям"], ["month", "По месяцам"]];
   const reportStores = () => D.stores.filter((s) => state.view.stores === "all" || s.id === state.view.stores);
+  const hasReportDates = (from, to) => reportStores().some((s) => s.finTo >= from && (!s.finFrom || s.finFrom <= to));
   const reportAdsMissing = () => reportStores().some((s) => s.mp === "wb" &&
     (s.warnings || []).some((w) => w.startsWith("Реклама WB:")));
   const monthLabel = (date) => new Date(date + "T00:00:00Z").toLocaleDateString("ru-RU", {
@@ -1307,7 +1332,8 @@
       t.margin = t.rev > 0 ? t.profit / t.rev : null;
       t.roi = t.cogs > 0 ? t.profit / t.cogs : null;
       t.drr = !adsMissing && t.rev > 0 ? t.ads / t.rev : null;
-      return { label, from, to, t };
+      const covered = !range || hasReportDates(from, to) || REPORT_ROWS.some(([field]) => t[field]);
+      return { label, from, to, t, covered };
     });
     const total = { rev: 0, comm: 0, logi: 0, stor: 0, acc: 0, pen: 0, acq: 0, ads: 0, comp: 0, pay: 0,
       cogs: 0, missingCostUnits: 0, internal: 0, ownCosts: 0, vat: 0, tax: 0, profit: 0 };
@@ -1320,23 +1346,25 @@
   function renderReport() {
     const kind = state.view.report;
     const { cols, total } = reportData(kind);
-    const cell = (k, v) => REPORT_RATIOS.has(k) ? pct(v) : rub2(v);
+    const hasData = cols.some((column) => column.covered);
+    const coverageNote = RANGE.report ? noReportNote(cols.at(-1).to) : "";
+    const cell = (k, v, covered) => !covered ? "—" : REPORT_RATIOS.has(k) ? pct(v) : rub2(v);
     app.innerHTML = `
       ${demoNote()}
       ${financeHeader("report", cols, kind)}
-      ${financeTotals(total, total.profit, total.margin)}
-      ${financeNotice(total)}
+      ${hasData ? financeTotals(total, total.profit, total.margin) + financeNotice(total) : ""}
+      ${coverageNote || (hasData ? "" : '<p class="banner small">За выбранный период финансовые данные недоступны.</p>')}
       <section class="finance-section">
       <div class="finance-section-head"><h2>Отчёт маркетплейса</h2><button class="btn" data-act="csv-report">Скачать CSV</button></div>
       <div class="tbl-wrap finance-scroll" tabindex="0" role="region" aria-label="Финансовые показатели по периодам">
         <table class="report finance-table">
           <thead><tr><th scope="col">Показатель</th>${cols.map((c) => `<th scope="col">${esc(c.label)}</th>`).join("")}<th scope="col">Весь период</th></tr></thead>
-          <tbody>${REPORT_ROWS.map(([k, l, s]) => `<tr class="${s >= 2 ? "strong" : s === 0 ? "sub" : ""}"><th scope="row">${l} ${metricHelp(k, l, k === "comm" ? "Фактическая комиссия из отчётов о продажах." : k === "logi" ? "Фактическая доставка и возврат заказов по отчётам." : k === "ads" ? "Фактические расходы на рекламу из данных площадок." : undefined)}</th>${cols.map((c) => `<td class="${k === "profit" ? signCls(c.t[k]) : ""}">${cell(k, c.t[k])}</td>`).join("")}<td class="${k === "profit" ? signCls(total[k]) : ""}"><b>${cell(k, total[k])}</b></td></tr>`).join("")}</tbody>
+          <tbody>${REPORT_ROWS.map(([k, l, s]) => `<tr class="${s >= 2 ? "strong" : s === 0 ? "sub" : ""}"><th scope="row">${l} ${metricHelp(k, l, k === "comm" ? "Фактическая комиссия из отчётов о продажах." : k === "logi" ? "Фактическая доставка и возврат заказов по отчётам." : k === "ads" ? "Фактические расходы на рекламу из данных площадок." : undefined)}</th>${cols.map((c) => `<td class="${k === "profit" ? signCls(c.t[k]) : ""}">${cell(k, c.t[k], c.covered)}</td>`).join("")}<td class="${k === "profit" ? signCls(total[k]) : ""}"><b>${cell(k, total[k], hasData)}</b></td></tr>`).join("")}</tbody>
         </table>
       </div>
       <p class="muted small finance-note">Себестоимость считается по дате начисления. «К перечислению» — сумма по данным площадок до себестоимости, НДС и налога.</p>
       </section>
-      <details class="finance-chart"><summary>График выручки и прибыли</summary>${reportBars(cols)}</details>`;
+      ${hasData ? `<details class="finance-chart"><summary>График выручки и прибыли</summary>${reportBars(cols)}</details>` : ""}`;
   }
   function financeHeader(active, cols, kind, rangeKey = active) {
     const from = cols?.[0].from;
@@ -1402,6 +1430,7 @@
       ${financeHeader("finance", cols)}
       ${financeTotals(total, net(totals), total.rev > 0 ? net(totals) / total.rev : null)}
       ${financeNotice(total)}
+      ${RANGE.finance ? noReportNote(cols.at(-1).to) : ""}
       <section class="finance-section">
       <div class="finance-section-head"><h2>Прибыль и убытки по месяцам</h2></div>
       <div class="tbl-wrap finance-scroll" tabindex="0" role="region" aria-label="Прибыль и убытки по месяцам"><table class="report finance-table">
@@ -1418,6 +1447,7 @@
       ${financeHeader("summary", cols, undefined, "finance")}
       ${financeTotals(total, profit, total.rev > 0 ? profit / total.rev : null)}
       ${financeNotice(total)}
+      ${RANGE.finance ? noReportNote(cols.at(-1).to) : ""}
       <section class="finance-section">
         <div class="finance-section-head"><h2>Финансовая сводка по месяцам</h2><a class="btn" href="#/finance">Открыть PnL</a></div>
         <div class="tbl-wrap finance-scroll" tabindex="0" role="region" aria-label="Финансовая сводка по месяцам">
@@ -2050,7 +2080,8 @@
     const presets = [14, 30, 60];
     const preset = presets.includes(Number(q.get("period"))) ? Number(q.get("period")) : 14;
     const requestedEnd = reportDay(q.get("to"));
-    const dateTo = requestedEnd && requestedEnd <= IX.today ? requestedEnd : IX.today;
+    const maxDate = calendarToday();
+    const dateTo = requestedEnd && requestedEnd <= maxDate ? requestedEnd : IX.today;
     const requestedStart = reportDay(q.get("from"));
     const custom = requestedStart && requestedStart <= dateTo;
     const dateFrom = custom ? requestedStart : addDays(dateTo, 1 - preset);
@@ -2183,13 +2214,14 @@
       ${sectionHeading("analytics", "rnp")}
       <div class="head-row"><h2>РНП</h2></div>
       <form class="rnp-filters" id="rnp-filter-form">
+        ${quickDays(dateFrom, dateTo)}
         <label class="field">Площадка или магазин<select id="rnp-scope">
           ${[["all", "Все магазины"], ...[["mp-wb", "Все магазины WB"], ["mp-ozon", "Все магазины Ozon"]].filter(([id]) => D.stores.some((s) => id === "mp-" + s.mp)),
             ...D.stores.map((s) => [s.id, s.name + " · " + mpName(s.mp)])].map(([id, label]) =>
             `<option value="${esc(id)}"${id === scope ? " selected" : ""}>${esc(label)}</option>`).join("")}
         </select></label>
-        <label class="field">Начало периода<input id="rnp-start" type="date" value="${dateFrom}" max="${IX.today}" required></label>
-        <label class="field">Конец периода<input id="rnp-end" type="date" value="${dateTo}" max="${IX.today}" required></label>
+        <label class="field">Начало периода<input id="rnp-start" name="from" type="date" value="${dateFrom}" max="${maxDate}" required></label>
+        <label class="field">Конец периода<input id="rnp-end" name="to" type="date" value="${dateTo}" max="${maxDate}" required></label>
         <label class="field">Быстрый период<select id="rnp-period">
           <option value="custom"${custom ? " selected" : ""}>Свой период</option>
           ${presets.map((n) => `<option value="${n}"${!custom && n === preset ? " selected" : ""}>${n} дней</option>`).join("")}
@@ -2591,7 +2623,9 @@
     const { cols, total } = reportData(state.view.report);
     const out = [["Показатель", ...cols.map((c) => c.label), "Весь период"]];
     const value = (key, item) => REPORT_RATIOS.has(key) && item[key] != null ? item[key] * 100 : item[key];
-    for (const [k, l] of REPORT_ROWS) out.push([l, ...cols.map((c) => value(k, c.t)), value(k, total)]);
+    const hasData = cols.some((column) => column.covered);
+    for (const [k, l] of REPORT_ROWS) out.push([l, ...cols.map((c) => c.covered ? value(k, c.t) : null),
+      hasData ? value(k, total) : null]);
     download(`unitka-otchet-${todayIso()}.csv`, csv(out), "text/csv;charset=utf-8");
   }
 
@@ -2622,6 +2656,17 @@
   });
 
   document.addEventListener("click", (e) => {
+    const shortcut = e.target.closest("button[data-quick-date]");
+    if (shortcut) {
+      const form = shortcut.form;
+      const date = shortcut.dataset.quickDate;
+      form.elements.from.value = date;
+      form.elements.to.value = date;
+      const preset = form.querySelector("#rnp-period");
+      if (preset) preset.value = "custom";
+      form.requestSubmit();
+      return;
+    }
     const b = e.target.closest("[data-act]");
     if (b) {
       const act = b.dataset.act, v = b.dataset.v;

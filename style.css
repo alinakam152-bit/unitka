@@ -282,7 +282,7 @@ tr.r-loss td { background: color-mix(in srgb, var(--loss-soft) 45%, transparent)
   background: #eee6fa;
   overflow-wrap: anywhere;
 }
-.rnp-filters, .rnp-import, .period-range {
+.rnp-filters, .rnp-import, .period-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(148px, 100%), 1fr));
   gap: 8px 12px;
@@ -292,8 +292,23 @@ tr.r-loss td { background: color-mix(in srgb, var(--loss-soft) 45%, transparent)
 .rnp-filters .field, .rnp-import .field, .period-range .field { min-width: 0; }
 .rnp-filters :is(select, input[type="date"]), .rnp-import :is(select, input[type="file"]) { width: 100%; min-width: 0; }
 .rnp-filters input[type="date"], .period-range input[type="date"] { width: 100%; min-width: 0; min-height: 48px; border: 1px solid #c4cedb; border-radius: 9px; padding: 6px; font: inherit; background: var(--sheet); }
-.period-range { max-width: 560px; }
-.rnp-filters button[type="submit"], .period-range button[type="submit"] { min-height: 42px; }
+.period-range { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px 12px; margin: 10px 0; }
+.period-quick { flex: 0 0 auto; }
+.rnp-filters .period-quick { grid-column: 1 / -1; justify-self: start; }
+.period-calendar { flex: 1 1 300px; min-width: 0; max-width: 560px; }
+.period-calendar summary {
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-small);
+  background: var(--sheet);
+  cursor: pointer;
+  font-weight: 600;
+}
+.period-calendar summary span { display: inline-block; margin-left: 4px; font-weight: 400; }
+.period-fields { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; margin: 8px 0 0; }
+.rnp-filters button[type="submit"] { min-height: 42px; }
+.period-fields button[type="submit"] { min-height: 48px; }
 .rnp-range-error { grid-column: 1 / -1; color: var(--loss); margin: 0; }
 .rnp-article { grid-column: 1 / -1; max-width: 560px; }
 .rnp-check { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; font-size: .85rem; }
@@ -541,8 +556,6 @@ table.report { border-collapse: collapse; width: 100%; min-width: 720px; }
 .finance-filter-line .seg.scroll { margin-bottom: 0; }
 .finance-filter-line .seg button { padding-inline: 10px; }
 .finance-filters .period-range, .finance-coverage { margin: 0; }
-.finance-filters .period-range { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
-.finance-filters .period-range button { min-height: 48px; }
 .finance-totals {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -607,7 +620,8 @@ table.report { border-collapse: collapse; width: 100%; min-width: 720px; }
     font-size: .82rem;
   }
   .finance-filters, .finance-section { padding: 10px; }
-  .finance-filters .period-range { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .period-range { width: 100%; }
+  .period-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .finance-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .finance-totals > div { padding: 9px 10px; }
   .finance-table :is(th, td) { padding-inline: 9px; }
