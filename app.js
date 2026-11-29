@@ -103,7 +103,7 @@
   const F = { date: 0, pid: 1, rev: 2, sold: 3, ret: 4, comm: 5, logi: 6, stor: 7, acc: 8, pen: 9, acq: 10, ads: 11, comp: 12, pay: 13, serviceLogi: 14 };
   const COST_KEYS = ["comm", "logi", "stor", "acc", "pen", "acq", "serviceLogi"];
   let D = null;           // расшифрованные данные
-  const RANGE = { ord: null, fin: null };
+  const RANGE = { ord: null, fin: null, report: null, finance: null };
   const DAY = { home: null, fin: null, ord: null }; // выбранный в календаре день (режим «1 день»); null — по умолчанию
   let IX = null;          // индексы
 
@@ -115,7 +115,7 @@
     const finTos = D.stores.filter((s) => s.finTo).map((s) => s.finTo).sort();
     const minOf = (rows) => rows.reduce((m, r) => (r[0] < m ? r[0] : m), today);
     IX = { prod, stores, today, finTo: finTos[0] || addDays(today, -1), finToMax: finTos[finTos.length - 1] || addDays(today, -1), ordMin: minOf(D.orders), finMin: minOf(D.fin) };
-    RANGE.ord = null; RANGE.fin = null;
+    RANGE.ord = null; RANGE.fin = null; RANGE.report = null; RANGE.finance = null;
     DAY.home = null; DAY.fin = null; DAY.ord = null; UNIT = null;
   }
   const dayStr = (d) => new Date(d.getTime() + 3 * 3600e3).toISOString().slice(0, 10); // по Москве, как у площадок
@@ -1089,9 +1089,18 @@
     ["drr", "ДРР (реклама ÷ выручка)", 3], ["roi", "ROI (прибыль ÷ себестоимость)", 3]
   ];
   const REPORT_RATIOS = new Set(["margin", "drr", "roi"]);
+  const REPORT_GROUPS = [["day", "По дням"], ["week", "По неделям"], ["month", "По месяцам"]];
+  const FINANCE_LINKS = [
+    ["report", "#/report", "Отчёт маркетплейса"],
+    ["finance", "#/finance", "Прибыли и убытки"],
+    ["journal", "#/finance/operations", "Расходы и доходы"]
+  ];
   const reportStores = () => D.stores.filter((s) => state.view.stores === "all" || s.id === state.view.stores);
   const reportAdsMissing = () => reportStores().some((s) => s.mp === "wb" &&
     (s.warnings || []).some((w) => w.startsWith("Реклама WB:")));
+  const monthLabel = (date) => new Date(date + "T00:00:00Z").toLocaleDateString("ru-RU", {
+    month: "long", year: "numeric", timeZone: "UTC"
+  });
   function periodsFor(kind, to) {
     const out = [];
     if (kind === "day") {
@@ -1109,14 +1118,30 @@
       for (let i = 0; i < 3; i++) {
         const s = `${y}-${String(m).padStart(2, "0")}-01`;
         const e0 = addDays(`${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, "0")}-01`, -1);
-        out.unshift([s, e0 > to ? to : e0, new Date(s + "T00:00:00Z").toLocaleDateString("ru-RU", { month: "long", year: "numeric", timeZone: "UTC" })]);
+        out.unshift([s, e0 > to ? to : e0, monthLabel(s)]);
         m--; if (!m) { m = 12; y--; }
       }
     }
     return out;
   }
-  function reportData(kind, end = IX.finToMax) {
-    const per = periodsFor(kind, end);
+  function periodsInRange(kind, { from, to }) {
+    const periods = [];
+    for (let start = from; start <= to;) {
+      const date = new Date(start + "T00:00:00Z");
+      let end = start;
+      if (kind === "week") end = addDays(start, (7 - date.getUTCDay()) % 7);
+      if (kind === "month") {
+        end = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
+      }
+      if (end > to) end = to;
+      const label = kind === "month" ? monthLabel(start) : start === end ? dm(start) : `${dm(start)}–${dm(end)}`;
+      periods.push([start, end, label]);
+      start = addDays(end, 1);
+    }
+    return periods;
+  }
+  function reportData(kind, end = IX.finToMax, range = RANGE.report) {
+    const per = range ? periodsInRange(kind, range) : periodsFor(kind, end);
     const adsMissing = reportAdsMissing();
     const cols = per.map(([from, to, label]) => {
       const fin = aggFin(from, to, { allocate: false });
@@ -1143,34 +1168,58 @@
     const cell = (k, v) => REPORT_RATIOS.has(k) ? pct(v) : rub2(v);
     app.innerHTML = `
       ${demoNote()}
-      <div class="head-row"><h1>Отчёт маркетплейса</h1>${seg("report", [["day", "По дням"], ["week", "По неделям"], ["month", "По месяцам"]], kind, "Разбивка")}</div>
-      ${storeChips()}
-      <p class="updated">Данные отчётов: ${D.stores.map((s) => `${esc(s.name)} по ${dm(s.finTo)}`).join(" · ")}. Последний столбец может быть неполным.</p>
-      <div class="report-chart">${reportBars(cols)}</div>
-      <div class="list-head"><h2>Сводные данные</h2><div class="btn-row"><a class="btn" href="#/finance">Финансы и PnL</a><button class="btn" data-act="csv-report">Скачать CSV</button></div></div>
+      ${financeHeader("report", cols, kind)}
+      ${financeTotals(total, total.profit, total.margin)}
       ${financeNotice(total)}
-      <div class="tbl-wrap scroll-x">
-        <table class="report">
+      <section class="finance-section">
+      <div class="finance-section-head"><h2>Отчёт маркетплейса</h2><button class="btn" data-act="csv-report">Скачать CSV</button></div>
+      <div class="tbl-wrap finance-scroll" tabindex="0" role="region" aria-label="Финансовые показатели по периодам">
+        <table class="report finance-table">
           <thead><tr><th scope="col">Показатель</th>${cols.map((c) => `<th scope="col">${esc(c.label)}</th>`).join("")}<th scope="col">Весь период</th></tr></thead>
           <tbody>${REPORT_ROWS.map(([k, l, s]) => `<tr class="${s >= 2 ? "strong" : s === 0 ? "sub" : ""}"><th scope="row">${l} ${metricHelp(k, l, k === "comm" ? "Фактическая комиссия из отчётов о продажах." : k === "logi" ? "Фактическая доставка и возврат заказов по отчётам." : k === "ads" ? "Фактические расходы на рекламу из данных площадок." : undefined)}</th>${cols.map((c) => `<td class="${k === "profit" ? signCls(c.t[k]) : ""}">${cell(k, c.t[k])}</td>`).join("")}<td class="${k === "profit" ? signCls(total[k]) : ""}"><b>${cell(k, total[k])}</b></td></tr>`).join("")}</tbody>
         </table>
       </div>
-      <p class="muted small">Расходы показаны положительными числами. Себестоимость считается по дате начисления. «К перечислению» — сумма по данным площадок до себестоимости, НДС и налога.</p>`;
+      <p class="muted small finance-note">Себестоимость считается по дате начисления. «К перечислению» — сумма по данным площадок до себестоимости, НДС и налога.</p>
+      </section>
+      <details class="finance-chart"><summary>График выручки и прибыли</summary>${reportBars(cols)}</details>`;
+  }
+  function financeHeader(active, cols, kind) {
+    const links = FINANCE_LINKS.map(([page, href, label]) =>
+      `<a href="${href}"${page === active ? ' aria-current="page"' : ""}>${label}</a>`).join("");
+    const from = cols?.[0].from;
+    return `<div class="finance-heading"><h1>Финансы</h1>
+      <nav class="finance-tabs" aria-label="Разделы финансов">${links}</nav></div>
+      <div class="finance-filters">
+        <div class="finance-filter-line">${storeChips()}${kind ? seg("report", REPORT_GROUPS, kind, "Разбивка") : ""}</div>
+        ${cols ? rangePicker(active, from, cols.at(-1).to, from < IX.finMin ? from : IX.finMin) : ""}
+        ${cols && RANGE[active] ? `<button type="button" class="btn ghost" data-act="finance-reset" data-v="${active}">Сбросить период</button>` : ""}
+        ${cols ? `<p class="muted small finance-coverage">Данные отчётов · ${reportStores().map((s) =>
+          `${esc(s.name)} ${s.finTo ? "по " + dm(s.finTo) : "(нет данных)"}`).join(", ")}</p>` : ""}
+      </div>`;
+  }
+  function financeTotals(t, profit, margin) {
+    return `<dl class="finance-totals">
+      <div><dt>Выручка</dt><dd>${rub2(t.rev)}</dd></div>
+      <div class="finance-highlight"><dt>Чистая прибыль</dt><dd class="${signCls(profit)}">${rub2(profit)}</dd></div>
+      <div><dt>Рентабельность</dt><dd>${pct(margin)}</dd></div>
+      <div><dt>ДРР</dt><dd>${pct(t.drr)}</dd></div>
+    </dl>`;
   }
   function financeNotice(total) {
     const reasons = [
-      total.missingCostUnits && `себестоимость отсутствует для ${int(total.missingCostUnits)} шт. продаж или возвратов`,
-      reportAdsMissing() && "API WB не отдал полные данные по рекламе",
-      !Number.isFinite(state.tax.rate) ? "налог не задан" : "налог и НДС оценены по начислениям площадок"
+      total.missingCostUnits && `Нет себестоимости для ${int(total.missingCostUnits)} ед. проданных или возвращённых товаров.`,
+      reportAdsMissing() && "API WB передал неполные данные по рекламе.",
+      !Number.isFinite(state.tax.rate) ? "Налог не задан." : "Налог и НДС оценены по начислениям площадок."
     ].filter(Boolean);
-    return `<p class="banner small">Расчёт прибыли предварительный. ${reasons.join(" · ")}</p>`;
+    return `<p class="banner small">Расчёт прибыли предварительный. ${reasons.join(" ")}</p>`;
   }
 
-  function renderFinance() {
-    const { cols, total } = reportData("month", IX.today);
+  function renderFinance(parts) {
     const ledgerField = D.demo ? "demoLedger" : "ledger";
     const ledger = state[ledgerField];
     const visible = ledger.filter((op) => state.view.stores === "all" || state.view.stores === op.store);
+    if (parts[1] === "operations") return renderFinanceJournal(ledgerField, ledger, visible);
+    const { cols, total } = reportData("month", IX.today, RANGE.finance);
     const income = (ops) => ops.reduce((sum, op) => sum + Math.max(0, op.amount), 0);
     const expenses = (ops) => ops.reduce((sum, op) => sum - Math.min(0, op.amount), 0);
     const months = cols.map((column) => {
@@ -1190,21 +1239,26 @@
       ["Чистая прибыль", net, true], ["Маржа", (m) => m.t.rev > 0 ? net(m) / m.t.rev : null, false, pct],
       ["ДРР", (m) => m.t.drr, false, pct]
     ];
-    const journal = visible.toSorted((a, b) => b.date.localeCompare(a.date));
     app.innerHTML = `${demoNote()}
-      <div class="head-row"><h1>Финансы</h1><a class="btn" href="#/report">Отчёт маркетплейса</a></div>
-      ${storeChips()}
-      <h2>Прибыль и убытки по месяцам</h2>
+      ${financeHeader("finance", cols)}
+      ${financeTotals(total, net(totals), total.rev > 0 ? net(totals) / total.rev : null)}
       ${financeNotice(total)}
-      <p class="muted small">Данные площадок по ${dmy(IX.finToMax)}. Налоги в таблице относятся к начислениям площадок. Общие операции видны в сводке по всем магазинам.</p>
-      <div class="tbl-wrap scroll-x"><table class="report">
+      <section class="finance-section">
+      <div class="finance-section-head"><h2>Прибыль и убытки по месяцам</h2></div>
+      <div class="tbl-wrap finance-scroll" tabindex="0" role="region" aria-label="Прибыль и убытки по месяцам"><table class="report finance-table">
         <thead><tr><th scope="col">Показатель</th>${months.map(({ label }) => `<th scope="col">${esc(label)}</th>`).join("")}<th scope="col">Весь период</th></tr></thead>
         <tbody>${rows.map(([label, value, strong, format = rub2]) => `<tr${strong ? ' class="strong"' : ""}>
           <th scope="row">${label}</th>${[...months, totals].map((m) => `<td>${format(value(m))}</td>`).join("")}</tr>`).join("")}</tbody>
       </table></div>
-      <section class="panel finance-journal">
-        <h2>Косвенные расходы и доходы</h2>
-        <p class="muted small">Операции учитываются по их дате. Записи хранятся в этом браузере и входят в копию данных «Юнитки».</p>
+      <p class="muted small finance-note">Налоги относятся к начислениям площадок. Общие операции видны в сводке по всем магазинам.</p>
+      </section>`;
+  }
+  function renderFinanceJournal(ledgerField, ledger, visible) {
+    const journal = visible.toSorted((a, b) => b.date.localeCompare(a.date));
+    app.innerHTML = `${demoNote()}
+      ${financeHeader("journal")}
+      <section class="finance-section">
+        <div class="finance-section-head"><h2>Косвенные расходы и доходы</h2></div>
         <form id="finance-entry" class="finance-form">
           <label class="field">Дата<input name="date" type="date" value="${IX.today}" required></label>
           <label class="field">Магазин<select name="store"><option value="">Общие по бизнесу</option>${D.stores.map((s) => `<option value="${esc(s.id)}"${s.id === state.view.stores ? " selected" : ""}>${esc(s.name)} · ${mpName(s.mp)}</option>`).join("")}</select></label>
@@ -1213,12 +1267,13 @@
           <label class="field">Сумма, ₽<input name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
           <button type="submit" class="btn primary">Добавить операцию</button>
         </form>
-        <div class="tbl-wrap scroll-x"><table class="report"><thead><tr>
+        <div class="tbl-wrap finance-scroll" tabindex="0" role="region" aria-label="Журнал операций"><table class="report finance-table finance-journal"><thead><tr>
           ${["Дата", "Магазин", "Статья", "Сумма", "Действие"].map((label) => `<th scope="col">${label}</th>`).join("")}
         </tr></thead><tbody>${journal.map((op) => `<tr><th scope="row">${dmy(op.date)}</th>
           <td>${esc(op.store ? IX.stores.get(op.store)?.name ?? op.store : "Общие по бизнесу")}</td><td>${esc(op.category)}</td>
           <td class="${signCls(op.amount)}">${rub2(op.amount)}</td><td><button type="button" class="btn" data-op="${esc(op.id)}">Изменить</button></td></tr>`).join("")
           || '<tr><td colspan="5">Записей пока нет</td></tr>'}</tbody></table></div>
+        <p class="muted small finance-note">Записи хранятся в этом браузере и входят в копию данных «Юнитки».</p>
       </section>`;
     const form = app.querySelector("#finance-entry");
     let editing = null;
@@ -2395,6 +2450,7 @@
       if (act === "day-set") { DAY[v] = b.dataset.day; return render(); }
       if (act === "day-step") { const cur = app.querySelector(`input[data-day="${v}"]`); if (cur) { DAY[v] = addDays(cur.value, Number(b.dataset.step)); return render(); } }
       if (act === "abc" || act === "report") { state.view[act] = v; save(); return render(); }
+      if (act === "finance-reset") { RANGE[v] = null; return render(); }
       if (act === "ord-scheme") { state.view.ordScheme = v; save(); return render(); }
       if (act === "ord-unit") { state.view.ordUnit = v; save(); return render(); }
       if (act === "sort") {
