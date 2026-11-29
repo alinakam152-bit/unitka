@@ -27,8 +27,8 @@
     ]
   },
   "checked": {
-    "rates": "2026-11-28T14:42+05:00",
-    "news": "2026-11-28T14:42+05:00"
+    "rates": "2026-11-29T08:49+05:00",
+    "news": "2026-11-29T08:49+05:00"
   },
   "news": {
     "source": "Google Новости",
@@ -37,6 +37,12 @@
         "mp": "wb",
         "label": "Wildberries",
         "items": [
+          {
+            "title": "Селлерам Wildberries запретили поставки почти на все склады",
+            "source": "Вёрстка",
+            "link": "https://news.google.com/rss/articles/CBMiigFBVV95cUxQeEZTRVVOa1lpdzk1OVJ4ZFVKcjlzSmJsUGZYMEVneFVYaTdfQ001LVRZVFdLS1RiSUxkaVJET2VPSTV4R2hMRWsyb042NGw1bE9kdGtURW4xRUFxSWY5MkpDM2VRWXZ0cFJYNUtpRWNkLVJZakx5dk5NbXBhTjJ3VEszcFJuWTFNZ1E?oc=5",
+            "date": "2026-11-27T23:55+05:00"
+          },
           {
             "title": "Массовый отток селлеров с маркетплейсов: почему это произошло и как мы изменили подход к торговле, убрав главные риски",
             "source": "Sostav.ru",
@@ -48,12 +54,6 @@
             "source": "Економічна правда",
             "link": "https://news.google.com/rss/articles/CBMiugFBVV95cUxQZ3dRTWNZT2ZUMFZpNTZ2cDRPcjlrXzJWNGM1RXZ3TGNPVFJDNWFGRUtPY3VXTU5NUTlaNUFDWjNxTnJYSHZRQWVEejRTT3JXV0VWRkM3bzhmWmRLWTZ2SHB6ZVliNnp2SzFWVWJTY1RoMmxHenNCWnZfbGVDTjduOE12XzQydFZIVlZBeFFtbXpiZ1lHR1RpS0RhZTFYZDVSdmRzWFdLY3YzYlZXRHRjSGJzQkl6S2p4RlHSAcYBQVVfeXFMTnpCUkhBcHRGUWpxQ25qSXo0dWdkcDlpWVlIVW00Zkpuckh6ZDBFOFdrMHlENldCUjQ2bnEzeDM0MjhqclZqZXk3eTRHNjlYcmRxVERyUEhRNWNPT0ptZDFmSWhmSUdkcGg1LXNHX09oUkJrUGVTVXZYSUViWE9qSFNRaWdMQ0VTOGh1NG1oMVE0OXVHZE1xUkVGMG1zMHJMUmtTUGFCalUzTVI5THk3VTY0QUN6NmNycnpGd3dMTEJaR0Y4SFpB?oc=5",
             "date": "2026-11-25T16:35+05:00"
-          },
-          {
-            "title": "«WB нас просто кинул». Селлеры массово жалуются на невыплату Wildberries компенсаций за сгоревшие товары",
-            "source": "Русская служба The Moscow Times",
-            "link": "https://news.google.com/rss/articles/CBMivgFBVV95cUxQdHpDSk9WbUtERG5Qa2gyV0JYa1RSM3lzaEpzMVIyU0d2RHY5Z191Zl9VMlQ5Nm10QTYwUFlPdWlBOVRJS3JNM0wweFNjck82OXBTUF9GUWJoODFsdXFKTHVWcHNzeGZjZ1Zhd25aNEZ6RzhaWE5JQVV1cF9PVU1VMGIzOVRIRVlIZ1NUY2NzSXd5YTZ3NTRFNnZGVlY4bU9OMnNDaF9hT3FRaFNSZGZUdWZZbUJja1JqLXVHMTBR?oc=5",
-            "date": "2026-11-25T16:03+05:00"
           }
         ]
       },
@@ -62,27 +62,27 @@
         "label": "Ozon",
         "items": [
           {
-            "title": "Ozon начал выдавать селлерам справки о пострадавших после атак товарах",
-            "source": "Т-Бизнес секреты",
-            "link": "https://news.google.com/rss/articles/CBMieEFVX3lxTE1GS3Q4X1dWS3JYWWM0MkZOcnlOZmtMVmJtWVJxVUZGMXE5TTBqUGVHNDgyT1FRNEhwSnE4dnU5bEc4cEkzcjdweGpGbVVBNnNYZHMzSHNRZTlGN2dFa1VqVnlNZ0hsNTBCdlpIYktOdVJ4VlB4aDFnRA?oc=5",
-            "date": "2026-11-26T12:29+05:00"
+            "title": "Отзыв об акции Озон «100% за обзор»",
+            "source": "Банки.ру",
+            "link": "https://news.google.com/rss/articles/CBMiVkFVX3lxTFAtWndseXpuN1FxTTZVWWFCX0F6VU5kMkVONXMyYjQxYlZyRWFxdllma2tfMHhHcUFwN0sxSFk3WDducVZJbHJnLWZXRlE4ZmNNSGJhelF3?oc=5",
+            "date": "2026-11-28T05:40+05:00"
+          },
+          {
+            "title": "Ozon запретил продавцам скидки в рублях, теперь только проценты",
+            "source": "Techora.ru",
+            "link": "https://news.google.com/rss/articles/CBMigwFBVV95cUxQX0xJSGFlV1RBcHh4ay1sdzljZjQyUVc0WWNHZ0Z0Wk1UNkFRdjFBY0xRTXVlUzNuNmVKcGtOejV4VFVzUS1TTlA1Y01iMU5aRE5jZXpBLUI2VjdNSGRCTWV4NnVQajhSWm9DTXI1RlNicGpHOXZlUDhnXzRySklzUWw3Yw?oc=5",
+            "date": "2026-11-26T07:40+05:00"
           },
           {
             "title": "Ozon начал выдавать справки селлерам, пострадавшим от атак беспилотников",
             "source": "Frank Media",
             "link": "https://news.google.com/rss/articles/CBMiQkFVX3lxTFBGcjBjVFI4S2M1ckNhNHpocUs3MVEwQWw4UzZaYnVfRDhDb0xmTUx0LWdQQkZPQUtvcG4xX0Jfam1Wdw?oc=5",
             "date": "2026-11-25T20:33+05:00"
-          },
-          {
-            "title": "20 рекламных постов и охота за скидками: рабочий день контент-менеджера проекта с товарами Ozon из Екатеринбурга",
-            "source": "Т—Ж",
-            "link": "https://news.google.com/rss/articles/CBMiiwFBVV95cUxNQnVPRjNEUWxDRzFQc3RkLXFPSVJ4bzd0RDNfYnJ6SFZGNVo3Y3M3V05kMjJQSUQ3Ny12b0FyX3lSQTE3ZGdTR1NWbGhqWjJYQWZQWjZSaER2ZDlFLVRxM1htZHZvY0dEbTNHNTZya3V2dVJOUU9SOVZzSHFib1NLMjBLYlhMZmxhT1R3?oc=5",
-            "date": "2026-11-25T15:38+05:00"
           }
         ]
       }
     ]
   },
-  "updated_at": "2026-11-28T14:42+05:00",
+  "updated_at": "2026-11-29T08:49+05:00",
   "errors": []
 }
