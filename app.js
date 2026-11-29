@@ -19,7 +19,7 @@
     thresholds: { margin: 15, drr: 20 },        // принято: 15% и 20%
     internal: 0,                                // свои расходы, ₽ на 1 шт (упаковка, фулфилмент…)
     pulstat: { inputs: {}, products: {} },
-    view: { home: 28, fin: 28, ord: 1, ordScheme: "all", ordUnit: "rub", profitSort: "profit", profitDir: -1, abc: "profit", report: "week", stores: "all" }
+    view: { home: 28, analyticsSummary: 14, fin: 28, ord: 1, ordScheme: "all", ordUnit: "rub", profitSort: "profit", profitDir: -1, abc: "profit", report: "week", stores: "all" }
   };
   const PULSTAT_INPUTS = [
     ["vat", "НДС, %", 0], ["tax", "УСН, %", 6], ["acquiring", "Эквайринг, %", 1.5],
@@ -103,7 +103,7 @@
   const F = { date: 0, pid: 1, rev: 2, sold: 3, ret: 4, comm: 5, logi: 6, stor: 7, acc: 8, pen: 9, acq: 10, ads: 11, comp: 12, pay: 13, serviceLogi: 14 };
   const COST_KEYS = ["comm", "logi", "stor", "acc", "pen", "acq", "serviceLogi"];
   let D = null;           // расшифрованные данные
-  const RANGE = { ord: null, fin: null, report: null, finance: null };
+  const RANGE = { ord: null, fin: null, report: null, finance: null, analyticsAds: null };
   const DAY = { home: null, fin: null, ord: null }; // выбранный в календаре день (режим «1 день»); null — по умолчанию
   let IX = null;          // индексы
 
@@ -115,7 +115,7 @@
     const finTos = D.stores.filter((s) => s.finTo).map((s) => s.finTo).sort();
     const minOf = (rows) => rows.reduce((m, r) => (r[0] < m ? r[0] : m), today);
     IX = { prod, stores, today, finTo: finTos[0] || addDays(today, -1), finToMax: finTos[finTos.length - 1] || addDays(today, -1), ordMin: minOf(D.orders), finMin: minOf(D.fin) };
-    RANGE.ord = null; RANGE.fin = null; RANGE.report = null; RANGE.finance = null;
+    RANGE.ord = null; RANGE.fin = null; RANGE.report = null; RANGE.finance = null; RANGE.analyticsAds = null;
     DAY.home = null; DAY.fin = null; DAY.ord = null; UNIT = null;
   }
   const dayStr = (d) => new Date(d.getTime() + 3 * 3600e3).toISOString().slice(0, 10); // по Москве, как у площадок
@@ -268,10 +268,15 @@
     nav.hidden = false;
     const { parts, q } = route();
     const page = parts[0] || "home";
-    const activeNav = { item: "profit", finance: "report" }[page] || page;
-    nav.querySelectorAll("a").forEach((a) => a.classList.toggle("on", a.dataset.nav === activeNav));
+    const activeNav = { orders: "analytics", rnp: "analytics", item: "finance", profit: "finance", report: "finance" }[page] || page;
+    nav.querySelectorAll("a").forEach((a) => {
+      const active = a.dataset.nav === activeNav;
+      a.classList.toggle("on", active);
+      if (active) a.setAttribute("aria-current", "true");
+      else a.removeAttribute("aria-current");
+    });
     const fn = { home: renderHome, orders: renderOrders, products: renderProducts, profit: renderProfit, item: renderItem,
-      report: renderReport, finance: renderFinance, rnp: renderRnp, settings: renderSettings }[page] || renderHome;
+      analytics: renderAnalytics, report: renderReport, finance: renderFinance, rnp: renderRnp, settings: renderSettings }[page] || renderHome;
     fn(parts, q);
   }
   window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); });
@@ -368,10 +373,38 @@
   function storeChips() {
     const cur = state.view.stores;
     const btn = (id, label, mp) => `<button data-act="store" data-v="${esc(id)}" aria-pressed="${cur === id}">${mp ? chip(mp) : ""}${esc(label)}</button>`;
-    return `<div class="seg scroll" role="group" aria-label="Магазин">${btn("all", "Все магазины")}${D.stores.map((s) => btn(s.id, s.name, s.mp)).join("")}</div>`;
+    return `<div class="seg scroll store-chips" role="group" aria-label="Магазин">${btn("all", "Все магазины")}${D.stores.map((s) => btn(s.id, s.name, s.mp)).join("")}</div>
+      <label class="field store-select">Магазин<select data-store-select>
+        <option value="all"${cur === "all" ? " selected" : ""}>Все магазины</option>
+        ${D.stores.map((s) => `<option value="${esc(s.id)}"${cur === s.id ? " selected" : ""}>${mpName(s.mp)} · ${esc(s.name)}</option>`).join("")}
+      </select></label>`;
   }
   function seg(act, opts, cur, label) {
     return `<div class="seg" role="group" aria-label="${esc(label || "")}">${opts.map(([v, l]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${String(cur) === String(v)}">${l}</button>`).join("")}</div>`;
+  }
+  const ANALYTICS_LINKS = [
+    ["summary", "#/analytics", "Сводка"],
+    ["stock", "#/analytics/stock", "Склад МП"],
+    ["ads", "#/analytics/ads", "Реклама"],
+    ["orders", "#/orders", "Заказы"],
+    ["products", "#/analytics/products", "Данные по товарам"],
+    ["rnp", "#/rnp", "РНП"]
+  ];
+  const FINANCE_LINKS = [
+    ["summary", "#/finance/summary", "Сводка"],
+    ["report", "#/report", "Отчёт маркетплейса"],
+    ["journal", "#/finance/operations", "Расходы и доходы"],
+    ["finance", "#/finance", "PnL · Прибыли и убытки"],
+    ["product", "#/profit", "Отчёт по товару"]
+  ];
+  function sectionHeading(section, active) {
+    const links = section === "analytics" ? ANALYTICS_LINKS : FINANCE_LINKS;
+    const label = section === "analytics" ? "Разделы аналитики" : "Разделы финансов";
+    const heading = section === "analytics" ? "Аналитика" : "Финансы";
+    return `<div class="section-heading"><h1>${heading}</h1>
+      <nav class="section-tabs" aria-label="${label}">${links.map(([page, href, title]) =>
+        `<a href="${href}"${page === active ? ' aria-current="page"' : ""}>${title}</a>`).join("")}</nav>
+    </div>`;
   }
   function demoNote() { return D.demo ? `<div class="demo-note">Выдуманные товары для проверки — это не ваши цифры. <button class="link" data-act="lock">Выйти</button></div>` : ""; }
 
@@ -405,6 +438,105 @@
     return late.length ? `<p class="banner small">Отчётов за ${dmy(day)} пока нет: ${late.map((st) => `${esc(st.name)} (отчёты по ${dm(st.finTo)})`).join(", ")}. ${orders ? "Расходы из этих отчётов за день ещё не вошли." : "Их цифры за этот день не вошли."}</p>` : "";
   }
   const afterTaxNote = () => (taxRate() || vatShare() ? `<p class="muted small">Рентабельность и ROI посчитаны от прибыли после ${[vatShare() ? `НДС ${state.vat}%` : "", taxRate() ? `налога ${state.tax.rate}%` : ""].filter(Boolean).join(" и ")}.</p>` : "");
+
+  function renderAnalytics(parts, q) {
+    if (parts[1] === "stock") return renderProducts(parts, q);
+    if (parts[1] === "products") return renderProfit(parts, q);
+    if (parts[1] === "ads") return renderAnalyticsAds();
+    renderAnalyticsSummary();
+  }
+  function renderAnalyticsSummary() {
+    const n = [7, 14, 28].includes(state.view.analyticsSummary) ? state.view.analyticsSummary : 14;
+    const to = IX.today, from = addDays(to, 1 - n);
+    const { rows, T } = ordPeriod(from, to, "all");
+    const current = aggOrders(from, to);
+    const stores = reportStores();
+    const hasOrders = rows.length > 0 || stores.some((s) => s.updatedAt &&
+      dayStr(new Date(s.updatedAt)) >= from && !s.warnings?.some((w) => w.startsWith("Заказы")));
+    const unavailable = stores.filter((s) => !s.updatedAt || dayStr(new Date(s.updatedAt)) < to ||
+      s.warnings?.some((w) => /^(Заказы|Показаны прошлые данные)/.test(w)));
+    const adsIncomplete = reportAdsMissing() || stores.some((s) => s.mp === "ozon" && (!s.finTo || s.finTo < to));
+    const issues = [
+      T.unpriced > 0 && `Для ${int(T.unpriced)} шт. заказов отсутствует цена.`,
+      rows.some((r) => r.noCost || r.noHist) && "Для части товаров не хватает себестоимости или истории расходов.",
+      !Number.isFinite(state.tax.rate) && "Налог не задан.",
+      adsIncomplete && "Данные по рекламным расходам за период неполные."
+    ].filter(Boolean);
+    app.innerHTML = `${demoNote()}
+      ${sectionHeading("analytics", "summary")}
+      <div class="finance-filters">
+        <div class="finance-filter-line">${storeChips()}${seg("analyticsSummary", [[7, "7 дней"], [14, "14 дней"], [28, "28 дней"]], n, "Период")}</div>
+        <p class="muted small finance-coverage">${dmy(from)} — ${dmy(to)} · По датам оформления заказов</p>
+      </div>
+      ${metricCards([
+        ["Заказано без отмен", hasOrders && (T.qty === 0 || T.unpriced < T.qty) ? rub2(T.sum) : "—"],
+        ["Прогноз прибыли", T.qty > 0 ? rub2(T.profit) : "—", true, T.profit],
+        ["Рентабельность по заказам", pct(T.rent)],
+        ["ДРР по заказам", pct(adsIncomplete || T.unpriced ? null : T.drr)]
+      ])}
+      ${unavailable.length ? `<p class="banner small">Заказы за сегодня доступны не полностью · ${unavailable.map((s) => esc(s.name)).join(", ")}.</p>` : ""}
+      ${issues.length ? `<p class="banner small">${issues.join(" ")}</p>` : ""}
+      <section class="finance-section">
+        <div class="finance-section-head"><h2>Заказы по дням</h2><a href="#/orders" class="btn">Открыть заказы</a></div>
+        ${hasOrders ? `${ordersChart(current.byDay, null, from, to, n)}
+          <p class="muted small finance-note">${int(T.qty)} шт. без отмен · ${int(T.cq)} шт. отменено · ${int(T.covered)} шт. уже связаны с отчётами.</p>` :
+          '<p class="muted small finance-note">За этот период данные о заказах недоступны.</p>'}
+      </section>`;
+  }
+
+  function renderAnalyticsAds() {
+    const lastDay = addDays(IX.today, -1);
+    const { from, to } = RANGE.analyticsAds || { from: addDays(lastDay, -13), to: lastDay };
+    const earliest = (D.ads || []).reduce((date, row) => row[0] < date ? row[0] : date, IX.finMin);
+    const stores = reportStores();
+    const group = new Map(stores.map((s) => [s.id, { spend: 0, impressions: 0, clicks: 0, hasSpend: false, hasTraffic: false }]));
+    for (const [day, pid, spend, impressions, clicks] of D.ads || []) {
+      const row = group.get(storeOf(pid));
+      if (!row || IX.stores.get(storeOf(pid))?.mp !== "wb" || day < from || day > to) continue;
+      if (Number.isFinite(spend)) { row.spend += spend; row.hasSpend = true; }
+      if (Number.isFinite(impressions) && Number.isFinite(clicks)) {
+        row.impressions += impressions; row.clicks += clicks; row.hasTraffic = true;
+      }
+    }
+    for (const fin of D.fin) {
+      const id = storeOf(fin[F.pid]);
+      const row = group.get(id);
+      if (!row || IX.stores.get(id)?.mp !== "ozon" || fin[F.date] < from || fin[F.date] > to) continue;
+      if (Number.isFinite(fin[F.ads])) { row.spend += fin[F.ads]; row.hasSpend = true; }
+    }
+    app.innerHTML = `${demoNote()}
+      ${sectionHeading("analytics", "ads")}
+      <div class="head-row"><h2>Реклама</h2></div>
+      <div class="finance-filters">
+        <div class="finance-filter-line">${storeChips()}</div>
+        ${rangePicker("analyticsAds", from, to, earliest < from ? earliest : from)}
+      </div>
+      <section class="finance-section">
+        <div class="finance-section-head"><h2>Расходы по магазинам</h2></div>
+        <div class="tbl-wrap finance-scroll" role="region" aria-label="Реклама по магазинам" tabindex="0">
+          <table class="report finance-table overview-table">
+            <thead><tr>${["Магазин", "Расход", "Показы", "Клики", "CTR", "Покрытие периода"].map((label) => `<th scope="col">${label}</th>`).join("")}</tr></thead>
+            <tbody>${stores.map((s) => {
+              const row = group.get(s.id);
+              const wb = s.mp === "wb";
+              const updated = s.updatedAt && dayStr(new Date(s.updatedAt));
+              const first = wb ? updated && addDays(updated, -90) : s.finFrom || s.finTo && addDays(s.finTo, -89);
+              const last = wb ? updated && addDays(updated, -1) : s.finTo;
+              const sourceFailed = s.warnings?.some((w) => wb ? w.startsWith("Реклама WB:") : /^(Финансы|Показаны прошлые данные)/.test(w));
+              const hasCoverage = first && last && first <= to && last >= from && !sourceFailed && (!wb || Array.isArray(D.ads));
+              const complete = hasCoverage && first <= from && last >= to;
+              const traffic = row.hasTraffic || wb && complete && !row.hasSpend;
+              return `<tr><th scope="row">${chip(s.mp)} ${esc(s.name)}</th>
+                <td>${row.hasSpend || hasCoverage ? rub2(row.spend) : "—"}</td>
+                <td>${int(traffic ? row.impressions : null)}</td><td>${int(traffic ? row.clicks : null)}</td>
+                <td>${pct(traffic && row.impressions > 0 ? row.clicks / row.impressions : null)}</td>
+                <td>${complete ? "Весь период" : hasCoverage ? `${dm(first > from ? first : from)}–${dm(last < to ? last : to)}` : row.hasSpend ? "Неполные данные" : "Нет данных"}</td></tr>`;
+            }).join("") || '<tr><td colspan="6">Нет магазинов</td></tr>'}</tbody>
+          </table>
+        </div>
+        <p class="muted small finance-note">WB — статистика API «Продвижение». Ozon — расходы из финансовых начислений. Прочерк означает, что показатель недоступен.</p>
+      </section>`;
+  }
 
   // ================= Главная =================
   function renderHome() {
@@ -522,6 +654,8 @@
   let listLimit = 50;
   function renderProducts(parts, q) {
     if (q.get("store")) { state.view.stores = q.get("store"); }
+    const warehouse = parts[0] === "analytics";
+    const href = warehouse ? "#/analytics/stock" : "#/products";
     const tab = q.get("tab") || "all", selling = q.get("selling") === "1", search = (q.get("s") || "").toLowerCase();
     const ord = aggOrders(addDays(IX.today, -27), IX.today);
     let list = D.products.filter((p) => storeOk(p.pid));
@@ -532,17 +666,22 @@
     if (selling) list = list.filter((p) => { const o = ord.byP.get(p.pid); return o && o.qty - o.cq > 0; });
     if (search) list = list.filter((p) => (p.name + " " + p.offerId + " " + p.sku).toLowerCase().includes(search));
     list.sort((a, b) => (st(b) ?? -1) - (st(a) ?? -1));
-    const tabLink = (t, l, n) => `<a href="#/products?tab=${t}" class="${tab === t ? "on" : ""}">${l} <span class="cnt">${n}</span></a>`;
+    const tabLink = (t, l, n) => `<a href="${href}?tab=${t}" class="${tab === t ? "on" : ""}">${l} <span class="cnt">${n}</span></a>`;
     const shown = list.slice(0, listLimit);
-    const noStocks = D.stores.filter((s) => (state.view.stores === "all" || s.id === state.view.stores) && !storeHasStocks(s.id));
+    const stores = reportStores();
+    const noStocks = stores.filter((s) => !storeHasStocks(s.id));
+    const partial = warehouse ? stores.filter((s) => storeHasStocks(s.id) && (s.stockPartial || s.warnings?.some((w) => /^Остатки.*WB:/.test(w)))) : [];
 
     app.innerHTML = `
       ${demoNote()}
-      <div class="head-row"><h1>Список товаров</h1><button class="btn" data-act="csv-products">Скачать CSV</button></div>
+      ${warehouse ? sectionHeading("analytics", "stock") : ""}
+      <div class="head-row">${warehouse ? "<h2>Склад МП</h2>" : "<h1>Список товаров</h1>"}<button class="btn" data-act="csv-products">Скачать CSV</button></div>
       ${storeChips()}
       <nav class="tabs">${tabLink("all", "Все", counts.all)}${tabLink("in", "В наличии", counts.in)}${tabLink("out", "Нет в наличии", counts.out)}</nav>
-      ${selling ? `<p class="banner small">Показаны только товары с заказами за 28 дней. <a href="#/products?tab=${tab}">Показать все</a></p>` : ""}
+      ${selling ? `<p class="banner small">Показаны только товары с заказами за 28 дней. <a href="${href}?tab=${tab}">Показать все</a></p>` : ""}
+      ${warehouse && stores.some((s) => storeHasStocks(s.id)) ? `<p class="updated">Последние остатки по магазинам · ${stores.filter((s) => s.updatedAt && storeHasStocks(s.id)).map((s) => `${esc(s.name)} за ${dmy(dayStr(new Date(s.updatedAt)))}`).join(" · ")}</p>` : ""}
       ${noStocks.length ? `<p class="banner small">Нет остатков по магазинам: ${noStocks.map((s) => "«" + esc(s.name) + "»").join(", ")}. ${noStocks.some((s) => s.mp === "wb") ? "Для WB нужен доступ ключа «Аналитика»." : ""}</p>` : ""}
+      ${partial.length ? `<p class="banner small">Остатки получены частично · ${partial.map((s) => esc(s.name)).join(", ")}. В таблице показаны полученные количества.</p>` : ""}
       <div class="search"><input type="search" id="search" placeholder="Артикул или название" value="${esc(q.get("s") || "")}" aria-label="Поиск по артикулу или названию"></div>
       <div class="tbl-wrap">
         <table class="items plist">
@@ -553,7 +692,7 @@
               <td><div class="name">${thumb(p)}<div><b>${esc(p.name)}</b><span class="muted small">${esc(p.offerId)} · ${esc(p.sku)}</span></div></div></td>
               <td data-l="Магазин">${chip(p.mp)} ${esc(storeName(p.store))}</td>
               <td data-l="Категория" class="col-cat">${esc(p.category || "—")}</td>
-              <td data-l="Остаток" class="${s && s.fbo + s.fbs === 0 ? "num-loss" : ""}">${s ? int(s.fbo + s.fbs) + " шт" : "—"}${s && s.fbs ? `<span class="muted small"> FBO ${int(s.fbo)} / FBS ${int(s.fbs)}</span>` : ""}</td>
+              <td data-l="Остаток" class="${s && s.fbo + s.fbs === 0 ? "num-loss" : ""}">${s ? int(s.fbo + s.fbs) + " шт" : "—"}${s && (warehouse || s.fbs) ? `<span class="muted small"> FBO ${int(s.fbo)} / FBS ${int(s.fbs)}</span>` : ""}</td>
               <td data-l="Заказы 28 дн.">${o ? int(o.qty - o.cq) + " шт" : "0"}</td>
               <td data-l="Цена">${rub(p.price)}</td></tr>`;
           }).join("") || `<tr><td colspan="6" class="muted">Ничего не нашлось</td></tr>`}</tbody>
@@ -561,7 +700,7 @@
       </div>
       ${list.length > shown.length ? `<div class="more"><button class="btn" data-act="more">Показать ещё (${list.length - shown.length})</button></div>` : ""}`;
     const s = app.querySelector("#search");
-    s.addEventListener("change", () => { const qq = new URLSearchParams(route().q); s.value ? qq.set("s", s.value) : qq.delete("s"); location.hash = "#/products?" + qq; });
+    s.addEventListener("change", () => { const qq = new URLSearchParams(route().q); s.value ? qq.set("s", s.value) : qq.delete("s"); location.hash = href + (qq.size ? "?" + qq : ""); });
   }
 
   // ================= Прибыль по товарам + ABC =================
@@ -585,12 +724,23 @@
     return { rows, leftovers: fin.leftovers.map((l) => calc("*" + l.storeId, l)) };
   }
   function renderProfit(parts, q) {
+    const analytics = parts[0] === "analytics";
+    const href = analytics ? "#/analytics/products" : "#/profit";
+    const search = (q.get("s") || "").trim();
+    const searchKey = search.toLowerCase();
+    const linkTo = (key, value) => {
+      const query = new URLSearchParams(q);
+      if (value) query.set(key, value);
+      else query.delete(key);
+      return href + (query.size ? "?" + query : "");
+    };
     const { n, from, to } = finPeriod();
     const { rows, leftovers } = profitRows();
     const filter = q.get("filter") || "";
     const v = state.view;
     let list = rows;
     if (filter) list = rows.filter((r) => r.flags.includes(filter));
+    if (searchKey) list = list.filter(({ p }) => [p.offerId, p.sku, p.name].some((v) => String(v ?? "").toLowerCase().includes(searchKey)));
     const abcKey = v.abc === "rev" ? "abc_rev" : "abc_profit";
     const abcLetter = q.get("abc");
     if (abcLetter) list = list.filter((r) => r[abcKey] === abcLetter);
@@ -612,7 +762,8 @@
 
     app.innerHTML = `
       ${demoNote()}
-      <div class="head-row"><h1>Прибыль по товарам</h1>${seg("fin", [[1, "1 день"], [7, "7 дней"], [14, "14 дней"], [28, "28 дней"], [90, "90 дней"]], RANGE.fin ? "custom" : n, "Период")}</div>
+      ${analytics ? sectionHeading("analytics", "products") : sectionHeading("finance", "product")}
+      <div class="head-row"><h2>${analytics ? "Данные по товарам" : "Отчёт по товару"}</h2>${seg("fin", [[1, "1 день"], [7, "7 дней"], [14, "14 дней"], [28, "28 дней"], [90, "90 дней"]], RANGE.fin ? "custom" : n, "Период")}</div>
       ${storeChips()}
       ${rangePicker("fin", from, to, IX.finMin)}
       ${n === 1 && !RANGE.fin ? dayPicker("fin", to, IX.finMin, IX.today) : ""}
@@ -630,12 +781,12 @@
       ${(taxRate() || vatShare()) && D.stores.some((st) => st.mp === "ozon" && (v.stores === "all" || v.stores === st.id)) ? `<p class="banner small">Налог и НДС Ozon оценены по выручке из начислений. Для сверки с LiteStat нужна налоговая база из отчёта реализации.</p>` : ""}
       <section class="abc">
         <div class="abc-head"><h2>ABC-анализ</h2>${seg("abc", [["profit", "По прибыли"], ["rev", "По выручке"]], v.abc, "ABC")}</div>
-        <div class="abc-cards">${["A", "B", "C"].map((L) => `<a class="abc-card ${L}${abcLetter === L ? " on" : ""}" href="#/profit?abc=${abcLetter === L ? "" : L}">
+        <div class="abc-cards">${["A", "B", "C"].map((L) => `<a class="abc-card ${L}${abcLetter === L ? " on" : ""}" href="${esc(linkTo("abc", abcLetter === L ? "" : L))}">
           <b>Товары ${L}</b><span>${abcSum[L][0]} шт · ${pct(abcSum[L][1] / abcTotal)} ${v.abc === "rev" ? "выручки" : "прибыли"}</span></a>`).join("")}</div>
         <p class="muted small">A — товары, которые дают 80% ${v.abc === "rev" ? "выручки" : "прибыли"}, B — следующие 15%, C — остальные 5% и убыточные.</p>
       </section>
       <div class="list-head">
-        <h2>${filter ? `Фильтр: ${fNames[filter] || filter} <a class="small" href="#/profit">сбросить</a>` : `Товары <span class="muted small">${list.length}</span>`}</h2>
+        <h2>${filter ? `Фильтр: ${esc(fNames[filter] || filter)} <a class="small" href="${esc(linkTo("filter", ""))}">сбросить</a>` : `Товары <span class="muted small">${list.length}</span>`}</h2>
         <div class="btn-row">
           <label class="sort-mobile"><select data-act="sort-select" aria-label="Сортировка">
             ${cols.map(([k, l]) => [-1, 1].map((d) => `<option value="${k}:${d}" ${key === k && dir === d ? "selected" : ""}>${l} ${d > 0 ? "↑" : "↓"}</option>`).join("")).join("")}
@@ -643,6 +794,9 @@
           <button class="btn" data-act="csv-profit">Скачать CSV</button>
         </div>
       </div>
+      <form class="search" id="product-report-search">
+        <input type="search" name="term" aria-label="Поиск по артикулу или названию" placeholder="Артикул или название" value="${esc(search)}">
+      </form>
       <div class="legend"><span>🔴 в минусе</span><span>🟡 рентабельность ниже ${state.thresholds.margin}%</span><span>🟠 ДРР выше ${state.thresholds.drr}%</span><span>⚪ нет себестоимости</span><span>📣 реклама без выкупов</span></div>
       <div class="tbl-wrap">
         <table class="items">
@@ -657,11 +811,15 @@
               <td data-l="ROI">${pct(c.roi)}</td>
               <td data-l="ДРР">${pct(c.drr)}</td>
               <td data-l="ABC"><span class="abc-l ${c[abcKey]}">${c[abcKey]}</span></td>
-            </tr>`).join("") || `<tr><td colspan="7" class="muted">За этот период продаж нет</td></tr>`}</tbody>
+            </tr>`).join("") || `<tr><td colspan="8" class="muted">${search || filter || abcLetter ? "Товары по этому фильтру не найдены" : "За этот период продаж нет"}</td></tr>`}</tbody>
         </table>
       </div>
       ${list.length > shown.length ? `<div class="more"><button class="btn" data-act="more">Показать ещё (${list.length - shown.length})</button></div>` : ""}
       ${leftovers.length ? `<p class="muted small">Начисления магазинов без привязки к товару (учтены в общем итоге): ${leftovers.map((l) => `${esc(storeName(l.storeId))} ${rub(l.profit)}`).join(", ")}.</p>` : ""}`;
+    const form = app.querySelector("#product-report-search");
+    const submit = () => { location.hash = linkTo("s", form.elements.term.value.trim()); };
+    form.addEventListener("submit", (event) => { event.preventDefault(); submit(); });
+    form.elements.term.addEventListener("search", submit);
   }
 
   // ================= Карточка товара =================
@@ -688,8 +846,9 @@
     const ord = aggOrders(addDays(IX.today, -27), IX.today).byP;
     app.innerHTML = `
       ${demoNote()}
+      ${sectionHeading("finance", "product")}
       <a class="btn ghost back" href="#/profit">← Назад к списку</a>
-      <div class="item-head">${thumb(p, true)}<div><h1>${esc(p.name)}</h1>
+      <div class="item-head">${thumb(p, true)}<div><h2>${esc(p.name)}</h2>
         <p class="muted small">${esc(p.offerId)} · ${esc(p.category || "")} · по отчётам за ${dm(from)}–${dm(to)}</p></div></div>
       <div class="cols">${list.map(({ x, a }) => itemPanel(x, a ? calc(x.pid, a) : null, ord.get(x.pid))).join("")}</div>`;
     list.forEach(({ x, a }) => {
@@ -1016,7 +1175,8 @@
     const noCost = rows.filter((r) => r.noCost).length, noHist = rows.filter((r) => r.noHist).length;
     app.innerHTML = `
       ${demoNote()}
-      <div class="head-row"><h1>Заказы</h1>${seg("ord", [[1, "1 день"], [7, "7 дней"], [14, "14 дней"], [28, "28 дней"]], RANGE.ord ? "custom" : n, "Период")}</div>
+      ${sectionHeading("analytics", "orders")}
+      <div class="head-row"><h2>Заказы</h2>${seg("ord", [[1, "1 день"], [7, "7 дней"], [14, "14 дней"], [28, "28 дней"]], RANGE.ord ? "custom" : n, "Период")}</div>
       ${storeChips()}
       ${rangePicker("ord", from, to, IX.ordMin)}
       <div class="ord-ctl">${seg("ord-scheme", [["all", "Все схемы"], ["fbo", "FBO"], ["fbs", "FBS"]], scheme, "Схема")}</div>
@@ -1090,11 +1250,6 @@
   ];
   const REPORT_RATIOS = new Set(["margin", "drr", "roi"]);
   const REPORT_GROUPS = [["day", "По дням"], ["week", "По неделям"], ["month", "По месяцам"]];
-  const FINANCE_LINKS = [
-    ["report", "#/report", "Отчёт маркетплейса"],
-    ["finance", "#/finance", "Прибыли и убытки"],
-    ["journal", "#/finance/operations", "Расходы и доходы"]
-  ];
   const reportStores = () => D.stores.filter((s) => state.view.stores === "all" || s.id === state.view.stores);
   const reportAdsMissing = () => reportStores().some((s) => s.mp === "wb" &&
     (s.warnings || []).some((w) => w.startsWith("Реклама WB:")));
@@ -1183,27 +1338,25 @@
       </section>
       <details class="finance-chart"><summary>График выручки и прибыли</summary>${reportBars(cols)}</details>`;
   }
-  function financeHeader(active, cols, kind) {
-    const links = FINANCE_LINKS.map(([page, href, label]) =>
-      `<a href="${href}"${page === active ? ' aria-current="page"' : ""}>${label}</a>`).join("");
+  function financeHeader(active, cols, kind, rangeKey = active) {
     const from = cols?.[0].from;
-    return `<div class="finance-heading"><h1>Финансы</h1>
-      <nav class="finance-tabs" aria-label="Разделы финансов">${links}</nav></div>
+    return `${sectionHeading("finance", active)}
       <div class="finance-filters">
         <div class="finance-filter-line">${storeChips()}${kind ? seg("report", REPORT_GROUPS, kind, "Разбивка") : ""}</div>
-        ${cols ? rangePicker(active, from, cols.at(-1).to, from < IX.finMin ? from : IX.finMin) : ""}
-        ${cols && RANGE[active] ? `<button type="button" class="btn ghost" data-act="finance-reset" data-v="${active}">Сбросить период</button>` : ""}
+        ${cols ? rangePicker(rangeKey, from, cols.at(-1).to, from < IX.finMin ? from : IX.finMin) : ""}
+        ${cols && RANGE[rangeKey] ? `<button type="button" class="btn ghost" data-act="finance-reset" data-v="${rangeKey}">Сбросить период</button>` : ""}
         ${cols ? `<p class="muted small finance-coverage">Данные отчётов · ${reportStores().map((s) =>
           `${esc(s.name)} ${s.finTo ? "по " + dm(s.finTo) : "(нет данных)"}`).join(", ")}</p>` : ""}
       </div>`;
   }
+  function metricCards(metrics) {
+    return `<dl class="finance-totals">${metrics.map(([label, value, highlight, signedValue]) =>
+      `<div${highlight ? ' class="finance-highlight"' : ""}><dt>${label}</dt>
+        <dd${signedValue == null ? "" : ` class="${signCls(signedValue)}"`}>${value}</dd></div>`).join("")}</dl>`;
+  }
   function financeTotals(t, profit, margin) {
-    return `<dl class="finance-totals">
-      <div><dt>Выручка</dt><dd>${rub2(t.rev)}</dd></div>
-      <div class="finance-highlight"><dt>Чистая прибыль</dt><dd class="${signCls(profit)}">${rub2(profit)}</dd></div>
-      <div><dt>Рентабельность</dt><dd>${pct(margin)}</dd></div>
-      <div><dt>ДРР</dt><dd>${pct(t.drr)}</dd></div>
-    </dl>`;
+    return metricCards([["Выручка", rub2(t.rev)], ["Чистая прибыль", rub2(profit), true, profit],
+      ["Рентабельность", pct(margin)], ["ДРР", pct(t.drr)]]);
   }
   function financeNotice(total) {
     const reasons = [
@@ -1214,11 +1367,7 @@
     return `<p class="banner small">Расчёт прибыли предварительный. ${reasons.join(" ")}</p>`;
   }
 
-  function renderFinance(parts) {
-    const ledgerField = D.demo ? "demoLedger" : "ledger";
-    const ledger = state[ledgerField];
-    const visible = ledger.filter((op) => state.view.stores === "all" || state.view.stores === op.store);
-    if (parts[1] === "operations") return renderFinanceJournal(ledgerField, ledger, visible);
+  function financePnlData(visible) {
     const { cols, total } = reportData("month", IX.today, RANGE.finance);
     const income = (ops) => ops.reduce((sum, op) => sum + Math.max(0, op.amount), 0);
     const expenses = (ops) => ops.reduce((sum, op) => sum - Math.min(0, op.amount), 0);
@@ -1231,6 +1380,16 @@
     const gross = ({ t }) => t.profit + t.vat + t.tax;
     const operating = (m) => gross(m) + m.income - m.expenses;
     const net = (m) => operating(m) - m.t.vat - m.t.tax;
+    return { cols, total, months, totals, gross, operating, net };
+  }
+  function renderFinance(parts) {
+    const ledgerField = D.demo ? "demoLedger" : "ledger";
+    const ledger = state[ledgerField];
+    const visible = ledger.filter((op) => state.view.stores === "all" || state.view.stores === op.store);
+    if (parts[1] === "operations") return renderFinanceJournal(ledgerField, ledger, visible);
+    const data = financePnlData(visible);
+    if (parts[1] === "summary") return renderFinanceSummary(data);
+    const { cols, total, months, totals, gross, operating, net } = data;
     const rows = [
       ["Выручка", (m) => m.t.rev], ["Прямые расходы", ({ t }) => t.rev + t.comp - gross({ t })],
       ["Компенсации", (m) => m.t.comp], ["Валовая прибыль", gross, true],
@@ -1251,6 +1410,27 @@
           <th scope="row">${label}</th>${[...months, totals].map((m) => `<td>${format(value(m))}</td>`).join("")}</tr>`).join("")}</tbody>
       </table></div>
       <p class="muted small finance-note">Налоги относятся к начислениям площадок. Общие операции видны в сводке по всем магазинам.</p>
+      </section>`;
+  }
+  function renderFinanceSummary({ cols, total, months, totals, net }) {
+    const profit = net(totals);
+    app.innerHTML = `${demoNote()}
+      ${financeHeader("summary", cols, undefined, "finance")}
+      ${financeTotals(total, profit, total.rev > 0 ? profit / total.rev : null)}
+      ${financeNotice(total)}
+      <section class="finance-section">
+        <div class="finance-section-head"><h2>Финансовая сводка по месяцам</h2><a class="btn" href="#/finance">Открыть PnL</a></div>
+        <div class="tbl-wrap finance-scroll" tabindex="0" role="region" aria-label="Финансовая сводка по месяцам">
+          <table class="report finance-table overview-table">
+            <thead><tr>${["Месяц", "Выручка", "Чистая прибыль", "Рентабельность", "ДРР"].map((label) => `<th scope="col">${label}</th>`).join("")}</tr></thead>
+            <tbody>${months.map((m) => {
+              const result = net(m);
+              return `<tr><th scope="row">${esc(m.label)}</th><td>${rub2(m.t.rev)}</td>
+                <td class="${signCls(result)}">${rub2(result)}</td><td>${pct(m.t.rev > 0 ? result / m.t.rev : null)}</td><td>${pct(m.t.drr)}</td></tr>`;
+            }).join("")}</tbody>
+          </table>
+        </div>
+        <p class="muted small finance-note">Чистая прибыль учитывает операции из «Расходов и доходов». Общие операции входят в итог по всем магазинам.</p>
       </section>`;
   }
   function renderFinanceJournal(ledgerField, ledger, visible) {
@@ -2000,7 +2180,8 @@
     const weekday = new Intl.DateTimeFormat("ru-RU", { weekday: "short", timeZone: "UTC" });
     app.innerHTML = `
       ${demoNote()}
-      <div class="head-row"><h1>РНП</h1></div>
+      ${sectionHeading("analytics", "rnp")}
+      <div class="head-row"><h2>РНП</h2></div>
       <form class="rnp-filters" id="rnp-filter-form">
         <label class="field">Площадка или магазин<select id="rnp-scope">
           ${[["all", "Все магазины"], ...[["mp-wb", "Все магазины WB"], ["mp-ozon", "Все магазины Ozon"]].filter(([id]) => D.stores.some((s) => id === "mp-" + s.mp)),
@@ -2415,6 +2596,17 @@
   }
 
   // ================= События =================
+  function selectStore(id) {
+    state.view.stores = id;
+    listLimit = 50;
+    save();
+    const { parts, q } = route();
+    if (q.has("store")) {
+      q.delete("store");
+      location.hash = "#/" + parts.join("/") + (q.size ? "?" + q : "");
+    }
+    render();
+  }
   const fileJson = document.getElementById("file-json"), fileCost = document.getElementById("file-cost");
   fileJson.addEventListener("change", () => { const f = fileJson.files[0]; if (f) f.text().then(importJson); fileJson.value = ""; });
   fileCost.addEventListener("change", async () => {
@@ -2442,9 +2634,9 @@
       }
       if (act === "demo") return openDemo();
       if (act === "lock") { D = null; IX = null; location.hash = "#/"; return render(); }
-      if (act === "store") { state.view.stores = v; listLimit = 50; save(); const r = route(); r.q.delete("store"); location.hash = "#/" + r.parts.join("/") + (String(r.q) ? "?" + r.q : ""); return render(); }
-      if (act === "home" || act === "fin" || act === "ord") {
-        if (act !== "home") RANGE[act] = null;
+      if (act === "store") return selectStore(v);
+      if (["home", "analyticsSummary", "fin", "ord"].includes(act)) {
+        if (act in RANGE) RANGE[act] = null;
         state.view[act] = Number(v); listLimit = 50; save(); return render();
       }
       if (act === "day-set") { DAY[v] = b.dataset.day; return render(); }
@@ -2501,6 +2693,7 @@
     if (form) form.querySelector('[role="alert"]').hidden = true;
   });
   document.addEventListener("change", (e) => {
+    if (e.target.matches("select[data-store-select]")) return selectStore(e.target.value);
     if (e.target.matches("input[data-day]") && e.target.value) { DAY[e.target.dataset.day] = e.target.value; return render(); }
     if (e.target.matches('[data-act="sort-select"]')) { const [k, d] = e.target.value.split(":"); state.view.profitSort = k; state.view.profitDir = Number(d); save(); render(); }
   });
