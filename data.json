@@ -27,8 +27,8 @@
     ]
   },
   "checked": {
-    "rates": "2026-11-29T08:49+05:00",
-    "news": "2026-11-29T08:49+05:00"
+    "rates": "2026-11-29T14:44+05:00",
+    "news": "2026-11-29T14:44+05:00"
   },
   "news": {
     "source": "Google Новости",
@@ -37,6 +37,12 @@
         "mp": "wb",
         "label": "Wildberries",
         "items": [
+          {
+            "title": "Фиолетовая корона: экосистема и банк Вайлдберриз",
+            "source": "Банки.ру",
+            "link": "https://news.google.com/rss/articles/CBMiVkFVX3lxTFBFamJoRVE2UEVRNDNManlGcEwwZUpGd0dxN1hzamJkdkVmdnZxOS1nbmk1UVhlQ2pGZTdDelluTVZfS0VMVFdiY2NmU285NmlhSmg3NUNB?oc=5",
+            "date": "2026-11-28T08:43+05:00"
+          },
           {
             "title": "Селлерам Wildberries запретили поставки почти на все склады",
             "source": "Вёрстка",
@@ -48,12 +54,6 @@
             "source": "Sostav.ru",
             "link": "https://news.google.com/rss/articles/CBMiUkFVX3lxTFAwSnN2MG1NdGRGYVlHQWRtRWdXSGQ1RjJiOGs3VXNaZ05aU0NzNEJ6alFjSWNVb1JKbXl4T29rMmNtSERobENvRmpsNTFDZGYxRUE?oc=5",
             "date": "2026-11-26T19:45+05:00"
-          },
-          {
-            "title": "\"Wildberries просто бросил\": в России продавцы массово жалуются на невыплату компенсаций",
-            "source": "Економічна правда",
-            "link": "https://news.google.com/rss/articles/CBMiugFBVV95cUxQZ3dRTWNZT2ZUMFZpNTZ2cDRPcjlrXzJWNGM1RXZ3TGNPVFJDNWFGRUtPY3VXTU5NUTlaNUFDWjNxTnJYSHZRQWVEejRTT3JXV0VWRkM3bzhmWmRLWTZ2SHB6ZVliNnp2SzFWVWJTY1RoMmxHenNCWnZfbGVDTjduOE12XzQydFZIVlZBeFFtbXpiZ1lHR1RpS0RhZTFYZDVSdmRzWFdLY3YzYlZXRHRjSGJzQkl6S2p4RlHSAcYBQVVfeXFMTnpCUkhBcHRGUWpxQ25qSXo0dWdkcDlpWVlIVW00Zkpuckh6ZDBFOFdrMHlENldCUjQ2bnEzeDM0MjhqclZqZXk3eTRHNjlYcmRxVERyUEhRNWNPT0ptZDFmSWhmSUdkcGg1LXNHX09oUkJrUGVTVXZYSUViWE9qSFNRaWdMQ0VTOGh1NG1oMVE0OXVHZE1xUkVGMG1zMHJMUmtTUGFCalUzTVI5THk3VTY0QUN6NmNycnpGd3dMTEJaR0Y4SFpB?oc=5",
-            "date": "2026-11-25T16:35+05:00"
           }
         ]
       },
@@ -68,21 +68,21 @@
             "date": "2026-11-28T05:40+05:00"
           },
           {
+            "title": "Ozon начал выдавать селлерам справки о пострадавших после атак товарах",
+            "source": "Т-Бизнес секреты",
+            "link": "https://news.google.com/rss/articles/CBMieEFVX3lxTE1GS3Q4X1dWS3JYWWM0MkZOcnlOZmtMVmJtWVJxVUZGMXE5TTBqUGVHNDgyT1FRNEhwSnE4dnU5bEc4cEkzcjdweGpGbVVBNnNYZHMzSHNRZTlGN2dFa1VqVnlNZ0hsNTBCdlpIYktOdVJ4VlB4aDFnRA?oc=5",
+            "date": "2026-11-26T12:29+05:00"
+          },
+          {
             "title": "Ozon запретил продавцам скидки в рублях, теперь только проценты",
             "source": "Techora.ru",
             "link": "https://news.google.com/rss/articles/CBMigwFBVV95cUxQX0xJSGFlV1RBcHh4ay1sdzljZjQyUVc0WWNHZ0Z0Wk1UNkFRdjFBY0xRTXVlUzNuNmVKcGtOejV4VFVzUS1TTlA1Y01iMU5aRE5jZXpBLUI2VjdNSGRCTWV4NnVQajhSWm9DTXI1RlNicGpHOXZlUDhnXzRySklzUWw3Yw?oc=5",
             "date": "2026-11-26T07:40+05:00"
-          },
-          {
-            "title": "Ozon начал выдавать справки селлерам, пострадавшим от атак беспилотников",
-            "source": "Frank Media",
-            "link": "https://news.google.com/rss/articles/CBMiQkFVX3lxTFBGcjBjVFI4S2M1ckNhNHpocUs3MVEwQWw4UzZaYnVfRDhDb0xmTUx0LWdQQkZPQUtvcG4xX0Jfam1Wdw?oc=5",
-            "date": "2026-11-25T20:33+05:00"
           }
         ]
       }
     ]
   },
-  "updated_at": "2026-11-29T08:49+05:00",
+  "updated_at": "2026-11-29T14:44+05:00",
   "errors": []
 }
