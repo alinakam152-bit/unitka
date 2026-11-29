@@ -497,6 +497,23 @@ table.report { border-collapse: collapse; width: 100%; min-width: 720px; }
 .report th, .report td { padding: 10px 12px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .report th[scope="row"], .report thead th:first-child { text-align: left; font-weight: 500; position: sticky; left: 0; background: var(--sheet); }
 .report thead th { font-size: .8rem; font-weight: 500; color: var(--ink-2); background: #EEF2F6; }
+.finance-journal { margin-top: 20px; }
+.finance-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 12px;
+  align-items: end;
+  margin: 14px 0;
+}
+.finance-form .field { margin: 0; min-width: 0; }
+.finance-form input, .finance-form select { width: 100%; min-width: 0; }
+.finance-form input {
+  min-height: 46px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-small);
+  background: #fff;
+}
 .report tr.strong th, .report tr.strong td { font-weight: 700; background: #F1F5F8; }
 .report tr.sub th, .report tr.sub td { color: var(--ink-2); font-style: italic; }
 .report-chart { background: var(--sheet); border: 1px solid var(--line); border-radius: var(--r-big); padding: 16px; margin-bottom: 16px; }

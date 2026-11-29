@@ -4,11 +4,15 @@
 (function () {
   "use strict";
   const { parseCsv, parseOzonReport, bestPriceRows, indexRnpRows, reportDay, RNP_METRICS, parseRnpMetrics, parseRnpInputs } = window.UnitkaReports;
+  const { isoDate, cleanCostHistory, datedCost, readCostSnapshot, cleanLedger } = window.UnitkaFinance;
 
   // ================= Настройки в браузере =================
   const KEY = "unitka.v1", PHRASE_KEY = "unitka.phrase";
   const DEFAULTS = {
     costs: {},                                  // себестоимость: { артикул продавца: ₽ за 1 шт }
+    costHistory: {},
+    ledger: [],
+    demoLedger: [],
     tax: { rate: null, base: "revenue" },       // ставка %, база revenue | profit
     ozonTaxForecast: false,
     vat: 0,                                     // НДС, %: 0 — без НДС; 5, 7, 10, 22 — ставка (НДС внутри цены)
@@ -50,6 +54,9 @@
       const raw = JSON.parse(ls.get(KEY) || "null");
       if (raw) {
         s.costs = cleanCosts(raw.costs);
+        s.costHistory = cleanCostHistory(raw.costHistory);
+        s.ledger = cleanLedger(raw.ledger);
+        s.demoLedger = cleanLedger(raw.demoLedger);
         if (raw.tax) s.tax = { rate: raw.tax.rate == null || raw.tax.rate === "" ? null : Number(raw.tax.rate), base: raw.tax.base === "profit" ? "profit" : "revenue" };
         if (raw.thresholds) s.thresholds = { margin: num(raw.thresholds.margin, 15), drr: num(raw.thresholds.drr, 20) };
         s.ozonTaxForecast = raw.ozonTaxForecast === true;
@@ -70,7 +77,11 @@
   }
   const num = (v, d = 0) => { const n = Number(v); return isFinite(n) ? n : d; };
   let state = loadState();
-  const save = () => { if (!ls.set(KEY, JSON.stringify(state))) toast("Не получилось сохранить в браузере"); };
+  const save = () => {
+    const saved = ls.set(KEY, JSON.stringify(state));
+    if (!saved) toast("Не получилось сохранить в браузере");
+    return saved;
+  };
 
   // ================= Расшифровка =================
   const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -111,6 +122,9 @@
   const addDays = (s, n) => new Date(Date.parse(s + "T00:00:00Z") + n * 86400e3).toISOString().slice(0, 10);
   const storeOf = (pid) => (pid[0] === "*" ? pid.slice(1) : pid.slice(0, pid.indexOf(":")));
   const storeOk = (pid) => state.view.stores === "all" || storeOf(pid) === state.view.stores;
+  function costFor(pid, date = IX.today) {
+    return datedCost(state.costHistory, pid, date) ?? state.costs[IX.prod.get(pid)?.offerId] ?? null;
+  }
 
   // Заказы за период: по товарам и по дням
   function aggOrders(from, to) {
@@ -129,12 +143,18 @@
   // пропорционально выручке за этот же период (принято, как в брифе).
   function aggFin(from, to, { allocate = true } = {}) {
     const byP = new Map(), storeLevel = new Map();
-    const blank = () => ({ rev: 0, sold: 0, ret: 0, comm: 0, logi: 0, stor: 0, acc: 0, pen: 0, acq: 0, ads: 0, comp: 0, pay: 0, serviceLogi: 0, shared: 0 });
+    const blank = () => ({ rev: 0, sold: 0, ret: 0, comm: 0, logi: 0, stor: 0, acc: 0, pen: 0, acq: 0, ads: 0, comp: 0, pay: 0, serviceLogi: 0, shared: 0, cogs: 0, missingCostUnits: 0 });
     for (const r of D.fin) {
       if (r[0] < from || r[0] > to || !storeOk(r[1])) continue;
       const target = r[1][0] === "*" ? storeLevel : byP;
       const a = target.get(r[1]) || blank();
       for (const k in F) if (k !== "date" && k !== "pid") a[k] += r[F[k]] || 0;
+      const units = (r[F.sold] || 0) - (r[F.ret] || 0);
+      if (units && target === byP) {
+        const cost = costFor(r[1], r[0]);
+        if (cost == null) a.missingCostUnits += Math.abs(units);
+        else a.cogs += cost * units;
+      }
       target.set(r[1], a);
     }
     const leftovers = [];
@@ -157,12 +177,14 @@
   const internalFromReport = (a) => a.stor + a.acc + a.pen + a.acq + a.serviceLogi;
 
   // Прибыль по одной строке (товар за период)
-  function calc(pid, a) {
+  function calc(pid, a, date = IX.today) {
     const p = IX.prod.get(pid) || { pid, name: pid, offerId: "", store: storeOf(pid), mp: "" };
-    const cost = state.costs[p.offerId];
-    const hasCost = typeof cost === "number";
     const units = a.sold - a.ret;
-    const cogs = hasCost ? cost * units : 0;
+    const currentCost = costFor(pid, date);
+    const missingCostUnits = a.missingCostUnits ?? (pid[0] !== "*" && currentCost == null ? Math.abs(units) : 0);
+    const cogs = a.cogs ?? (currentCost ?? 0) * units;
+    const cost = !missingCostUnits && units && a.cogs != null ? cogs / units : currentCost;
+    const hasCost = !missingCostUnits && cost != null;
     const ownCosts = pid[0] === "*" ? 0 : cleanMoney(state.internal) * units; // свои расходы на 1 шт × выкуплено
     const mpCost = COST_KEYS.reduce((t, k) => t + a[k], 0) - a.comp;
     const pre = a.rev - mpCost - a.ads - cogs - ownCosts;
@@ -175,12 +197,12 @@
     const roi = hasCost && cogs > 0 ? profit / cogs : null;       // ROI: прибыль после НДС и налога ÷ себестоимость
     const drr = a.rev > 0 ? a.ads / a.rev : null;
     const flags = [];
-    if (!hasCost && (units > 0 || a.rev > 0)) flags.push("none");
+    if (!hasCost && (missingCostUnits || units > 0 || a.rev > 0)) flags.push("none");
     if (hasCost && profit < 0) flags.push("loss");
     if (hasCost && profit >= 0 && margin != null && margin * 100 < state.thresholds.margin) flags.push("low");
     if (drr != null && drr * 100 > state.thresholds.drr) flags.push("drr");
     if (a.ads > 0 && units <= 0) flags.push("adsnosale");
-    return Object.assign({}, a, { pid, p, cost: hasCost ? cost : null, units, cogs, internal: internalFromReport(a), ownCosts, mpCost, vat, tax, profit, margin, roi, drr, flags });
+    return Object.assign({}, a, { pid, p, cost: hasCost ? cost : null, units, cogs, missingCostUnits, internal: internalFromReport(a), ownCosts, mpCost, vat, tax, profit, margin, roi, drr, flags });
   }
   function vatShare() { const v = cleanVat(state.vat); return v ? v / (100 + v) : 0; }
   function taxRate() { const r = Number(state.tax.rate); return state.tax.rate == null || !isFinite(r) || r <= 0 ? 0 : r / 100; }
@@ -246,8 +268,10 @@
     nav.hidden = false;
     const { parts, q } = route();
     const page = parts[0] || "home";
-    nav.querySelectorAll("a").forEach((a) => a.classList.toggle("on", a.dataset.nav === (page === "item" ? "profit" : page)));
-    const fn = { home: renderHome, orders: renderOrders, products: renderProducts, profit: renderProfit, item: renderItem, report: renderReport, rnp: renderRnp, settings: renderSettings }[page] || renderHome;
+    const activeNav = { item: "profit", finance: "report" }[page] || page;
+    nav.querySelectorAll("a").forEach((a) => a.classList.toggle("on", a.dataset.nav === activeNav));
+    const fn = { home: renderHome, orders: renderOrders, products: renderProducts, profit: renderProfit, item: renderItem,
+      report: renderReport, finance: renderFinance, rnp: renderRnp, settings: renderSettings }[page] || renderHome;
     fn(parts, q);
   }
   window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); });
@@ -474,7 +498,7 @@
     const age = (Date.now() - Date.parse(D.generatedAt)) / 3600e3;
     if (!D.demo && age > 36) items.push(["bad", "Данные давно не обновлялись", `последнее обновление ${dmy(dayStr(new Date(D.generatedAt)))}`, null]);
     const noCost = new Set(); rows.forEach((r) => r.flags.includes("none") && r.p.offerId && noCost.add(r.p.offerId));
-    for (const [pid] of ord.byP) { const p = IX.prod.get(pid); if (p && p.offerId && state.costs[p.offerId] == null) noCost.add(p.offerId); }
+    for (const [pid] of ord.byP) { const p = IX.prod.get(pid); if (p && p.offerId && costFor(pid) == null) noCost.add(p.offerId); }
     if (noCost.size) items.push(["warn", "Себестоимость не указана", `${noCost.size} ${plural(noCost.size, "артикул", "артикула", "артикулов")} с продажами`, "#/settings?filter=nocost"]);
     const loss = rows.filter((r) => r.flags.includes("loss"));
     if (loss.length) items.push(["bad", "Убыточные товары", `${loss.length} ${plural(loss.length, "товар", "товара", "товаров")} за 28 дней, ${rub(loss.reduce((t, r) => t + r.profit, 0))}`, "#/profit?filter=loss"]);
@@ -817,7 +841,7 @@
     const logi = factLogi + Math.max(0, open - logiOnlyQty) * (estimate?.logi ?? pick("logiU"));
     const income = revenue + openSum;
     const units = netSold + open;
-    const cost = state.costs[IX.prod.get(pid)?.offerId];
+    const cost = costFor(pid);
     const cogs = typeof cost === "number" ? cost * units : 0;
     const ownCosts = units * cleanMoney(state.internal);
     const { ads, internal, comp } = expenses;
@@ -1061,8 +1085,13 @@
   // ================= Отчёт маркетплейса =================
   const REPORT_ROWS = [
     ["rev", "Продано (выручка)", 1], ["comm", "Комиссия", -1], ["logi", "Логистика", -1], ["ads", "Реклама", -1], ["comp", "Компенсации", 1], ["pay", "К перечислению", 0],
-    ["cogs", "Себестоимость", -1], ["internal", "Внутренние расходы", -1], ["ownCosts", "Свои расходы", -1], ["vat", "НДС", -1], ["tax", "Налог", -1], ["profit", "Чистая прибыль", 2], ["margin", "Рентабельность (прибыль ÷ выручка)", 3], ["roi", "ROI (прибыль ÷ себестоимость)", 3]
+    ["cogs", "Себестоимость", -1], ["internal", "Внутренние расходы", -1], ["ownCosts", "Свои расходы", -1], ["vat", "НДС", -1], ["tax", "Налог", -1], ["profit", "Чистая прибыль", 2], ["margin", "Рентабельность (прибыль ÷ выручка)", 3],
+    ["drr", "ДРР (реклама ÷ выручка)", 3], ["roi", "ROI (прибыль ÷ себестоимость)", 3]
   ];
+  const REPORT_RATIOS = new Set(["margin", "drr", "roi"]);
+  const reportStores = () => D.stores.filter((s) => state.view.stores === "all" || s.id === state.view.stores);
+  const reportAdsMissing = () => reportStores().some((s) => s.mp === "wb" &&
+    (s.warnings || []).some((w) => w.startsWith("Реклама WB:")));
   function periodsFor(kind, to) {
     const out = [];
     if (kind === "day") {
@@ -1086,41 +1115,136 @@
     }
     return out;
   }
-  function reportData(kind) {
-    const per = periodsFor(kind, IX.finToMax);
+  function reportData(kind, end = IX.finToMax) {
+    const per = periodsFor(kind, end);
+    const adsMissing = reportAdsMissing();
     const cols = per.map(([from, to, label]) => {
       const fin = aggFin(from, to, { allocate: false });
-      const t = { rev: 0, comm: 0, logi: 0, stor: 0, acc: 0, pen: 0, acq: 0, ads: 0, comp: 0, pay: 0, cogs: 0, internal: 0, ownCosts: 0, vat: 0, tax: 0, profit: 0 };
+      const t = { rev: 0, comm: 0, logi: 0, stor: 0, acc: 0, pen: 0, acq: 0, ads: 0, comp: 0, pay: 0,
+        cogs: 0, missingCostUnits: 0, internal: 0, ownCosts: 0, vat: 0, tax: 0, profit: 0 };
       for (const [pid, a] of fin.byP) { const c = calc(pid, a); for (const k in t) t[k] += c[k] || 0; }
       for (const l of fin.leftovers) { const c = calc("*" + l.storeId, l); for (const k in t) t[k] += c[k] || 0; }
       t.margin = t.rev > 0 ? t.profit / t.rev : null;
       t.roi = t.cogs > 0 ? t.profit / t.cogs : null;
+      t.drr = !adsMissing && t.rev > 0 ? t.ads / t.rev : null;
       return { label, from, to, t };
     });
-    const total = { rev: 0, comm: 0, logi: 0, stor: 0, acc: 0, pen: 0, acq: 0, ads: 0, comp: 0, pay: 0, cogs: 0, internal: 0, ownCosts: 0, vat: 0, tax: 0, profit: 0 };
+    const total = { rev: 0, comm: 0, logi: 0, stor: 0, acc: 0, pen: 0, acq: 0, ads: 0, comp: 0, pay: 0,
+      cogs: 0, missingCostUnits: 0, internal: 0, ownCosts: 0, vat: 0, tax: 0, profit: 0 };
     for (const c of cols) for (const k in total) total[k] += c.t[k];
     total.margin = total.rev > 0 ? total.profit / total.rev : null;
     total.roi = total.cogs > 0 ? total.profit / total.cogs : null;
+    total.drr = !adsMissing && total.rev > 0 ? total.ads / total.rev : null;
     return { cols, total };
   }
   function renderReport() {
     const kind = state.view.report;
     const { cols, total } = reportData(kind);
-    const cell = (k, v) => (k === "margin" || k === "roi" ? pct(v) : rub(v));
+    const cell = (k, v) => REPORT_RATIOS.has(k) ? pct(v) : rub2(v);
     app.innerHTML = `
       ${demoNote()}
       <div class="head-row"><h1>Отчёт маркетплейса</h1>${seg("report", [["day", "По дням"], ["week", "По неделям"], ["month", "По месяцам"]], kind, "Разбивка")}</div>
       ${storeChips()}
       <p class="updated">Данные отчётов: ${D.stores.map((s) => `${esc(s.name)} по ${dm(s.finTo)}`).join(" · ")}. Последний столбец может быть неполным.</p>
       <div class="report-chart">${reportBars(cols)}</div>
-      <div class="list-head"><h2>Сводные данные</h2><button class="btn" data-act="csv-report">Скачать CSV</button></div>
+      <div class="list-head"><h2>Сводные данные</h2><div class="btn-row"><a class="btn" href="#/finance">Финансы и PnL</a><button class="btn" data-act="csv-report">Скачать CSV</button></div></div>
+      ${financeNotice(total)}
       <div class="tbl-wrap scroll-x">
         <table class="report">
           <thead><tr><th scope="col">Показатель</th>${cols.map((c) => `<th scope="col">${esc(c.label)}</th>`).join("")}<th scope="col">Весь период</th></tr></thead>
           <tbody>${REPORT_ROWS.map(([k, l, s]) => `<tr class="${s >= 2 ? "strong" : s === 0 ? "sub" : ""}"><th scope="row">${l} ${metricHelp(k, l, k === "comm" ? "Фактическая комиссия из отчётов о продажах." : k === "logi" ? "Фактическая доставка и возврат заказов по отчётам." : k === "ads" ? "Фактические расходы на рекламу из данных площадок." : undefined)}</th>${cols.map((c) => `<td class="${k === "profit" ? signCls(c.t[k]) : ""}">${cell(k, c.t[k])}</td>`).join("")}<td class="${k === "profit" ? signCls(total[k]) : ""}"><b>${cell(k, total[k])}</b></td></tr>`).join("")}</tbody>
         </table>
       </div>
-      <p class="muted small">Расходы показаны положительными числами. Себестоимость = выкупы минус возвраты × себестоимость из настроек. «К перечислению» — что площадка перечисляет вам до себестоимости, НДС и налога.</p>`;
+      <p class="muted small">Расходы показаны положительными числами. Себестоимость считается по дате начисления. «К перечислению» — сумма по данным площадок до себестоимости, НДС и налога.</p>`;
+  }
+  function financeNotice(total) {
+    const reasons = [
+      total.missingCostUnits && `себестоимость отсутствует для ${int(total.missingCostUnits)} шт. продаж или возвратов`,
+      reportAdsMissing() && "API WB не отдал полные данные по рекламе",
+      !Number.isFinite(state.tax.rate) ? "налог не задан" : "налог и НДС оценены по начислениям площадок"
+    ].filter(Boolean);
+    return `<p class="banner small">Расчёт прибыли предварительный. ${reasons.join(" · ")}</p>`;
+  }
+
+  function renderFinance() {
+    const { cols, total } = reportData("month", IX.today);
+    const ledgerField = D.demo ? "demoLedger" : "ledger";
+    const ledger = state[ledgerField];
+    const visible = ledger.filter((op) => state.view.stores === "all" || state.view.stores === op.store);
+    const income = (ops) => ops.reduce((sum, op) => sum + Math.max(0, op.amount), 0);
+    const expenses = (ops) => ops.reduce((sum, op) => sum - Math.min(0, op.amount), 0);
+    const months = cols.map((column) => {
+      const entries = visible.filter((op) => op.date >= column.from && op.date <= column.to);
+      return { ...column, income: income(entries), expenses: expenses(entries) };
+    });
+    const totals = { t: total, income: months.reduce((sum, m) => sum + m.income, 0),
+      expenses: months.reduce((sum, m) => sum + m.expenses, 0) };
+    const gross = ({ t }) => t.profit + t.vat + t.tax;
+    const operating = (m) => gross(m) + m.income - m.expenses;
+    const net = (m) => operating(m) - m.t.vat - m.t.tax;
+    const rows = [
+      ["Выручка", (m) => m.t.rev], ["Прямые расходы", ({ t }) => t.rev + t.comp - gross({ t })],
+      ["Компенсации", (m) => m.t.comp], ["Валовая прибыль", gross, true],
+      ["Косвенные доходы", (m) => m.income], ["Косвенные расходы", (m) => m.expenses],
+      ["Прибыль до налогов", operating, true], ["НДС и налог", (m) => m.t.vat + m.t.tax],
+      ["Чистая прибыль", net, true], ["Маржа", (m) => m.t.rev > 0 ? net(m) / m.t.rev : null, false, pct],
+      ["ДРР", (m) => m.t.drr, false, pct]
+    ];
+    const journal = visible.toSorted((a, b) => b.date.localeCompare(a.date));
+    app.innerHTML = `${demoNote()}
+      <div class="head-row"><h1>Финансы</h1><a class="btn" href="#/report">Отчёт маркетплейса</a></div>
+      ${storeChips()}
+      <h2>Прибыль и убытки по месяцам</h2>
+      ${financeNotice(total)}
+      <p class="muted small">Данные площадок по ${dmy(IX.finToMax)}. Налоги в таблице относятся к начислениям площадок. Общие операции видны в сводке по всем магазинам.</p>
+      <div class="tbl-wrap scroll-x"><table class="report">
+        <thead><tr><th scope="col">Показатель</th>${months.map(({ label }) => `<th scope="col">${esc(label)}</th>`).join("")}<th scope="col">Весь период</th></tr></thead>
+        <tbody>${rows.map(([label, value, strong, format = rub2]) => `<tr${strong ? ' class="strong"' : ""}>
+          <th scope="row">${label}</th>${[...months, totals].map((m) => `<td>${format(value(m))}</td>`).join("")}</tr>`).join("")}</tbody>
+      </table></div>
+      <section class="panel finance-journal">
+        <h2>Косвенные расходы и доходы</h2>
+        <p class="muted small">Операции учитываются по их дате. Записи хранятся в этом браузере и входят в копию данных «Юнитки».</p>
+        <form id="finance-entry" class="finance-form">
+          <label class="field">Дата<input name="date" type="date" value="${IX.today}" required></label>
+          <label class="field">Магазин<select name="store"><option value="">Общие по бизнесу</option>${D.stores.map((s) => `<option value="${esc(s.id)}"${s.id === state.view.stores ? " selected" : ""}>${esc(s.name)} · ${mpName(s.mp)}</option>`).join("")}</select></label>
+          <label class="field">Тип<select name="type"><option value="expense">Расход</option><option value="income">Доход</option></select></label>
+          <label class="field">Статья<input name="category" maxlength="100" placeholder="Например, аренда" required></label>
+          <label class="field">Сумма, ₽<input name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
+          <button type="submit" class="btn primary">Добавить операцию</button>
+        </form>
+        <div class="tbl-wrap scroll-x"><table class="report"><thead><tr>
+          ${["Дата", "Магазин", "Статья", "Сумма", "Действие"].map((label) => `<th scope="col">${label}</th>`).join("")}
+        </tr></thead><tbody>${journal.map((op) => `<tr><th scope="row">${dmy(op.date)}</th>
+          <td>${esc(op.store ? IX.stores.get(op.store)?.name ?? op.store : "Общие по бизнесу")}</td><td>${esc(op.category)}</td>
+          <td class="${signCls(op.amount)}">${rub2(op.amount)}</td><td><button type="button" class="btn" data-op="${esc(op.id)}">Изменить</button></td></tr>`).join("")
+          || '<tr><td colspan="5">Записей пока нет</td></tr>'}</tbody></table></div>
+      </section>`;
+    const form = app.querySelector("#finance-entry");
+    let editing = null;
+    for (const button of app.querySelectorAll("[data-op]")) button.addEventListener("click", () => {
+      editing = ledger.find((op) => op.id === button.dataset.op);
+      if (!editing) return;
+      const fields = form.elements;
+      fields.date.value = editing.date;
+      fields.store.value = editing.store;
+      fields.type.value = editing.amount > 0 ? "income" : "expense";
+      fields.category.value = editing.category;
+      fields.amount.value = Math.abs(editing.amount);
+      form.querySelector('button[type="submit"]').textContent = "Сохранить изменения";
+      fields.category.focus();
+    });
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const fields = form.elements;
+      const [entry] = cleanLedger([{ id: editing?.id ?? crypto.randomUUID(), date: fields.date.value, store: fields.store.value,
+        category: fields.category.value.trim(), amount: fields.amount.valueAsNumber * (fields.type.value === "income" ? 1 : -1) }]);
+      if (!entry) { toast("Проверьте дату, статью и сумму"); return; }
+      state[ledgerField] = editing ? ledger.map((op) => op.id === entry.id ? entry : op) : [...ledger, entry];
+      if (!save()) { state[ledgerField] = ledger; return; }
+      render();
+      toast("Операция сохранена");
+    });
   }
   function reportBars(cols) {
     const max = Math.max(1, ...cols.map((c) => c.t.rev));
@@ -1186,9 +1310,9 @@
     return history;
   }
 
-  function rnpForecast(pid, row, history, archive) {
+  function rnpForecast(pid, row, history, archive, date) {
     if (!(row.orders > 0)) return { forecastProfit: row.spend == null ? null : -row.spend };
-    const cost = state.costs[IX.prod.get(pid)?.offerId];
+    const cost = costFor(pid, date);
     const store = storeOf(pid);
     if (archive && IX.stores.get(store)?.mp === "ozon") {
       const inputs = state.pulstat.inputs[store] || {};
@@ -1395,7 +1519,7 @@
         }
         row.pulstatBuyerFactor = rnpRatio(row.rollingBuyer, row.rollingSeller);
         addRnpValues(store.values, row);
-        addRnpValues(day, rnpForecast(pid, row, history.get(pid), archive));
+        addRnpValues(day, rnpForecast(pid, row, history.get(pid), archive, date));
         if (row.orders > 0) {
           const buy = archive && IX.stores.get(storeOf(pid))?.mp === "ozon"
             ? rnpRatio(state.pulstat.products[pid]?.buy, 100) ?? row.windowBuy : history.get(pid)?.buy;
@@ -1404,7 +1528,7 @@
         if (store.finCovered && (row.rev || row.units || row.spend || COST_KEYS.some((field) => row[field]) || row.comp)) {
           const fact = Object.fromEntries(Object.keys(F).slice(2).map((field) => [field, row[field] ?? 0]));
           fact.ads = row.spend ?? 0;
-          const result = calc(pid, fact);
+          const result = calc(pid, fact, date);
           const missing = !Number.isFinite(row.spend) || !Number.isFinite(state.tax.rate) ||
             (result.cost == null && result.units !== 0);
           addRnpValues(day, missing ? { factMissing: 1 } : { factProfit: result.profit, factRevenue: result.rev });
@@ -1482,7 +1606,7 @@
       const index = dateIndex.get(date), p = productIndex.get(pid);
       if (index == null || !p) continue;
       const { stock, transit, fromClient, price, stockPartial } = values;
-      const cost = state.costs[p.offerId];
+      const cost = costFor(pid, date);
       const quantity = Number.isFinite(stock) ? stock + (transit ?? 0) : null;
       const snapshot = {
         stock, inStock: stock == null ? null : Number(stock > 0), listed: stock == null ? null : 1,
@@ -1957,8 +2081,12 @@
     }
     for (const k of Object.keys(state.costs)) if (!arts.has(k)) arts.set(k, { offerId: k, name: "", stores: new Set(), orders: 0 });
     let list = [...arts.values()];
-    const noCostCount = list.filter((a) => state.costs[a.offerId] == null && a.orders > 0).length;
-    if (filter === "nocost") list = list.filter((a) => state.costs[a.offerId] == null && a.orders > 0);
+    const missing = new Set(D.products.filter((p) => {
+      const orders = ord.get(p.pid);
+      return orders && orders.qty > orders.cq && costFor(p.pid) == null;
+    }).map((p) => p.offerId));
+    const noCostCount = list.filter((a) => missing.has(a.offerId)).length;
+    if (filter === "nocost") list = list.filter((a) => missing.has(a.offerId));
     if (search) list = list.filter((a) => (a.offerId + " " + a.name).toLowerCase().includes(search));
     list.sort((a, b) => b.orders - a.orders || a.offerId.localeCompare(b.offerId, "ru"));
     const shown = list.slice(0, listLimit);
@@ -1987,6 +2115,21 @@
               <button class="icon-btn" data-act="cost-del" aria-label="Удалить себестоимость ${esc(a.offerId)}" ${v == null ? "disabled" : ""}>×</button></li>`;
           }).join("") || `<li class="muted">Ничего не нашлось</li>`}</ul>
           ${list.length > shown.length ? `<div class="more"><button class="btn" data-act="more">Показать ещё (${list.length - shown.length})</button></div>` : ""}
+        </section>
+        <section class="panel">
+          <h2>История себестоимости по магазинам</h2>
+          <p class="muted small">Загрузите выгрузку LiteStat для одного магазина и укажите дату «Действует с». В отчётах берётся последняя цена на дату начисления. До первой записи используется цена из общих настроек, если она задана.</p>
+          <form id="cost-history-form" class="finance-form">
+            <label class="field">Магазин<select name="store" required>
+              <option value="">Выберите магазин</option>
+              ${D.stores.map((s) => `<option value="${esc(s.id)}"${s.id === state.view.stores ? " selected" : ""}>${esc(s.name)} · ${mpName(s.mp)}</option>`).join("")}
+            </select></label>
+            <label class="field">Действует с<input name="effective" type="date" required></label>
+            <label class="field">Файл выгрузки<input name="file" type="file" accept=".xlsx,.csv,.tsv" required></label>
+            <button class="btn primary" type="submit">Загрузить в историю</button>
+          </form>
+          <p class="small" id="cost-history-status" role="status"></p>
+          <p class="muted small">Товаров с историей: ${int(D.products.filter((p) => state.costHistory[p.pid]).length)}.</p>
         </section>
         <section class="panel">
           <h2>Налог</h2>
@@ -2022,7 +2165,7 @@
         </section>
         <section class="panel">
           <h2>Копия данных</h2>
-          <p class="muted small">Себестоимость, налог и пороги хранятся только в этом браузере. Скачайте копию, чтобы не потерять их и перенести на телефон.</p>
+          <p class="muted small">Себестоимость, журнал операций, налог и пороги хранятся в браузере. Скачайте копию для восстановления или переноса на телефон.</p>
           <div class="btn-row"><button class="btn primary" data-act="export">Скачать копию данных</button><button class="btn" data-act="import">Загрузить копию</button></div>
         </section>
         <section class="panel">
@@ -2054,6 +2197,44 @@
     }));
     const s = app.querySelector("#cost-search");
     s.addEventListener("change", () => { const qq = new URLSearchParams(route().q); s.value ? qq.set("s", s.value) : qq.delete("s"); location.hash = "#/settings?" + qq; });
+    const historyForm = app.querySelector("#cost-history-form");
+    historyForm.addEventListener("submit", importCostHistory);
+  }
+
+  async function importCostHistory(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const date = isoDate(form.elements.effective.value);
+    const store = form.elements.store.value;
+    const file = form.elements.file.files[0];
+    if (!date || !IX.stores.has(store) || !file) return;
+    const source = D;
+    const status = app.querySelector("#cost-history-status");
+    const submit = form.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    try {
+      const table = /\.xlsx$/i.test(file.name) ? await parseXlsx(await file.arrayBuffer()) : parseCsv(await file.text());
+      if (source !== D || !form.isConnected) return;
+      const { values, unmatched, blank, conflicts } = readCostSnapshot(table, D.products.filter((p) => p.store === store));
+      const history = { ...state.costHistory };
+      let added = 0, alreadySet = 0;
+      for (const [pid, amount] of values) {
+        if (history[pid]?.[date] != null) { alreadySet++; continue; }
+        history[pid] = { ...history[pid], [date]: amount };
+        added++;
+      }
+      const previous = state.costHistory;
+      state.costHistory = cleanCostHistory(history);
+      if (!save()) { state.costHistory = previous; return; }
+      const message = `Добавлено: ${int(added)}. Уже есть на эту дату: ${int(alreadySet)}. Строк без совпадения: ${int(unmatched)}. Без суммы: ${int(blank)}. Артикулов с разными суммами в файле: ${int(conflicts)}.`;
+      render();
+      const updated = app.querySelector("#cost-history-form");
+      updated.elements.store.value = store;
+      updated.elements.effective.value = date;
+      app.querySelector("#cost-history-status").textContent = message;
+    } catch (error) {
+      status.textContent = `Не удалось загрузить файл. ${error.message}`;
+    } finally { submit.disabled = false; }
   }
 
   // ================= Таблица себестоимости: CSV и XLSX =================
@@ -2130,16 +2311,19 @@
 
   // ================= Копия настроек =================
   function exportJson() {
-    download(`unitka-kopiya-${todayIso()}.json`, JSON.stringify({ app: "unitka", version: 2, savedAt: new Date().toISOString(),
-      settings: { costs: state.costs, tax: state.tax, ozonTaxForecast: state.ozonTaxForecast, vat: state.vat, internal: state.internal, thresholds: state.thresholds, pulstat: state.pulstat } }, null, 2), "application/json");
+    download(`unitka-kopiya-${todayIso()}.json`, JSON.stringify({ app: "unitka", version: 3, savedAt: new Date().toISOString(),
+      settings: { costs: state.costs, costHistory: state.costHistory, ledger: state.ledger, tax: state.tax,
+        ozonTaxForecast: state.ozonTaxForecast, vat: state.vat, internal: state.internal, thresholds: state.thresholds, pulstat: state.pulstat } }, null, 2), "application/json");
     toast("Копия данных скачана");
   }
   function importJson(text) {
     let d; try { d = JSON.parse(text); } catch (e) { toast("Это не файл копии Юнитки"); return; }
     if (!d || d.app !== "unitka" || !d.settings) { toast("Это не файл копии Юнитки"); return; }
-    if (!confirm("Заменить текущие себестоимость, налог, НДС, внутренние расходы и пороги данными из файла?")) return;
+    if (!confirm("Загрузить себестоимость, настройки налога, расходы и пороги из копии? Если файл содержит историю и журнал операций, они тоже будут загружены.")) return;
     const s = d.settings;
     state.costs = cleanCosts(s.costs);
+    if (Object.hasOwn(s, "costHistory")) state.costHistory = cleanCostHistory(s.costHistory);
+    if (Object.hasOwn(s, "ledger")) state.ledger = cleanLedger(s.ledger);
     if (s.tax) state.tax = { rate: s.tax.rate == null || s.tax.rate === "" ? null : Number(s.tax.rate), base: s.tax.base === "profit" ? "profit" : "revenue" };
     if (s.thresholds) state.thresholds = { margin: num(s.thresholds.margin, 15), drr: num(s.thresholds.drr, 20) };
     state.ozonTaxForecast = s.ozonTaxForecast === true;
@@ -2170,7 +2354,8 @@
   function csvReport() {
     const { cols, total } = reportData(state.view.report);
     const out = [["Показатель", ...cols.map((c) => c.label), "Весь период"]];
-    for (const [k, l] of REPORT_ROWS) out.push([l, ...cols.map((c) => (k === "margin" || k === "roi" ? (c.t[k] == null ? "" : c.t[k] * 100) : c.t[k])), k === "margin" || k === "roi" ? (total[k] == null ? "" : total[k] * 100) : total[k]]);
+    const value = (key, item) => REPORT_RATIOS.has(key) && item[key] != null ? item[key] * 100 : item[key];
+    for (const [k, l] of REPORT_ROWS) out.push([l, ...cols.map((c) => value(k, c.t)), value(k, total)]);
     download(`unitka-otchet-${todayIso()}.csv`, csv(out), "text/csv;charset=utf-8");
   }
 
