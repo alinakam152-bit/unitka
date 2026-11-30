@@ -981,10 +981,10 @@
       }
       return m;
     };
+    if (scheme === "fbs") return take(D.ordersFbs);
     const all = take(D.orders);
     if (scheme === "all") return all;
     const fbs = take(D.ordersFbs);
-    if (scheme === "fbs") return fbs;
     for (const [pid, f] of fbs) { const a = all.get(pid); if (a) { a.qty -= f.qty; a.sum -= f.sum; a.cq -= f.cq; a.cs -= f.cs; a.unpriced -= f.unpriced; } }
     return all;
   }
@@ -1017,7 +1017,7 @@
     const own = U.per.get(pid), sh = U.st.get(storeOf(pid)) || {};
     const pick = (f) => own?.[f] ?? sh[f] ?? 0;
     const qty = o.qty - o.cq, sum = o.sum - o.cs;
-    const [covered, coveredSum, revenue, factComm, factLogi, ret, netSold, logiOnlyQty] = fact;
+    const [covered, coveredSum, revenue, factComm, factLogi, ret, netSold, logiOnlyQty, refund, refundQty] = fact;
     const open = Math.max(0, qty - covered), openSum = sum - coveredSum;
     const estimate = U.recent.get(pid);
     const comm = factComm + (estimate ? open * estimate.comm : openSum * pick("commR"));
@@ -1035,19 +1035,19 @@
     const taxBase = state.tax.base === "profit" ? Math.max(0, pre - vat) : Math.max(0, grossTaxBase - vat);
     const t = taxRate();
     const tax = taxBase * t;
-    return { pid, qty, sum, orders: o.qty, cq: o.cq, unpriced: o.unpriced, covered, ret, comm, logi, ads, internal, comp, ownCosts, cogs, vat, taxBase, tax, useOzonForecast,
+    return { pid, qty, sum, orders: o.qty, cq: o.cq, unpriced: o.unpriced, covered, ret, refund, refundQty, comm, logi, ads, internal, comp, ownCosts, cogs, vat, taxBase, tax, useOzonForecast,
       profit: pre - vat - tax, noCost: typeof cost !== "number" && units > 0,
       fallback: open > 0 && !estimate, noHist: open > 0 && !estimate && (own?.commR ?? sh.commR) == null, buy: pick("buy") };
   }
-  function ordPeriod(from, to, scheme) {
+  function ordPeriod(from, to, scheme, detail = false) {
     const m = ordRows(from, to, scheme);
     const all = scheme === "all" ? m : ordRows(from, to, "all");
     const fact = new Map();
     const factRows = [...(scheme === "fbs" ? [] : D.orderFinFbo || []), ...(scheme === "fbo" ? [] : D.orderFinFbs || [])];
     for (const r of factRows) {
       if (r[0] < from || r[0] > to || !m.has(r[1])) continue;
-      const total = fact.get(r[1]) || Array(8).fill(0);
-      for (let i = 0; i < total.length; i++) total[i] += r[i + 2];
+      const total = fact.get(r[1]) || Array(10).fill(0);
+      for (let i = 0; i < total.length; i++) total[i] += r[i + 2] ?? 0;
       fact.set(r[1], total);
     }
     const fin = aggFin(from, to, { allocate: false });
@@ -1070,6 +1070,7 @@
       const qty = scheme === "fbs" ? day.fbs : scheme === "fbo" ? day.all - day.fbs : day.all;
       adsByProduct.set(r[1], (adsByProduct.get(r[1]) || 0) + r[F.ads] * qty / day.all);
     }
+    const fbs = detail && scheme === "all" && Array.isArray(D.ordersFbs) ? ordRows(from, to, "fbs") : null;
     const rows = [...m].map(([pid, o]) => {
       const full = all.get(pid);
       const own = expenses(fin.byP.get(pid));
@@ -1078,18 +1079,31 @@
       own.internal *= share;
       own.comp *= share;
       own.ads = adsByProduct.get(pid) || 0;
-      return ordCalc(pid, o, fact.get(pid) || Array(8).fill(0), own);
+      const row = ordCalc(pid, o, fact.get(pid) || Array(10).fill(0), own);
+      const fbsQty = fbs?.get(pid);
+      return { ...row, fbsOrders: scheme === "fbs" ? row.qty : scheme === "fbo" ? 0 : fbs ? (fbsQty?.qty ?? 0) - (fbsQty?.cq ?? 0) : null };
     });
-    const T = { orders: 0, cq: 0, unpriced: 0, covered: 0, qty: 0, sum: 0, comm: 0, logi: 0, ads: 0, internal: 0, comp: 0, ownCosts: 0, cogs: 0, vat: 0, taxBase: 0, tax: 0, profit: 0, ret: 0, buyW: 0, buyQ: 0 };
+    const T = { orders: 0, cq: 0, unpriced: 0, covered: 0, qty: 0, sum: 0, comm: 0, logi: 0, ads: 0, internal: 0, comp: 0, ownCosts: 0, cogs: 0, vat: 0, taxBase: 0, tax: 0, profit: 0, ret: 0, refund: 0, refundQty: 0, buyW: 0, buyQ: 0 };
     const moneyAndQty = Object.keys(T).filter((f) => f !== "buyW" && f !== "buyQ");
     for (const r of rows) {
       for (const f of moneyAndQty) T[f] += r[f];
       if (r.buy != null) { T.buyW += r.buy * r.qty; T.buyQ += r.qty; }
     }
+    const storeAdjustments = new Map();
+    const addAdjustment = (id, amounts, sign = 1) => {
+      const group = storeAdjustments.get(id) || expenses();
+      for (const field of fields) group[field] += sign * amounts[field];
+      storeAdjustments.set(id, group);
+    };
     if (scheme === "all") {
       const totalExpenses = expenses();
       for (const a of [...fin.byP.values(), ...fin.leftovers].map(expenses)) {
         for (const f of fields) totalExpenses[f] += a[f];
+      }
+      if (detail) {
+        for (const [pid, a] of fin.byP) addAdjustment(storeOf(pid), expenses(a));
+        for (const a of fin.leftovers) addAdjustment(a.storeId, expenses(a));
+        for (const row of rows) addAdjustment(storeOf(row.pid), row, -1);
       }
       T.profit += (totalExpenses.comp - T.comp) - (totalExpenses.ads - T.ads) - (totalExpenses.internal - T.internal);
       Object.assign(T, totalExpenses);
@@ -1098,7 +1112,7 @@
     T.rent = T.sum > 0 ? T.profit / T.sum : null;
     T.roi = T.cogs > 0 ? T.profit / T.cogs : null;
     T.drr = T.sum > 0 ? T.ads / T.sum : null;
-    return { rows, T };
+    return { rows, T, storeAdjustments };
   }
   function ordByTime(from, to, scheme, hourly) {
     const qty = new Map(), sum = new Map();
@@ -1173,6 +1187,135 @@
     ["comm", "Комиссия"], ["logi", "Логистика"], ["ads", "Реклама"], ["internal", "Внутренние расходы"],
     ["comp", "Компенсации"], ["cogs", "Себестоимость"], ["taxBase", "База налога"], ["vat", "Невозвратный НДС"], ["tax", "Налог"], ["profit", "Прогноз прибыли"],
   ];
+  const ORDER_COLUMNS = [
+    ["scheme", "Схема", String], ["coverage", "Факт, %", pct], ["qty", "Заказы без отмен, шт.", int],
+    ["sum", "Сумма заказов, ₽", rub2], ["refund", "Возвраты, ₽", rub2],
+    ["profit", "Прибыль, ₽", rub2], ["margin", "Рентабельность, %", pct],
+    ["ads", "Реклама, ₽", rub2], ["drr", "ДРР, %", pct]
+  ];
+  function orderAdsCovered(store, from, to) {
+    if (!store) return false;
+    if (store.mp === "ozon") return store.finTo >= to && (!store.finFrom || store.finFrom <= from);
+    const updated = store.updatedAt && dayStr(new Date(store.updatedAt));
+    return Boolean(updated && to < updated && from >= addDays(updated, -90) && Array.isArray(D.ads) &&
+      !store.warnings?.some((w) => w.startsWith("Реклама WB:")));
+  }
+  function orderAdsCoverage(from, to) {
+    return new Map(reportStores().map((store) => [store.id, orderAdsCovered(store, from, to)]));
+  }
+  const allOrderAdsCovered = (coverage) => coverage.size > 0 && [...coverage.values()].every(Boolean);
+  function orderTableMetrics(row, adsCovered) {
+    const ratio = (amount) => !row.unpriced && row.sum > 0 ? amount / row.sum : null;
+    const scheme = row.qty > 0 && row.fbsOrders != null ? row.fbsOrders <= 0 ? "FBO" :
+      row.fbsOrders >= row.qty ? "FBS" : "FBO / FBS" : null;
+    const refund = row.ret > 0 ? (row.refundQty >= row.ret ? row.refund : null) : row.qty > 0 && row.covered >= row.qty ? 0 : null;
+    return { ...row, scheme, refund, coverage: row.qty > 0 ? row.covered / row.qty : null,
+      sum: row.unpriced ? null : row.sum, profit: row.unpriced ? null : row.profit, margin: ratio(row.profit),
+      ads: adsCovered || row.ads ? row.ads : null, drr: adsCovered ? ratio(row.ads) : null };
+  }
+  const orderProduct = (pid) => IX.prod.get(pid) || { name: pid, offerId: "", store: storeOf(pid), mp: "", sku: "" };
+  function bindOrderTable(report, from, to, covered) {
+    const host = app.querySelector("#order-list");
+    const search = host.querySelector("[type=search]");
+    const products = host.querySelector("#order-product-rows");
+    const storeRows = host.querySelector("#order-store-rows");
+    const more = host.querySelector("[data-order-more]");
+    const fullAds = allOrderAdsCovered(covered);
+    const rows = report.rows.filter((r) => r.orders > 0).map((row) => ({
+      item: orderProduct(row.pid), value: orderTableMetrics(row, covered.get(storeOf(row.pid)))
+    }));
+    const fbsOrders = rows.some(({value}) => value.fbsOrders == null) ? null : rows.reduce((sum, {value}) => sum + value.fbsOrders, 0);
+    const byOrders = rows.reduce((sum, {value}) => ({ profit: sum.profit + (value.profit ?? 0), ads: sum.ads + (value.ads ?? 0) }), { profit: 0, ads: 0 });
+    const total = orderTableMetrics({ ...report.T, fbsOrders }, fullAds);
+    const orderTotal = orderTableMetrics({ ...report.T, ...byOrders, fbsOrders }, fullAds);
+    const storeFees = [...report.storeAdjustments].flatMap(([id, row]) => {
+      if (![row.ads, row.internal, row.comp].some((v) => Math.abs(v) >= 0.005)) return [];
+      return [{ id, name: storeName(id), value: { profit: row.comp - row.ads - row.internal, ads: row.ads || null } }];
+    });
+    const storeTotal = { profit: storeFees.reduce((sum, row) => sum + row.value.profit, 0),
+      ads: storeFees.reduce((sum, row) => sum + (row.value.ads ?? 0), 0) || null };
+    const cells = (values) => ORDER_COLUMNS.map(([field, , format]) => {
+      const value = values[field];
+      const forecast = field === "profit" && value != null && values.covered < values.qty ?
+        '<span class="muted small order-value-note">включает прогноз</span>' : "";
+      return `<td class="${field === "profit" && value != null ? signCls(value) : ""}">${value == null ? "—" :
+        field === "coverage" ? `<span class="order-coverage"><progress max="1" value="${Math.min(1, value)}" aria-label="Доля фактических данных"></progress>${pct(value)}</span>` : format(value)}${forecast}</td>`;
+    }).join("");
+    const summary = (label, value, group = "") => `<tr class="order-total"><th scope="row">${group ?
+      `<button type="button" class="order-toggle" data-order-toggle="${group}" aria-controls="${group}" aria-expanded="true" aria-label="${label}">${label}</button>` : label}</th>${cells(value)}</tr>`;
+    host.querySelector("#order-total-rows").innerHTML = summary("Итого", total) +
+      (storeFees.length ? summary("Начисления по магазинам", storeTotal, "order-store-rows") : "");
+    storeRows.innerHTML = storeFees.map((r) => summary(esc(r.name), r.value)).join("");
+    host.querySelector("#order-by-orders").innerHTML = summary("Итого по заказам", orderTotal, "order-product-rows");
+    host.querySelector(".order-ad-note").hidden = fullAds;
+    let sort = "sum", descending = true, limit = 50, found = rows;
+    function update() {
+      const term = search.value.trim().toLowerCase();
+      found = rows.filter(({item}) => [item.name, item.sku, item.offerId, storeName(item.store)]
+        .some((s) => String(s ?? "").toLowerCase().includes(term)));
+      const get = (row) => sort === "name" ? row.item.name : row.value[sort];
+      found.sort((a, b) => {
+        const left = get(a), right = get(b);
+        if (left == null || right == null) return Number(left == null) - Number(right == null);
+        const cmp = typeof left === "number" ? left - right : String(left).localeCompare(String(right), "ru", { numeric: true });
+        return descending ? -cmp : cmp;
+      });
+      for (const th of host.querySelectorAll("th[aria-sort]")) {
+        th.setAttribute("aria-sort", th.firstElementChild.dataset.orderSort === sort ? (descending ? "descending" : "ascending") : "none");
+      }
+      products.innerHTML = found.slice(0, limit).map(({item, value}, index) => {
+        const href = "#/item/" + encodeURIComponent(value.pid);
+        const details = "order-details-" + index;
+        return `<tr class="order-product"><th scope="row"><div class="order-product-name">${thumb(item)}<div>
+          <a href="${href}">${esc(item.name)}</a><span class="muted small">${chip(item.mp)} ${esc(storeName(item.store))} · ${esc(item.offerId || item.sku)}</span>
+          </div><button type="button" class="order-toggle icon-btn" data-order-toggle="${details}" aria-controls="${details}" aria-expanded="false" aria-label="Детали товара ${esc(item.name)}"></button></div></th>${cells(value)}</tr>
+          <tr id="${details}" class="order-details" hidden><td colspan="${ORDER_COLUMNS.length + 1}"><dl>
+            <div><dt>Отмены, шт.</dt><dd>${int(value.cq)}</dd></div>
+            <div><dt>Заказы с фактом, шт.</dt><dd>${int(value.covered)} из ${int(value.qty)}</dd></div>
+            <div><dt>Возвраты, шт.</dt><dd>${int(value.ret)}</dd></div>
+            ${ORDER_EXPENSES.map(([field, label]) => `<div><dt>${label}</dt><dd>${value[field] == null || field === "cogs" && value.noCost ||
+              value.unpriced && ["taxBase", "vat", "tax"].includes(field) ? "—" : rub2(value[field])}</dd></div>`).join("")}
+          </dl></td></tr>`;
+      }).join("") || `<tr><td colspan="${ORDER_COLUMNS.length + 1}">${term ? "Товары по этому запросу не найдены" : "За этот период заказов нет"}</td></tr>`;
+      more.hidden = found.length <= limit;
+      more.textContent = `Показать ещё (${Math.max(0, found.length - limit)})`;
+      host.querySelector(".order-count").textContent = `Товаров: ${int(found.length)} из ${int(rows.length)}${term ? " · Итоги за весь выбранный период" : ""}`;
+    }
+    search.addEventListener("input", () => { limit = 50; update(); });
+    host.addEventListener("click", (event) => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      if (button.dataset.orderSort) {
+        const field = button.dataset.orderSort;
+        descending = sort === field ? !descending : field !== "name" && field !== "scheme";
+        sort = field;
+        limit = 50;
+        update();
+      }
+      if (button.dataset.orderToggle) {
+        const expanded = button.getAttribute("aria-expanded") === "true";
+        host.querySelector("#" + button.dataset.orderToggle).hidden = expanded;
+        button.setAttribute("aria-expanded", String(!expanded));
+      }
+      if (button.hasAttribute("data-order-more")) { limit += 100; update(); }
+      if (button.hasAttribute("data-order-xlsx")) {
+        const heading = ["Строка", "Магазин", "Артикул продавца", "Артикул площадки", ...ORDER_COLUMNS.map(([, label]) => label)];
+        const exportRow = (title, store, offer, sku, values) => [title, store, offer, sku, ...ORDER_COLUMNS.map(([field]) => {
+          const val = values[field];
+          const factor = ["coverage", "margin", "drr"].includes(field) ? 100 : 1;
+          return typeof val === "number" ? Math.round(val * factor * 100) / 100 : val;
+        })];
+        const table = [[`Заказы за ${dmy(from)} — ${dmy(to)}`], heading, exportRow("Итого", "", "", "", total),
+          ...(storeFees.length ? [exportRow("Начисления по магазинам", "", "", "", storeTotal),
+            ...storeFees.map((r) => exportRow(r.name, r.name, "", "", r.value))] : []),
+          exportRow("Итого по заказам", "", "", "", orderTotal),
+          ...found.map(({item, value}) => exportRow(item.name, storeName(item.store), item.offerId, item.sku, value))];
+        const book = window.ordersWorkbook(table);
+        download(`unitka-zakazy-${from}-${to}.xlsx`, book, book.type);
+      }
+    });
+    update();
+  }
   function renderOrders() {
     const v = state.view;
     const preset = Number(v.ord) || 1, scheme = v.ordScheme || "all", unit = v.ordUnit === "qty" ? "qty" : "rub";
@@ -1180,8 +1323,11 @@
     const end = day || IX.today;
     const { n, from, to } = customPeriod("ord") || { n: preset, from: addDays(end, 1 - preset), to: end };
     const pFrom = addDays(from, -n), pTo = addDays(from, -1);
-    const cur = ordPeriod(from, to, scheme), prev = ordPeriod(pFrom, pTo, scheme);
+    const cur = ordPeriod(from, to, scheme, true), prev = ordPeriod(pFrom, pTo, scheme);
     const T = cur.T, P = prev.T;
+    const adsCoverage = orderAdsCoverage(from, to);
+    const adsComplete = allOrderAdsCovered(adsCoverage);
+    const previousAdsComplete = allOrderAdsCovered(orderAdsCoverage(pFrom, pTo));
     const incomplete = T.unpriced > 0;
     const status = T.covered === 0 ? "прогноз" : T.covered < T.qty ? "факт и прогноз" : "по отчётам";
     const L = (id, name, val, d, hint) => `<li><span class="nm">${name} ${metricHelp(id, name)}${hint ? ` <span class="muted small">${hint}</span>` : ""}</span><span class="vl">${val}</span><span class="dl">${d || ""}</span></li>`;
@@ -1195,7 +1341,6 @@
     const chart = barChart(cols, unit === "qty" ? tm.qty : tm.sum, prevMap, hourly ? (h) => `${String(h).padStart(2, "0")}ч` : (d) => dm(d),
       unit === "qty" ? (x) => int(x) + " шт" : (x) => rub(x), "Заказы " + (hourly ? "по часам" : "по дням"));
     const rows = cur.rows.filter((r) => r.orders > 0).sort((a, b) => b.sum - a.sum);
-    const shown = rows.slice(0, listLimit);
     const noCost = rows.filter((r) => r.noCost).length, noHist = rows.filter((r) => r.noHist).length;
     app.innerHTML = `
       ${demoNote()}
@@ -1213,11 +1358,12 @@
             ${L("orders", "Заказы", int(T.orders) + " шт", delta(T.orders, P.orders))}
             ${L("cq", "Отмены", int(T.cq) + " шт", deltaN(T.cq, P.cq), T.orders ? pct(T.cq / T.orders) : "")}
             ${L("sum", "Итого заказов", `<b>${incomplete ? "—" : rub(T.sum)} / ${int(T.qty)} шт</b>`, incomplete || P.unpriced ? "" : delta(T.sum, P.sum))}
-            ${L("covered", "Фактические данные", pct(T.qty ? T.covered / T.qty : null))}
+            ${L("covered", "Фактические данные", pct(T.qty ? T.covered / T.qty : null), "", T.qty ? `${int(T.covered)} из ${int(T.qty)} шт.` : "")}
             ${L("ret", "Возвраты", int(T.ret) + " шт", deltaN(T.ret, P.ret))}
             ${L("comm", "Комиссия", neg(T.comm), deltaN(T.comm, P.comm), status)}
             ${L("logi", "Логистика", neg(T.logi), deltaN(T.logi, P.logi), status)}
-            ${L("ads", "Реклама", neg(T.ads), deltaN(T.ads, P.ads))}
+            ${L("ads", "Реклама", adsComplete || T.ads ? neg(T.ads) : "—", adsComplete && previousAdsComplete ? deltaN(T.ads, P.ads) : "",
+              adsComplete ? "" : "есть пропуски")}
             ${L("internal", "Внутренние расходы", neg(T.internal), deltaN(T.internal, P.internal), "по отчётам")}
             ${L("comp", "Компенсации", rub(T.comp), deltaN(T.comp, P.comp))}
             ${L("cogs", "Себестоимость", neg(T.cogs), deltaN(T.cogs, P.cogs))}
@@ -1228,7 +1374,7 @@
             ${L("forecast", "Прогноз прибыли", `<b class="${signCls(T.profit)}">${incomplete ? "—" : rub(T.profit)}</b>`, incomplete || P.unpriced ? "" : delta(T.profit, P.profit))}
             ${L("rent", "Рентабельность", pct(incomplete ? null : T.rent))}
             ${L("roi", "ROI", pct(incomplete ? null : T.roi))}
-            ${L("orderDrr", "ДРР", pct(incomplete ? null : T.drr))}
+            ${L("orderDrr", "ДРР", pct(incomplete || !adsComplete ? null : T.drr))}
             ${L("daily", "Заказов в день", `${incomplete ? "—" : rub(T.sum / n)} / ${int(T.qty / n)} шт`)}
             ${L("buy", "Выкупаемость", pct(T.buy), "", "по отчётам 28 дн.")}
           </ul>
@@ -1244,26 +1390,29 @@
           <p class="muted small">Столбики — ${hourly ? dmy(to) : "выбранный период"}, линия — ${hourly ? dm(pTo) : "предыдущий период"}. Время московское, отмены не входят.</p>
         </section>
       </div>
-      <div class="list-head"><h2>По товарам <span class="muted small">${rows.length}</span></h2></div>
-      <details class="panel" id="order-expenses">
-        <summary>Расходы по товарам</summary>
-        <div class="tbl-wrap scroll-x">
-          <table class="report">
-            <thead><tr><th scope="col">Артикул</th>${ORDER_EXPENSES.map(([f, l]) => `<th scope="col">${l} ${metricHelp(f === "profit" ? "forecast" : f, l)}</th>`).join("")}</tr></thead>
-            <tbody>${shown.map((r) => `<tr><th scope="row">${esc(IX.prod.get(r.pid)?.offerId || r.pid)} · ${esc(storeName(storeOf(r.pid)))}</th>${ORDER_EXPENSES.map(([f]) => `<td>${r.unpriced && ["taxBase", "vat", "tax", "profit"].includes(f) || f === "cogs" && r.noCost ? "—" : rub(r[f])}</td>`).join("")}</tr>`).join("")}</tbody>
+      <section id="order-list" aria-labelledby="order-list-heading">
+        <h2 id="order-list-heading">Список заказов</h2>
+        <div class="order-list-tools">
+          <input type="search" placeholder="Артикул или название" aria-label="Поиск по артикулу или названию">
+          <button type="button" class="btn" data-order-xlsx>Скачать Excel</button>
+        </div>
+        <p class="muted small">Доля факта — заказы, связанные с начислениями. До получения начислений прибыль расчётная. Возвраты показаны по дате исходного заказа. «—» означает, что данных пока недостаточно.</p>
+        <p class="muted small order-ad-note">Рекламные расходы за часть периода ещё недоступны. ДРР показан только там, где за весь период есть данные.</p>
+        <p class="muted small order-count" role="status"></p>
+        <p class="muted small order-scroll-hint">Прокрутите таблицу вправо, чтобы увидеть суммы, прибыль и ДРР.</p>
+        <div class="tbl-wrap order-list-scroll" role="region" aria-label="Таблица заказов" tabindex="0">
+          <table class="report order-report">
+            <thead><tr>${[["name", "Товар / магазин"], ...ORDER_COLUMNS].map(([field, label]) =>
+              `<th scope="col" aria-sort="none"><button type="button" data-order-sort="${field}">${label}</button></th>`).join("")}</tr></thead>
+            <tbody id="order-total-rows"></tbody>
+            <tbody id="order-store-rows"></tbody>
+            <tbody id="order-by-orders"></tbody>
+            <tbody id="order-product-rows"></tbody>
           </table>
         </div>
-      </details>
-      <div class="tbl-wrap">
-        <table class="items">
-          <thead><tr>${[["name", "Товар"], ["orders", "Заказы, шт"], ["cq", "Отмены"], ["sum", "Сумма"], ["forecast", "Прогноз прибыли"], ["rent", "Рентаб."]].map(([id, label]) => `<th scope="col">${label} ${metricHelp(id, label)}</th>`).join("")}</tr></thead>
-          <tbody>${shown.map((r) => { const p = IX.prod.get(r.pid) || { name: r.pid, offerId: "", store: storeOf(r.pid), mp: "" };
-            return `<tr data-item="${esc(r.pid)}" tabindex="0"><td class="name">${thumb(p)}<div><b>${esc(p.name)}</b><span class="muted small">${chip(p.mp)} ${esc(storeName(p.store))} · ${esc(p.offerId)}${r.noCost ? " ⚪" : ""}</span></div></td>
-              <td data-l="Заказы">${int(r.orders)}</td><td data-l="Отмены">${int(r.cq)}</td><td data-l="Сумма">${r.unpriced ? "—" : rub(r.sum)}</td>
-              <td data-l="Прибыль" class="${signCls(r.profit)}">${r.unpriced ? "—" : rub(r.profit)}</td><td data-l="Рентаб.">${pct(!r.unpriced && r.sum > 0 ? r.profit / r.sum : null)}</td></tr>`; }).join("") || `<tr><td colspan="6" class="muted">За этот период заказов нет</td></tr>`}</tbody>
-        </table>
-      </div>
-      ${rows.length > shown.length ? `<div class="more"><button class="btn" data-act="more">Показать ещё (${rows.length - shown.length})</button></div>` : ""}`;
+        <div class="more"><button type="button" class="btn" data-order-more hidden></button></div>
+      </section>`;
+    bindOrderTable(cur, from, to, adsCoverage);
   }
 
   // ================= Отчёт маркетплейса =================

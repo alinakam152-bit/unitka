@@ -174,9 +174,25 @@ await t("Начисления относятся к дате заказа, во�
     orders.charge(i, "s:1", `2026-11-${String(i).padStart(2, "0")}`, { [F.sold]: 1, [F.comm]: i, [F.logi]: 2 * i });
   }
   const { orderFinFbs, orderFinFbo, orderAverages } = orders.result();
-  assert.deepEqual(orderFinFbs, [["2026-11-01", "s:1", 1, 100, 0, 0, 20, 1, 0, 0]]);
+  assert.deepEqual(orderFinFbs, [["2026-11-01", "s:1", 1, 100, 0, 0, 20, 1, 0, 0, 100, 1]]);
   assert.deepEqual(orderFinFbo, []);
   assert.deepEqual(orderAverages, [["s:1", 6.5, 13, 10]]);
+});
+await t("Сумма возврата WB и Ozon хранится по дате заказа отдельно от выручки", () => {
+  const orders = new OrderFinance(), fin = finAgg();
+  const created = "2026-11-10";
+  orders.order("wb-order", "wb:1", created, false, false, 123.45, 2);
+  orders.order("ozon-order", "oz:2", created, true, false, 150.25);
+  addWbFinRow(fin, { rrDate: "2026-11-18", srid: "wb-order", nmId: 1,
+    docTypeName: "Возврат", quantity: 2, retailPriceWithDisc: 123.45 }, (sku) => "wb:" + sku, "*wb", orders);
+  addOzonAccrual(fin, { date: "2026-11-19", accrued_category: "POSTING", total_amount: { amount: -150.25 },
+    posting: { posting_number: "ozon-order", products: [{ sku: 2, quantity: 1, commission: { sale_amount: { amount: -150.25 } } }] }
+  }, (sku) => "oz:" + sku, "*oz", orders);
+  const result = orders.result();
+  assert.deepEqual(result.orderFinFbo[0].slice(10), [246.9, 2]);
+  assert.deepEqual(result.orderFinFbs[0].slice(10), [150.25, 1]);
+  assert.equal(result.orderFinFbo[0][0], created);
+  assert.equal(result.orderFinFbs[0][0], created);
 });
 await t("Внутренняя логистика выделена из доставки, сумма удержаний сохранена", () => {
   const fin = finAgg();
