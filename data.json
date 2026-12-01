@@ -27,8 +27,8 @@
     ]
   },
   "checked": {
-    "rates": "2026-12-01T09:48+05:00",
-    "news": "2026-12-01T09:48+05:00"
+    "rates": "2026-12-01T16:12+05:00",
+    "news": "2026-12-01T16:12+05:00"
   },
   "news": {
     "source": "Google Новости",
@@ -44,16 +44,16 @@
             "date": "2026-11-30T21:40+05:00"
           },
           {
-            "title": "Wildberries решил проблему жительницы Дона после публикации в «Блокнот Ростов»",
-            "source": "Блокнот Ростов",
-            "link": "https://news.google.com/rss/articles/CBMikwFBVV95cUxNaEJCT3RRcFNZLXVPNVp5MDVhZU5nR1BGQ3A2WHN0WG9MSUI0dklaVU9La0dualJBXzZsX1ZRS2JsellJRGpRaEdRcXp0R1NyNEFTLS1iVmdDVkM0UExRb1ptYkRIZWdwV2hfNThwZ3VBNlRyWVR2N3R6WkxPam1LUEZTc3Fxa3ZpYmtuVk1GSTNRLXc?oc=5",
-            "date": "2026-11-27T12:32+05:00"
-          },
-          {
             "title": "Finn Flare пожаловалась на заморозку выплат Wildberries",
             "source": "Инвест-Форсайт",
             "link": "https://news.google.com/rss/articles/CBMiggFBVV95cUxOQ2JsMVRsRm9tQm9HUy05dUdYdDY2YWMzbXBjNWUwLXVCNVpLTUgtNVpqRlVUcmZYb2lVT1pRdU92UFNxcVRZUFFKZFV4UTRGNFFFNDFacDBoRmthOUUzYVVTOG1XcmNJWkhSQlZlaHluaW5sZFh5SnlLSC00aWFCSElR?oc=5",
             "date": "2026-11-26T20:53+05:00"
+          },
+          {
+            "title": "Массовый отток селлеров с маркетплейсов: почему это произошло и как мы изменили подход к торговле, убрав главные риски",
+            "source": "Sostav.ru",
+            "link": "https://news.google.com/rss/articles/CBMiUkFVX3lxTFAwSnN2MG1NdGRGYVlHQWRtRWdXSGQ1RjJiOGs3VXNaZ05aU0NzNEJ6alFjSWNVb1JKbXl4T29rMmNtSERobENvRmpsNTFDZGYxRUE?oc=5",
+            "date": "2026-11-26T19:45+05:00"
           }
         ]
       },
@@ -62,27 +62,27 @@
         "label": "Ozon",
         "items": [
           {
+            "title": "Ozon с 1 декабря отменил баллы за скидки и изменил расчёт комиссии",
+            "source": "Techora.ru",
+            "link": "https://news.google.com/rss/articles/CBMidEFVX3lxTE1XLWxISWhlN01seWhSc2NKb2lsN2NhSHhSNDBTcGtYOFlVZzFobHl0ekk4RnAyeEliWGpnSVlhS0VEQlVxa1FvZnVzMXpQbVFxd1AyYkQ4TWxhN2lDTEFyek5yVHdIM2QtczVoekFuT2ZucldS?oc=5",
+            "date": "2026-12-01T11:27+05:00"
+          },
+          {
+            "title": "С 1 декабря считаем услуги по-новому",
+            "source": "OZON Seller",
+            "link": "https://news.google.com/rss/articles/CBMifkFVX3lxTFBHc1pvajNKS3VVV3doa0RjQVVsSXRKbk5QV3lyUlQ4Z1JFbzdhd0FPMW9NY1B4WG90RFdWQ1p6dlZUSVA0bGZ3c3RKbkNZa3Q0dkNpM2xkS281dFZCenNLS0VwdFdJYk56TnlxUDl3YV81aGVJc2NXWkx5eXlzZw?oc=5",
+            "date": "2026-11-30T21:00+05:00"
+          },
+          {
             "title": "Ozon заблокировал почти 500 тысяч аккаунтов спекулянтов праздничных распродаж",
             "source": "Frank Media",
             "link": "https://news.google.com/rss/articles/CBMiQkFVX3lxTFBiQ1ZOSXdwOFNNQkpDRk5rLXpsUFN0V01DMHJwemx4QkE4bVVjVnBWelgyel9kdHJJSk8zV2cyd0d3QQ?oc=5",
             "date": "2026-11-30T19:30+05:00"
-          },
-          {
-            "title": "Рекламная платформа Ozon — главные изменения в октябре-ноябре 2026 года: новые условия для «Сбора первых отзывов», бонусы на продвижение и не только",
-            "source": "OZON Seller",
-            "link": "https://news.google.com/rss/articles/CBMingFBVV95cUxPd3lKZDNLcDFzNXRVb3cxLVVPVlFOd21wT0FLZlZ1ZVl2VmJaV2c4X1VTMUVIbXhIYmNkc0FFeGRsTXVjREt4SkRUYzN0cHJ4cjlRazdnRTM1cjQzUExNWV9kbEtxSDN2VW1fVi1fUEc0eEdFbXdCM05CY3Y4WHNGaG9MbEFmZ3ZzYXpIeWZUd2tMUFYwWTFzbDEzdG1fQQ?oc=5",
-            "date": "2026-11-30T18:48+05:00"
-          },
-          {
-            "title": "Распределение рисков доставки на схеме realFBS Ozon: статусы заказа, возвраты и формула возмещения",
-            "source": "zakon.ru",
-            "link": "https://news.google.com/rss/articles/CBMizAFBVV95cUxQcnBRNm1rTWVsR3lTRHZreHoya3FTZVFrb2NrZHk1ZHZJdkhNUFZFaUpnOWtieDY2dERKeXdRVlhfSXJzV3pNV0Zva0U3cXVYTlpKUjdvNm1GSmZWR0ZGZ21hWUdvT2w4M0RYdkNvRTd3Z2ZFMzI2azhCekI3UVlqUFFVT0tHajUzVVhUN2tnRHFVSVJBYjRCVjB1eXUyVjZQbmVWYUFDYVB4Q2dHVlFPOGREc3BSV3MxSFo3emQxNDVDb0Z2S0lwcWpDWjY?oc=5",
-            "date": "2026-11-30T15:29+05:00"
           }
         ]
       }
     ]
   },
-  "updated_at": "2026-12-01T09:48+05:00",
+  "updated_at": "2026-12-01T16:12+05:00",
   "errors": []
 }
