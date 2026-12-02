@@ -1,34 +1,34 @@
 {
   "rates": {
-    "date": "2026-12-01",
+    "date": "2026-12-02",
     "source": "ЦБ РФ (cbr-xml-daily.ru)",
     "items": [
       {
         "code": "CNY",
         "name": "Юань",
-        "value": 12.3651,
-        "previous": 12.327,
-        "change": 0.0381
+        "value": 12.4195,
+        "previous": 12.3651,
+        "change": 0.0544
       },
       {
         "code": "USD",
         "name": "Доллар",
-        "value": 82.3692,
-        "previous": 82.2732,
-        "change": 0.096
+        "value": 83.0415,
+        "previous": 82.3692,
+        "change": 0.6723
       },
       {
         "code": "EUR",
         "name": "Евро",
-        "value": 90.2519,
-        "previous": 90.2948,
-        "change": -0.0429
+        "value": 90.4654,
+        "previous": 90.2519,
+        "change": 0.2135
       }
     ]
   },
   "checked": {
-    "rates": "2026-12-01T16:12+05:00",
-    "news": "2026-12-01T16:12+05:00"
+    "rates": "2026-12-02T09:56+05:00",
+    "news": "2026-12-02T09:56+05:00"
   },
   "news": {
     "source": "Google Новости",
@@ -44,16 +44,16 @@
             "date": "2026-11-30T21:40+05:00"
           },
           {
-            "title": "Finn Flare пожаловалась на заморозку выплат Wildberries",
-            "source": "Инвест-Форсайт",
-            "link": "https://news.google.com/rss/articles/CBMiggFBVV95cUxOQ2JsMVRsRm9tQm9HUy05dUdYdDY2YWMzbXBjNWUwLXVCNVpLTUgtNVpqRlVUcmZYb2lVT1pRdU92UFNxcVRZUFFKZFV4UTRGNFFFNDFacDBoRmthOUUzYVVTOG1XcmNJWkhSQlZlaHluaW5sZFh5SnlLSC00aWFCSElR?oc=5",
-            "date": "2026-11-26T20:53+05:00"
+            "title": "Click&Collect: почему модель самовывоза стала самым простым способом зайти на маркетплейс",
+            "source": "officelife.by",
+            "link": "https://news.google.com/rss/articles/CBMidkFVX3lxTFAwdlRJeUNJY0VKSHZBeklaSHAtb2dvNzJ5UUt3VXljYVRGUnJ3VE5FaHRiOFBwTmF3RDNNaGdpTENzRXlqWXByanZaU25vOEd6aW1JOVB2eHF2NWlwbnJVNmVzQlRiT3VORDlCcWJIQTZZRGphOGc?oc=5",
+            "date": "2026-11-27T14:00+05:00"
           },
           {
-            "title": "Массовый отток селлеров с маркетплейсов: почему это произошло и как мы изменили подход к торговле, убрав главные риски",
-            "source": "Sostav.ru",
-            "link": "https://news.google.com/rss/articles/CBMiUkFVX3lxTFAwSnN2MG1NdGRGYVlHQWRtRWdXSGQ1RjJiOGs3VXNaZ05aU0NzNEJ6alFjSWNVb1JKbXl4T29rMmNtSERobENvRmpsNTFDZGYxRUE?oc=5",
-            "date": "2026-11-26T19:45+05:00"
+            "title": "Finn Flare пожаловалась на заморозку выплат Wildberries",
+            "source": "Своё дело плюс",
+            "link": "https://news.google.com/rss/articles/CBMilgFBVV95cUxQMXRfbzdoWlFXT1B4eGJaZW5YUUNkZDZIenZSeldYLXNXdlN6Z0FqUzN4SThjRDZ4aXpyQVdNbjM4UW81bzdDdU1WTW5hVl9rVkxOMFdjOHhVTC1lNFlRS2dtTW5wY2o1ZE12RDd0d0hKb0M0RGM3TFZGZEZ1NlpwaTUzNjFHdS1oYV9jM0tya0V1cHJGMEE?oc=5",
+            "date": "2026-11-27T11:28+05:00"
           }
         ]
       },
@@ -62,27 +62,27 @@
         "label": "Ozon",
         "items": [
           {
-            "title": "Ozon с 1 декабря отменил баллы за скидки и изменил расчёт комиссии",
-            "source": "Techora.ru",
-            "link": "https://news.google.com/rss/articles/CBMidEFVX3lxTE1XLWxISWhlN01seWhSc2NKb2lsN2NhSHhSNDBTcGtYOFlVZzFobHl0ekk4RnAyeEliWGpnSVlhS0VEQlVxa1FvZnVzMXpQbVFxd1AyYkQ4TWxhN2lDTEFyek5yVHdIM2QtczVoekFuT2ZucldS?oc=5",
-            "date": "2026-12-01T11:27+05:00"
+            "title": "Больше продаж, больше конкуренции: как fashion-брендам зарабатывать на маркетплейсах в 2027 году",
+            "source": "Fashion Buzz",
+            "link": "https://news.google.com/rss/articles/CBMihwFBVV95cUxPekJiaDYybGlwVm9kSXZ3TV9BbE9xTTNBb3Exakh6MmRfMGxmb1J4Q19jSnlGbE1PdjU2MzVaSWJwTXA0X005WUJPZC1LcmkyblFBdkItY0hsY2QteTZ4U0FnRm9JQVRLUzRDM2p2YlpMbXBmMlI3cWl1OEljTnRnM3A0M0YydkE?oc=5",
+            "date": "2026-12-01T20:13+05:00"
           },
           {
-            "title": "С 1 декабря считаем услуги по-новому",
-            "source": "OZON Seller",
-            "link": "https://news.google.com/rss/articles/CBMifkFVX3lxTFBHc1pvajNKS3VVV3doa0RjQVVsSXRKbk5QV3lyUlQ4Z1JFbzdhd0FPMW9NY1B4WG90RFdWQ1p6dlZUSVA0bGZ3c3RKbkNZa3Q0dkNpM2xkS281dFZCenNLS0VwdFdJYk56TnlxUDl3YV81aGVJc2NXWkx5eXlzZw?oc=5",
-            "date": "2026-11-30T21:00+05:00"
+            "title": "Ozon отложил введение платы за услуги для ПВЗ до апреля 2027 года",
+            "source": "Эксперт",
+            "link": "https://news.google.com/rss/articles/CBMilgFBVV95cUxNa0xmZ1BRYmhnS0k0NVRvT1YxcXJVQlBFQy1RU29iZ2ZMdnNBQXF0Yy1yWmdXR0VNck5IUHJ0NTFZbWVYMUR2NEsyaHppenFuR2pQbGx0cXZ1dFlOd296ZDBibE9DR252S2doZThwYnRybFhlY3VuMHZwRExYbENtRTg3UUEwdVpZbXUxd00yc3VHdWk1MEE?oc=5",
+            "date": "2026-12-01T16:25+05:00"
           },
           {
-            "title": "Ozon заблокировал почти 500 тысяч аккаунтов спекулянтов праздничных распродаж",
-            "source": "Frank Media",
-            "link": "https://news.google.com/rss/articles/CBMiQkFVX3lxTFBiQ1ZOSXdwOFNNQkpDRk5rLXpsUFN0V01DMHJwemx4QkE4bVVjVnBWelgyel9kdHJJSk8zV2cyd0d3QQ?oc=5",
-            "date": "2026-11-30T19:30+05:00"
+            "title": "Ozon отложил введение платы за услуги для ПВЗ",
+            "source": "BFM.ru",
+            "link": "https://news.google.com/rss/articles/CBMiREFVX3lxTE1RbFJQNUpHcUtndk9NYU54N1dsbzFYSVNyY3EtV3JPOGl2WnluYU1yZGJyeVo2NVRLczRaMkpOMUpyaWdJ0gFKQVVfeXFMTVZPcFI5SVJjMWNabS15dzZ5Y1BHRVVXaGVRTnZzU2dKSjMwOGxvOGlIZ3RQb095NzlHMVJfUDhsT0hhdkJuTXhVVnc?oc=5",
+            "date": "2026-12-01T16:22+05:00"
           }
         ]
       }
     ]
   },
-  "updated_at": "2026-12-01T16:12+05:00",
+  "updated_at": "2026-12-02T09:56+05:00",
   "errors": []
 }
