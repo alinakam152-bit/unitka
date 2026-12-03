@@ -27,8 +27,8 @@
     ]
   },
   "checked": {
-    "rates": "2026-12-03T09:59+05:00",
-    "news": "2026-12-03T09:59+05:00"
+    "rates": "2026-12-03T16:14+05:00",
+    "news": "2026-12-03T16:14+05:00"
   },
   "news": {
     "source": "Google Новости",
@@ -38,22 +38,22 @@
         "label": "Wildberries",
         "items": [
           {
+            "title": "Wildberries запустил самовывозв в сервисе WB Ресейл – Новости ритейла и розничной торговли",
+            "source": "Retail.ru",
+            "link": "https://news.google.com/rss/articles/CBMipAFBVV95cUxONHpibjlJRmVCSTZpcGlLeks1cWNLNkVfUkhsaktWeldib2RId0hFTmEwZkVsa2JPYVZwd0Vxd0FPMFFwdDRGU1FDUnQ3QUxldEFLYzAzNlR2RFktR3JvYzlieFBYQmxEWGJNc2IyZk5zbXMzLTBTeGpydktreE9jeGdTSksxbzVJUjJudmpFNVpCUjAtd2FpelZBSElVdHpMaVJkZA?oc=5",
+            "date": "2026-12-03T13:24+05:00"
+          },
+          {
             "title": "Wildberries запустила для продавцов инструмент по подбору логистических партнеров",
             "source": "CNews.ru",
             "link": "https://news.google.com/rss/articles/CBMihgFBVV95cUxPQmRMeHhxcDRGRHdpNnp5MnpneGpqVHNFdzRoQ3hwMFZ0QWk2SjN4MFJadzVZYnZVZzJYT3dQUGdzM2JkZTZuandndk9mTHJYWWgyaW1OcVNxT2FCRjZHS3JhRmRyZTBNblpoenlpcVMzRGNqTzBXMmhLaDNOcnRaQWZWWmJPdw?oc=5",
-            "date": "2026-12-03T08:56+05:00"
+            "date": "2026-12-03T08:59+05:00"
           },
           {
             "title": "Продавцы Wildberries смогут подключать сторонние службы доставки в приложении маркетплейса",
             "source": "Shopper’s",
             "link": "https://news.google.com/rss/articles/CBMiwgFBVV95cUxPZ1pZUmlFR2pQODBEUG4yaDIzeHlYb1FlOVFUYWVWRXFNRDNzUFlDYWllZ2lRcEhfMWxyaGtUNWJ4N2VZRVNXQTZocUEtYmZmNngyZDY0aXIwSmNBQUN1VFhpTG11SWkyUnVFTmZHaUVuOFlKZ3kzMnJhenJCYnQzbEpWYlcwSko0aXVpWkJ3OUtSSE9IaEo2UXItRTB2eHpRT3pMU3NtdUFmM0NYNjJoNnN6YVdkX2lOb3FpWE1UeGxsZw?oc=5",
             "date": "2026-12-02T22:40+05:00"
-          },
-          {
-            "title": "Налоги вырастут в ШЕСТЬ раз. Как продавцов Wildberries и Ozon добивает государство.",
-            "source": "Телеканал «Дождь»",
-            "link": "https://news.google.com/rss/articles/CBMiQ0FVX3lxTE10c2w5TWtfWGs2a1F3MlFMRGJWSzJGOTY4Tlpmazd1a1RWcmpQa01McERrOUtJb2ZBWDN3c2t4SHZQRlXSAUNBVV95cUxNdHNsOU1rX1hrNmtRdzJRTERiVksyRjk2OE5aZms3dWtUVnJqUGtNTHBEazlLSW9mQVgzd3NreEh2UEZV?oc=5",
-            "date": "2026-12-02T20:04+05:00"
           }
         ]
       },
@@ -62,10 +62,10 @@
         "label": "Ozon",
         "items": [
           {
-            "title": "«Ингосстрах» начал вторую волну выплат селлерам Ozon: за повреждённые товары перечислят ещё 1,3 млрд ₽",
-            "source": "rb.ru",
-            "link": "https://news.google.com/rss/articles/CBMiwgFBVV95cUxNMlgyVmJIWFI1dVFnS3N3NEdqY204aFlsd3pNakY3dlhMRUhtSjRraVg5c3hWUVltUzM3dVIxblExSkNJcllKY3laQ2c3SEp4NHJMNXJsUTQxYW1wVEk3bUdDV1RReEJMV09NaU1UVW9GS21MNnFpa2lRMmtmbEVtTDBEdVNPRzctLVp4bU5wLUV5bFBfWjlYRHd1b1FTLXk4d2QwQTJBY2s0eW5vWGZTcWVXOW1TLVhrb29pQXpNLTkyUQ?oc=5",
-            "date": "2026-12-02T23:45+05:00"
+            "title": "Продавцы Ozon получат ещё 1,3 млрд рублей за утраченные товары",
+            "source": "TKS.RU",
+            "link": "https://news.google.com/rss/articles/CBMitwFBVV95cUxOcU5NOXk2UnlJVXU4NHR0bnliaFVMaUF3eTZ1UHBkLXEzczluMnR0QnpwUUYwY0QxQmhVQU0xQm1IemdTQ0RWbEgwazI5Z2xCRzJtbnpja0VrcVAzUmZhNEJxZ0VWT2RVcXZqVHF1c3J4ZlZwUFl2QndRcUpaME5NUXNOR0N6cEI2Smg0UEZhR1d0UUVKdHh3VnpCaDVPU0JGU1QxLUpvVmZZN2pZYkZBV3lyMG1SYUk?oc=5",
+            "date": "2026-12-03T10:21+05:00"
           },
           {
             "title": "«Ингосстрах» выплатит продавцам Ozon от 9,5 млрд рублей после атак БПЛА. За девять месяцев выплаты бизнесу вдвое превысили страховые взносы",
@@ -83,6 +83,6 @@
       }
     ]
   },
-  "updated_at": "2026-12-03T09:59+05:00",
+  "updated_at": "2026-12-03T16:14+05:00",
   "errors": []
 }
