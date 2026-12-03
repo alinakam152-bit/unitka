@@ -1,34 +1,34 @@
 {
   "rates": {
-    "date": "2026-12-02",
+    "date": "2026-12-03",
     "source": "ЦБ РФ (cbr-xml-daily.ru)",
     "items": [
       {
         "code": "CNY",
         "name": "Юань",
-        "value": 12.4195,
-        "previous": 12.3651,
-        "change": 0.0544
+        "value": 12.4308,
+        "previous": 12.4195,
+        "change": 0.0113
       },
       {
         "code": "USD",
         "name": "Доллар",
-        "value": 83.0415,
-        "previous": 82.3692,
-        "change": 0.6723
+        "value": 83.0426,
+        "previous": 83.0415,
+        "change": 0.0011
       },
       {
         "code": "EUR",
         "name": "Евро",
-        "value": 90.4654,
-        "previous": 90.2519,
-        "change": 0.2135
+        "value": 90.5746,
+        "previous": 90.4654,
+        "change": 0.1092
       }
     ]
   },
   "checked": {
-    "rates": "2026-12-02T16:06+05:00",
-    "news": "2026-12-02T16:06+05:00"
+    "rates": "2026-12-03T09:59+05:00",
+    "news": "2026-12-03T09:59+05:00"
   },
   "news": {
     "source": "Google Новости",
@@ -38,22 +38,22 @@
         "label": "Wildberries",
         "items": [
           {
+            "title": "Wildberries запустила для продавцов инструмент по подбору логистических партнеров",
+            "source": "CNews.ru",
+            "link": "https://news.google.com/rss/articles/CBMihgFBVV95cUxPQmRMeHhxcDRGRHdpNnp5MnpneGpqVHNFdzRoQ3hwMFZ0QWk2SjN4MFJadzVZYnZVZzJYT3dQUGdzM2JkZTZuandndk9mTHJYWWgyaW1OcVNxT2FCRjZHS3JhRmRyZTBNblpoenlpcVMzRGNqTzBXMmhLaDNOcnRaQWZWWmJPdw?oc=5",
+            "date": "2026-12-03T08:56+05:00"
+          },
+          {
             "title": "Продавцы Wildberries смогут подключать сторонние службы доставки в приложении маркетплейса",
-            "source": "shoppers.media",
+            "source": "Shopper’s",
             "link": "https://news.google.com/rss/articles/CBMiwgFBVV95cUxPZ1pZUmlFR2pQODBEUG4yaDIzeHlYb1FlOVFUYWVWRXFNRDNzUFlDYWllZ2lRcEhfMWxyaGtUNWJ4N2VZRVNXQTZocUEtYmZmNngyZDY0aXIwSmNBQUN1VFhpTG11SWkyUnVFTmZHaUVuOFlKZ3kzMnJhenJCYnQzbEpWYlcwSko0aXVpWkJ3OUtSSE9IaEo2UXItRTB2eHpRT3pMU3NtdUFmM0NYNjJoNnN6YVdkX2lOb3FpWE1UeGxsZw?oc=5",
-            "date": "2026-12-02T16:03+05:00"
+            "date": "2026-12-02T22:40+05:00"
           },
           {
-            "title": "Wildberries разрешила продавцам работать со сторонними службами доставки",
-            "source": "rb.ru",
-            "link": "https://news.google.com/rss/articles/CBMi0wFBVV95cUxOWmtKZGc2Q0NmRkp5alBKaml5blE1aXJnTFl5LWVWbU9lZWlhVzhCXzBWYmZNazJYM2YyWkdTcU5mUlNobHlGM2ZIVm8zVmNFVGVqaHRIaFNaaXRjSUQ4bDRnUl9LbWtxTWhjT0ZQbENCX3ZWSUR1eUV5ak1SUEJhaFpwNlhEUU1NQkFCZUQ3NzVUb2Q5czZqS0ZQekl1ZC1hMG44eDJhQUJJLWhHZ18tbW9TcWFxQU1DMzlFU0hPaWhHaVZlSi1xREFQdGdZWmh0RUlj?oc=5",
-            "date": "2026-12-02T16:00+05:00"
-          },
-          {
-            "title": "Wildberries запустил сервис для работы с внешними перевозчиками",
-            "source": "Т-Бизнес секреты",
-            "link": "https://news.google.com/rss/articles/CBMifkFVX3lxTE85cnlTNnluTTdDTjdQTFJPRWtOMFZDbFRZdnpDbkV1azFxYmowemZpODIxSlRzbkNtX29jVkFsZGV2RzJ4TGt1RzVmeEpxdWxQMDlJTEFrdzZDNkZraWNsMnpLQVg3WGFpUkFibVJ2a0s2b2k4N21lUWJTYWlJdw?oc=5",
-            "date": "2026-12-02T13:21+05:00"
+            "title": "Налоги вырастут в ШЕСТЬ раз. Как продавцов Wildberries и Ozon добивает государство.",
+            "source": "Телеканал «Дождь»",
+            "link": "https://news.google.com/rss/articles/CBMiQ0FVX3lxTE10c2w5TWtfWGs2a1F3MlFMRGJWSzJGOTY4Tlpmazd1a1RWcmpQa01McERrOUtJb2ZBWDN3c2t4SHZQRlXSAUNBVV95cUxNdHNsOU1rX1hrNmtRdzJRTERiVksyRjk2OE5aZms3dWtUVnJqUGtNTHBEazlLSW9mQVgzd3NreEh2UEZV?oc=5",
+            "date": "2026-12-02T20:04+05:00"
           }
         ]
       },
@@ -62,27 +62,27 @@
         "label": "Ozon",
         "items": [
           {
-            "title": "«Озон» отменил бонусы для продавцов с 1 декабря 2026 года",
-            "source": "Выберу.ру",
-            "link": "https://news.google.com/rss/articles/CBMiiwFBVV95cUxPQlNhcDRGVzZsS2xGU1JMZGRsZ2kyRjI2VWJVdS1kMkJadFp2cWJIdTVWM2RXTmdjdGpqbEtPa2dvMnJiZ3VVOXZhckxnYU03MHFBZUF4QktmS0g4Z1dBSUd1aGZWOHctLXRVR1pBNnhVaGtXOTVwNExkUFhMRkxwMnY5QWVzMzhHTllR?oc=5",
-            "date": "2026-12-02T12:45+05:00"
+            "title": "«Ингосстрах» начал вторую волну выплат селлерам Ozon: за повреждённые товары перечислят ещё 1,3 млрд ₽",
+            "source": "rb.ru",
+            "link": "https://news.google.com/rss/articles/CBMiwgFBVV95cUxNMlgyVmJIWFI1dVFnS3N3NEdqY204aFlsd3pNakY3dlhMRUhtSjRraVg5c3hWUVltUzM3dVIxblExSkNJcllKY3laQ2c3SEp4NHJMNXJsUTQxYW1wVEk3bUdDV1RReEJMV09NaU1UVW9GS21MNnFpa2lRMmtmbEVtTDBEdVNPRzctLVp4bU5wLUV5bFBfWjlYRHd1b1FTLXk4d2QwQTJBY2s0eW5vWGZTcWVXOW1TLVhrb29pQXpNLTkyUQ?oc=5",
+            "date": "2026-12-02T23:45+05:00"
           },
           {
-            "title": "МТС и Ozon Банк объединили услуги мобильной связи и банковских сервисов",
-            "source": "TelecomDaily",
-            "link": "https://news.google.com/rss/articles/CBMirwFBVV95cUxPRDNBNmU1eDdIaDlaUVVWUllyUWZMMkxBNDk0WWttYXk5VmJXelp0bXc2MnV6VGJBOUU5aV9ucUpFRmtEdjh2ak5zbHc5TzdjWlp4RE1rY2lIMWE1eDlBeEMzektxdU9YM25qcER2TUpCdDhtZGRuOWpiaE9zUVppUXROMF81cFFEaV9WekZjYjBneVNvYWw4UFZNaEYxbG5QRTVGMU1JY2kzZVRxSDF3?oc=5",
-            "date": "2026-12-02T12:42+05:00"
+            "title": "«Ингосстрах» выплатит продавцам Ozon от 9,5 млрд рублей после атак БПЛА. За девять месяцев выплаты бизнесу вдвое превысили страховые взносы",
+            "source": "The Insider",
+            "link": "https://news.google.com/rss/articles/CBMiQ0FVX3lxTFA1VU4za2U0MTNBQjlSdS1LYjdUNmhUN0J2aDFhRlh2Z1dQY055dGFGX3czdkRaU0pjdHRFM3BEa2hTa0E?oc=5",
+            "date": "2026-12-02T21:42+05:00"
           },
           {
-            "title": "Самовыкуп как нарушение Кодекса продавца Ozon: основание санкций, штраф без тарифа и жалоба по 289-ФЗ",
-            "source": "zakon.ru",
-            "link": "https://news.google.com/rss/articles/CBMizgFBVV95cUxQbDd2XzdVV2NsNVhYM0Y4TzFkU2lmMFhkTDVzblY3bTdFZnZMWjJvTzdaSGpDbUxxM2ZmdWIwYWVOMkMxT1VyaGZJV1E4U3l5emszNUg0aUNsZ1dqd1lPZXJQdlVDem9PSnoweDluaHVWb3pMRnJvWmQtaFFtSlV5aExraE9tNDZGOWxua0FUOHlyX21FbU1sdUNGNDN4am5wdkRta21NMmFGU0kzc25nT0hqcEF6WXVjWWQ3QTlfcGpjUHE1cHpNZUlLQzJRZw?oc=5",
-            "date": "2026-12-02T11:00+05:00"
+            "title": "Ozon начал вторую волну выплат белгородским продавцам за пострадавшие товары",
+            "source": "Fonar.tv",
+            "link": "https://news.google.com/rss/articles/CBMisgFBVV95cUxPWlBmZi12Rko1Tms1ejJ4VFk4TWhVTXoyd3hvVkdCNk45LTlTNVVCUW55WVprYmhLSHJOekpQVUJwVGtlQ09XT3JHSXBOYjFoOVFnbnpCcDJYTVJiS1JuSmlIaGtJZG1jc1RxUUxPclQ0ZFBOeDg2YUh2b1pMWlAwN3BKYnYyelF1M0tiV29pbkI2a01Ha3draXVEQXFkN0F6aVBnazJqVy1mZkVjU0dxdVRB?oc=5",
+            "date": "2026-12-02T20:59+05:00"
           }
         ]
       }
     ]
   },
-  "updated_at": "2026-12-02T16:06+05:00",
+  "updated_at": "2026-12-03T09:59+05:00",
   "errors": []
 }
