@@ -11,6 +11,7 @@
   const DEFAULTS = {
     costs: {},                                  // себестоимость: { артикул продавца: ₽ за 1 шт }
     costHistory: {},
+    ozonPerformance: {},
     ledger: [],
     demoLedger: [],
     tax: { rate: null, base: "revenue" },       // ставка %, база revenue | profit
@@ -55,6 +56,7 @@
       if (raw) {
         s.costs = cleanCosts(raw.costs);
         s.costHistory = cleanCostHistory(raw.costHistory);
+        s.ozonPerformance = cleanPerformance(raw.ozonPerformance);
         s.ledger = cleanLedger(raw.ledger);
         s.demoLedger = cleanLedger(raw.demoLedger);
         if (raw.tax) s.tax = { rate: raw.tax.rate == null || raw.tax.rate === "" ? null : Number(raw.tax.rate), base: raw.tax.base === "profit" ? "profit" : "revenue" };
@@ -67,6 +69,18 @@
       }
     } catch (e) {}
     return s;
+  }
+  function performanceDays(raw) {
+    return Object.fromEntries(Object.entries(raw ?? {}).filter(([date, row]) => isoDate(date) &&
+      Number.isFinite(row?.spend) && row.spend >= 0 &&
+      [row.views, row.clicks, row.orders].every((v) => Number.isSafeInteger(v) && v >= 0))
+      .map(([date, { spend, views, clicks, orders }]) => [date, { spend, views, clicks, orders }]));
+  }
+  function cleanPerformance(raw) {
+    return Object.fromEntries(Object.entries(raw ?? {}).flatMap(([id, value]) => {
+      const days = performanceDays(value);
+      return Object.keys(days).length ? [[id, days]] : [];
+    }));
   }
   function cleanMoney(v) { const n = Number(v); return isFinite(n) && n > 0 ? n : 0; }
   function cleanVat(v) { const n = Number(v); return isFinite(n) && n > 0 && n < 100 ? n : 0; }
@@ -507,18 +521,25 @@
   function renderAnalyticsAds() {
     const lastDay = addDays(IX.today, -1);
     const { from, to } = RANGE.analyticsAds || { from: addDays(lastDay, -13), to: lastDay };
-    const earliest = (D.ads || []).reduce((date, row) => row[0] < date ? row[0] : date, IX.finMin);
     const stores = reportStores();
+    const ozonStores = stores.filter((s) => s.mp === "ozon");
+    const imports = D.demo ? {} : state.ozonPerformance;
+    const performance = new Map(ozonStores.map((s) => [s.id, Object.entries(imports[s.id] ?? {})
+      .filter(([date]) => date >= from && date <= to)]));
+    const dates = [...(D.ads || []).map((row) => row[0]), ...ozonStores.flatMap((s) => Object.keys(imports[s.id] ?? {}))];
+    const earliest = dates.reduce((min, date) => date < min ? date : min, IX.finMin);
+    const periodDays = Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
     const withoutPerformance = stores.filter((s) => s.mp === "ozon" && s.warnings?.some((warning) =>
-      warning.includes("не подключён Performance API")));
-    const group = new Map(stores.map((s) => [s.id, { spend: 0, impressions: 0, clicks: 0, hasSpend: false, hasTraffic: false }]));
-    for (const [day, pid, spend, impressions, clicks] of D.ads || []) {
+      warning.includes("не подключён Performance API")) && !performance.get(s.id)?.length);
+    const group = new Map(stores.map((s) => [s.id, { spend: 0, impressions: 0, clicks: 0, orders: null, hasSpend: false, hasTraffic: false }]));
+    for (const [day, pid, spend, impressions, clicks, orders] of D.ads || []) {
       const row = group.get(storeOf(pid));
       if (!row || IX.stores.get(storeOf(pid))?.mp !== "wb" || day < from || day > to) continue;
       if (Number.isFinite(spend)) { row.spend += spend; row.hasSpend = true; }
       if (Number.isFinite(impressions) && Number.isFinite(clicks)) {
         row.impressions += impressions; row.clicks += clicks; row.hasTraffic = true;
       }
+      if (Number.isFinite(orders)) row.orders = (row.orders ?? 0) + orders;
     }
     for (const fin of D.fin) {
       const id = storeOf(fin[F.pid]);
@@ -539,8 +560,18 @@
         <div class="finance-section-head"><h2>Расходы по магазинам</h2></div>
         <div class="tbl-wrap finance-scroll" role="region" aria-label="Реклама по магазинам" tabindex="0">
           <table class="report finance-table overview-table">
-            <thead><tr>${["Магазин", "Расход", "Показы", "Клики", "CTR", "Покрытие периода"].map((label) => `<th scope="col">${label}</th>`).join("")}</tr></thead>
+            <thead><tr>${["Магазин", "Расход", "Показы", "Клики", "CTR", "Заказы", "Покрытие периода"].map((label) => `<th scope="col">${label}</th>`).join("")}</tr></thead>
             <tbody>${stores.map((s) => {
+              const daily = performance.get(s.id);
+              if (daily?.length) {
+                const sum = daily.reduce((total, [, row]) => ({
+                  spend: total.spend + row.spend, views: total.views + row.views, clicks: total.clicks + row.clicks, orders: total.orders + row.orders
+                }), { spend: 0, views: 0, clicks: 0, orders: 0 });
+                return `<tr><th scope="row">${chip(s.mp)} ${esc(s.name)} <span class="muted small">Ozon Performance</span></th>
+                  <td>${rub2(sum.spend)}</td><td>${int(sum.views)}</td><td>${int(sum.clicks)}</td>
+                  <td>${pct(sum.views > 0 ? sum.clicks / sum.views : null)}</td><td>${int(sum.orders)}</td>
+                  <td>${daily.length} из ${periodDays} дн.</td></tr>`;
+              }
               const row = group.get(s.id);
               const wb = s.mp === "wb";
               const updated = s.updatedAt && dayStr(new Date(s.updatedAt));
@@ -554,12 +585,45 @@
                 <td>${row.hasSpend || hasCoverage ? rub2(row.spend) : "—"}</td>
                 <td>${int(traffic ? row.impressions : null)}</td><td>${int(traffic ? row.clicks : null)}</td>
                 <td>${pct(traffic && row.impressions > 0 ? row.clicks / row.impressions : null)}</td>
+                <td>${int(row.orders)}</td>
                 <td>${complete ? "Весь период" : hasCoverage ? `${dm(first > from ? first : from)}–${dm(last < to ? last : to)}` : row.hasSpend ? "Неполные данные" : "Нет данных"}</td></tr>`;
-            }).join("") || '<tr><td colspan="6">Нет магазинов</td></tr>'}</tbody>
+            }).join("") || '<tr><td colspan="7">Нет магазинов</td></tr>'}</tbody>
           </table>
         </div>
-        <p class="muted small finance-note">WB — статистика API «Продвижение». Ozon — расходы из финансовых начислений. Прочерк означает, что показатель недоступен.</p>
-      </section>`;
+        <p class="muted small finance-note">WB — статистика API «Продвижение». Статистика Ozon Performance берётся из загруженного отчёта и не суммируется с начислениями. Для остальных магазинов Ozon расходы берутся из начислений.</p>
+      </section>
+      ${!D.demo && D.stores.some((s) => s.mp === "ozon") ? `<details class="finance-chart">
+        <summary>Загрузить отчёт Ozon Performance</summary>
+        <form id="performance-import" class="finance-form">
+          <label class="field">Файл отчёта<input name="file" type="file" accept=".json,application/json" required></label>
+          <button type="submit" class="btn primary">Загрузить</button>
+          <p class="small" role="status">Отчёт сохранится в этом браузере. Магазин указан внутри файла.</p>
+        </form>
+      </details>` : ""}`;
+    const form = app.querySelector("#performance-import");
+    form?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const status = form.querySelector('[role="status"]');
+      try {
+        const file = form.elements.file.files[0];
+        const report = JSON.parse(await file.text());
+        const store = IX.stores.get(report?.store);
+        const days = performanceDays(report?.days);
+        const count = Object.keys(days).length;
+        if (report?.source !== "ozon-performance-daily" || report.version !== 1 || store?.mp !== "ozon" ||
+            !count || count !== Object.keys(report.days).length) {
+          status.textContent = "Проверьте, что файл содержит отчёт Ozon Performance для магазина из Юнитки.";
+          return;
+        }
+        const before = state.ozonPerformance;
+        state.ozonPerformance = { ...before, [store.id]: { ...before[store.id], ...days } };
+        if (!save()) { state.ozonPerformance = before; return; }
+        render();
+        toast(`Загружен отчёт «${store.name}» · ${count} дн.`);
+      } catch {
+        status.textContent = "Не удалось прочитать файл отчёта.";
+      }
+    });
   }
 
   // ================= Главная =================
@@ -1790,6 +1854,13 @@
       if (!reportIndex.has(id)) reportIndex.set(id, row);
     }
     const reports = [...reportIndex.values()];
+    const sharedOzonAdsDates = new Set();
+    if (product?.mp === "ozon") {
+      const storeAccount = "*" + storeOf(product.pid);
+      for (const row of D.fin) {
+        if (row[1] === storeAccount && row[F.ads]) sharedOzonAdsDates.add(row[0]);
+      }
+    }
     const orderCounts = indexRnpRows(D.orders);
     const withinOrders = (date, pid, quantity) => {
       const key = JSON.stringify([date, pid]);
@@ -1848,6 +1919,7 @@
     collect(D.ads || [], (r) => ({ impressions: r[3], clicks: r[4], wbSpend: r[2], spend: r[2] }));
     const columns = dates.map((date) => {
       const day = {};
+      const sharedOzonAds = sharedOzonAdsDates.has(date);
       const stores = new Map(storeIds.map((id) => {
         const store = IX.stores.get(id);
         const updated = store.updatedAt ? dayStr(new Date(store.updatedAt)) : null;
@@ -1857,7 +1929,7 @@
         const finCovered = store.finTo && date <= store.finTo && date >= (store.finFrom || addDays(store.finTo, -89));
         const wbAdsCovered = store.mp === "wb" && updated && date < updated && date >= addDays(updated, -90) &&
           Array.isArray(D.ads) && !warnings.some((warning) => warning.startsWith("Реклама WB:"));
-        return [id, { values: {}, finCovered, ordersCovered, adsCovered: store.mp === "ozon" ? finCovered : wbAdsCovered }];
+        return [id, { values: {}, finCovered, ordersCovered, adsCovered: store.mp === "ozon" ? finCovered && !sharedOzonAds : wbAdsCovered }];
       }));
       for (const [pid, row] of byDate.get(date)) {
         const store = stores.get(storeOf(pid));
@@ -1925,7 +1997,10 @@
           row.nonSearchViews = outsideCategory;
           row.nonSearchBase = row.views;
         }
-        if (store.adsCovered) row.spend ??= 0;
+        if (sharedOzonAds) {
+          row.spend = null;
+          row.ozonSpend = null;
+        } else if (store.adsCovered) row.spend ??= 0;
         const pair = pulstatPrices.get(date + "|" + pid);
         if (!(row.rollingBuyer > 0 && row.rollingBuyer <= row.rollingSeller)) {
           row.rollingSeller = pair?.seller;
@@ -1978,6 +2053,7 @@
       }
       const { factProfit, factRevenue, factMissing, factUnclosed, forecastProfit, forecastRevenue, forecastCogs, forecastMissing,
         adsUnclosed, rollingSeller, rollingBuyer, windowBuyTotal, windowBuyBase, ...metrics } = day;
+      if (sharedOzonAds) addRnpValues(totals, { sharedOzonAdsDays: 1 });
       addRnpValues(totals, metrics);
       if (rollingSeller > 0) Object.assign(totals, { rollingSeller, rollingBuyer });
       if (windowBuyBase > 0) Object.assign(totals, { windowBuyTotal, windowBuyBase });
@@ -2256,6 +2332,9 @@
     const quotient = (name) => (c) => ratio(c[name + "Value"], c[name + "Base"]);
     const dailyBuy = (c) => ratio(c.buyObservedTotal, c.buyObservedOrders) ?? linkedBuy(c);
     const position = (c) => ratio(c.positionTotal, c.positionWeight);
+    const positionHistory = product ? columns.map((column, i) => [dates[i], position(column)]).reverse() : [];
+    const latestPosition = positionHistory.find(([, value]) => value != null);
+    const positionLabel = product?.mp === "ozon" ? "Средняя позиция в поиске и каталоге" : "Средняя позиция в поиске";
     const missingPulstat = [
       ["pulstatMissingPrice", "цены заказа"], ["pulstatMissingAds", "данных о рекламе"],
       ["pulstatMissingCost", "себестоимости"], ["pulstatMissingInputs", "вводных магазина"], ["pulstatMissingProduct", "параметров артикула"]
@@ -2278,7 +2357,7 @@
         ["Оборачиваемость по темпу продаж, дни", stockDays, money2]
       ]],
       ["Воронка", [
-        ["Средняя позиция в поиске", position, money2],
+        ...(product ? [[positionLabel, position, money2]] : []),
         ["Показы, шт.", (c) => c.views], ["Частота показов", quotient("frequency"), money2],
         ["Уникальные посетители", (c) => c.visitors], ["Открытия карточки", (c) => c.opens],
         ["Уникальные посетители карточки", (c) => c.uniqueOpens],
@@ -2386,18 +2465,23 @@
       ${product ? `<div class="rnp-product-header">${thumb(product)}<div><strong>${esc(product.name || product.offerId || product.sku)}</strong><div class="small">${esc(product.offerId || product.sku)}${product.offerId && product.sku ? ` · Артикул площадки: ${esc(product.sku)}` : ""} · ${esc(storeName(storeOf(product.pid)))}</div></div></div>` : ""}
       <p class="updated">${dmy(dates[0])} — ${dmy(dateTo)} · Даты отчётов по Москве · ${archive ? "Режим архива" : "Данные из API площадок"}</p>
       <div class="rnp-summary">
-        <div class="rnp-position-card"><span>Средняя позиция в поиске · ${positionCoverage} из ${dates.length} дн.</span><strong>${positionCoverage ? money2(position(totals)) : "Нет данных"}</strong></div>
+        <div class="rnp-position-card"><span>${product ? positionLabel + (latestPosition ? " · " + dmy(latestPosition[0]) : "") : "Позиция в выдаче"}</span><strong>${latestPosition ? money2(latestPosition[1]) : product ? "Нет данных" : "Выбери артикул"}</strong></div>
         <div><span>Чистая прибыль · ${totals.factDays ?? 0} из ${dates.length} дн.</span><strong class="${factProfit(totals) == null ? "" : signCls(factProfit(totals))}">${rub(factProfit(totals))}</strong></div>
         <div><span>Ожидаемая прибыль · ${int(totals.forecastOrders ?? 0)} из ${int(totals.orders ?? 0)} заказанных шт.</span><strong class="${forecastProfit(totals) == null ? "" : signCls(forecastProfit(totals))}">${rub(forecastProfit(totals))}</strong></div>
         <div><span>Соинвест · ${int(totals.pairedQty ?? 0)} из ${int(totals.orders ?? 0)} заказанных шт.</span><strong>${pct2(ratio(totals.sellerAmount - totals.buyerAmount, totals.sellerAmount))}</strong></div>
         <div><span>ДРР от продаж</span><strong>${pct(salesDrr(totals))}</strong></div>
       </div>
+      ${product ? `<details class="rnp-method">
+        <summary>Позиция по дням · ${positionCoverage} из ${dates.length} дн.</summary>
+        <p>${product.mp === "ozon" ? "Ozon передаёт среднюю позицию в поиске и каталоге." : "WB передаёт среднюю позицию в поиске из отчёта «Поисковые запросы: ваши товары»."} Чтобы проверить место в конкретной выдаче, нужны поисковый запрос, регион и время наблюдения.</p>
+        <ul>${positionHistory.map(([date, value]) => `<li><time datetime="${date}">${dmy(date)}</time> · ${value == null ? "Нет данных о позиции" : money2(value)}</li>`).join("")}</ul>
+      </details>` : ""}
       <details class="rnp-method pulstat-settings rnp-gaps">
         <summary>${missingCount ? `Показатели с пропусками · ${int(missingCount)}` : "Показатели за период заполнены"}</summary>
-        <h2>Средняя позиция по магазинам</h2>
+        <h2>Дни с данными о позиции</h2>
         <ul>${[...positionDays].map(([id, filled]) => `<li>${esc(storeName(id))} · ${mpName(IX.stores.get(id)?.mp)} — ${filled} из ${dates.length} дн.</li>`).join("")}</ul>
         ${marketplaces.has("wb") ? '<p><b>WB.</b> Позиция приходит из API отчёта «Поисковые запросы: ваши товары». Робот проверяет последние 7 завершённых дней и сохраняет историю.</p>' : ""}
-        ${marketplaces.has("ozon") ? '<p><b>Ozon.</b> Позиция приходит из расширенной аналитики. Детализация рекламы приходит из Performance API за сегодня и вчера и накапливается ежедневно. Общий расход и ДРР считаются по начислениям.</p>' : ""}
+        ${marketplaces.has("ozon") ? '<p><b>Ozon.</b> Средняя позиция в поиске и каталоге приходит из расширенной аналитики. Детализация рекламы приходит из Performance API и накапливается ежедневно. Общий расход и ДРР считаются по начислениям.</p>' : ""}
         ${stores.flatMap((store) => (store.warnings || [])
           .filter((warning) => /воронка|аналитика|позиции|реклам|отправлен|остатки|доставк|товары в пути|не обновились/i.test(warning))
           .map((warning) => `<p class="small"><b>${esc(store.name)}.</b> ${esc(warning)}</p>`)).join("")}
@@ -2406,6 +2490,7 @@
           `<li>${label} — ${filled} из ${dates.length} дн.</li>`).join("")}</ul>`).join("")}
       </details>
       ${!Number.isFinite(state.tax.rate) ? '<p class="banner small">Для прибыли по начислениям укажи ставку налога в <a href="#/settings">настройках</a>.</p>' : ""}
+      ${totals.sharedOzonAdsDays ? `<p class="banner small">За ${int(totals.sharedOzonAdsDays)} из ${dates.length} дн. в начислениях Ozon есть расходы на рекламу без привязки к артикулу. Эти дни пропущены в товарных итогах по рекламе, ДРР и прибыли. Полный расход смотри в РНП магазина.</p>` : ""}
       ${totals.partialFactDays ? `<p class="muted small">По прибыли есть неполные данные за ${int(totals.partialFactDays)} дн. В итог вошли только рассчитанные строки.</p>` : ""}
       ${totals.stockPartial ? '<p class="muted small">Часть снимков остатков загружена с неполным покрытием складов.</p>' : ""}
       <details class="rnp-method"${archive ? " open" : ""}>
@@ -2729,17 +2814,18 @@
   // ================= Копия настроек =================
   function exportJson() {
     download(`unitka-kopiya-${todayIso()}.json`, JSON.stringify({ app: "unitka", version: 3, savedAt: new Date().toISOString(),
-      settings: { costs: state.costs, costHistory: state.costHistory, ledger: state.ledger, tax: state.tax,
+      settings: { costs: state.costs, costHistory: state.costHistory, ozonPerformance: state.ozonPerformance, ledger: state.ledger, tax: state.tax,
         ozonTaxForecast: state.ozonTaxForecast, vat: state.vat, internal: state.internal, thresholds: state.thresholds, pulstat: state.pulstat } }, null, 2), "application/json");
     toast("Копия данных скачана");
   }
   function importJson(text) {
     let d; try { d = JSON.parse(text); } catch (e) { toast("Это не файл копии Юнитки"); return; }
     if (!d || d.app !== "unitka" || !d.settings) { toast("Это не файл копии Юнитки"); return; }
-    if (!confirm("Загрузить себестоимость, настройки налога, расходы и пороги из копии? Если файл содержит историю и журнал операций, они тоже будут загружены.")) return;
+    if (!confirm("Загрузить настройки из копии? Если в файле есть история себестоимости, журнал операций и данные Ozon Performance, они тоже будут загружены.")) return;
     const s = d.settings;
     state.costs = cleanCosts(s.costs);
     if (Object.hasOwn(s, "costHistory")) state.costHistory = cleanCostHistory(s.costHistory);
+    if (Object.hasOwn(s, "ozonPerformance")) state.ozonPerformance = cleanPerformance(s.ozonPerformance);
     if (Object.hasOwn(s, "ledger")) state.ledger = cleanLedger(s.ledger);
     if (s.tax) state.tax = { rate: s.tax.rate == null || s.tax.rate === "" ? null : Number(s.tax.rate), base: s.tax.base === "profit" ? "profit" : "revenue" };
     if (s.thresholds) state.thresholds = { margin: num(s.thresholds.margin, 15), drr: num(s.thresholds.drr, 20) };
