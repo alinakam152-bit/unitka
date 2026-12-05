@@ -7,30 +7,21 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 18
-    strategy:
-      fail-fast: false
-      matrix:
-        store: [foryou, malinof]
-        include:
-          - store: foryou
-            prefix: OZON_FORYOU
-          - store: malinof
-            prefix: OZON_MALINOF
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - name: Read and encrypt historical report
         env:
-          AUDIT_STORE: ${{ matrix.store }}
-          PERFORMANCE_ID: ${{ secrets[format('{0}_PERFORMANCE_CLIENT_ID', matrix.prefix)] }}
-          PERFORMANCE_SECRET: ${{ secrets[format('{0}_PERFORMANCE_CLIENT_SECRET', matrix.prefix)] }}
-          SELLER_ID: ${{ secrets[format('{0}_CLIENT_ID', matrix.prefix)] }}
-          SELLER_API_KEY: ${{ secrets[format('{0}_API_KEY', matrix.prefix)] }}
-        run: python3 robot/ozon-audit-once.py
+          AUDIT_STORE: mangustin
+          SELLER_ID: ${{ secrets.OZON_MANGUSTIN_CLIENT_ID }}
+          SELLER_API_KEY: ${{ secrets.OZON_MANGUSTIN_API_KEY }}
+        run: |
+          set -o pipefail
+          node robot/ozon-audit-finance-once.mjs | openssl cms -encrypt -binary -aes256 -outform DER -out ozon-audit.der robot/ozon-audit-recipient.pem
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ozon-audit-${{ matrix.store }}
+          name: ozon-audit-mangustin
           path: ozon-audit.der
           if-no-files-found: error
           retention-days: 1
