@@ -15,6 +15,14 @@ on:
       query_to:
         description: Last day
         type: string
+      query_store:
+        description: Ozon store
+        type: choice
+        options: [FORYOU, MALINOF, MANGUSTIN]
+        default: FORYOU
+      market_text:
+        description: Optional public market search phrase
+        type: string
       result_recipient:
         description: Public encryption recipient (SPKI base64)
         type: string
@@ -71,11 +79,12 @@ jobs:
       - uses: actions/checkout@v4
       - run: node robot/ozon-product-queries.mjs
         env:
-          OZON_CLIENT: ${{ secrets.OZON_FORYOU_CLIENT_ID }}
-          OZON_TOKEN: ${{ secrets.OZON_FORYOU_API_KEY }}
+          OZON_CLIENT: ${{ secrets[format('OZON_{0}_CLIENT_ID', inputs.query_store || 'FORYOU')] }}
+          OZON_TOKEN: ${{ secrets[format('OZON_{0}_API_KEY', inputs.query_store || 'FORYOU')] }}
           QUERY_SKU: ${{ inputs.query_sku }}
           QUERY_FROM: ${{ inputs.query_from }}
           QUERY_TO: ${{ inputs.query_to }}
+          MARKET_TEXT: ${{ inputs.market_text }}
           RESULT_RECIPIENT: ${{ inputs.result_recipient }}
       - uses: actions/upload-artifact@v4
         with:

@@ -1,7 +1,7 @@
 import { constants, createCipheriv, createPublicKey, publicEncrypt, randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 
-const { OZON_CLIENT, OZON_TOKEN, QUERY_SKU, QUERY_FROM, QUERY_TO, RESULT_RECIPIENT } = process.env;
+const { OZON_CLIENT, OZON_TOKEN, QUERY_SKU, QUERY_FROM, QUERY_TO, MARKET_TEXT, RESULT_RECIPIENT } = process.env;
 const dateFormat = /^\d{4}-\d{2}-\d{2}$/;
 const sku = Number(QUERY_SKU);
 
@@ -21,14 +21,7 @@ if (publicRecipient.asymmetricKeyType !== 'rsa' || publicRecipient.asymmetricKey
   throw new Error('Invalid encryption recipient');
 }
 
-const endpoint = '/v1/analytics/product-queries/details';
-const reports = [];
-for (const sort of ['BY_SEARCHES', 'BY_GMV']) {
-  const request = {
-    skus: [sku], date_from: QUERY_FROM + "T00:00:00Z", date_to: QUERY_TO + "T23:59:59Z",
-    limit_by_sku: 15, page: 0, page_size: 100,
-    sort_by: sort, sort_dir: 'DESCENDING'
-  };
+async function readReport(endpoint, request, label) {
   try {
     const response = await fetch('https://api-seller.ozon.ru' + endpoint, {
       method: 'POST',
@@ -36,11 +29,26 @@ for (const sort of ['BY_SEARCHES', 'BY_GMV']) {
       body: JSON.stringify(request),
       signal: AbortSignal.timeout(20000)
     });
-    const data = await response.text();
-    reports.push({ sort, status: response.status, data });
+    return { label, status: response.status, data: await response.text() };
   } catch (error) {
-    reports.push({ sort, status: null, error: error.name });
+    return { label, status: null, error: error.name };
   }
+}
+
+const reports = [];
+for (const sort of ['BY_SEARCHES', 'BY_GMV']) {
+  reports.push(await readReport('/v1/analytics/product-queries/details', {
+    skus: [sku], date_from: QUERY_FROM + 'T00:00:00Z', date_to: QUERY_TO + 'T23:59:59Z',
+    limit_by_sku: 15, page: 0, page_size: 100,
+    sort_by: sort, sort_dir: 'DESCENDING'
+  }, sort));
+}
+
+if (MARKET_TEXT?.trim()) {
+  reports.push(await readReport('/v1/search-queries/text', {
+    text: MARKET_TEXT.trim(), limit: '30', offset: '0',
+    sort_by: 'CLIENT_COUNT', sort_dir: 'DESC'
+  }, 'MARKET_TEXT'));
 }
 
 const sessionKey = randomBytes(32);
