@@ -25,7 +25,7 @@ const endpoint = '/v1/analytics/product-queries/details';
 const reports = [];
 for (const sort of ['BY_SEARCHES', 'BY_GMV']) {
   const request = {
-    skus: [sku], date_from: QUERY_FROM, date_to: QUERY_TO,
+    skus: [sku], date_from: QUERY_FROM + "T00:00:00Z", date_to: QUERY_TO + "T23:59:59Z",
     limit_by_sku: 15, page: 0, page_size: 100,
     sort_by: sort, sort_dir: 'DESCENDING'
   };
