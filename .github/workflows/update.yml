@@ -4,17 +4,31 @@ name: Обновить данные
 on:
   schedule:
     - cron: "0 0 * * *"   # каждый день в 00:00 UTC = 05:00 по Екатеринбургу
-  workflow_dispatch:       # кнопка «Run workflow» для ручного запуска
+  workflow_dispatch:
+    inputs:
+      query_sku:
+        description: Ozon SKU
+        type: string
+      query_from:
+        description: First day
+        type: string
+      query_to:
+        description: Last day
+        type: string
+      result_recipient:
+        description: Public encryption recipient (SPKI base64)
+        type: string
 
 permissions:
   contents: write
 
 concurrency:
-  group: update-data
+  group: ${{ inputs.query_sku && format('ozon-product-queries-{0}', github.ref) || 'update-data' }}
   cancel-in-progress: false
 
 jobs:
   update:
+    if: ${{ !inputs.query_sku }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -46,3 +60,26 @@ jobs:
           git add data.enc
           git diff --cached --quiet || git commit -m "Данные за $(date -u +%Y-%m-%d)"
           git push
+
+  product-queries:
+    if: ${{ inputs.query_sku }}
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node robot/ozon-product-queries.mjs
+        env:
+          OZON_CLIENT: ${{ secrets.OZON_FORYOU_CLIENT_ID }}
+          OZON_TOKEN: ${{ secrets.OZON_FORYOU_API_KEY }}
+          QUERY_SKU: ${{ inputs.query_sku }}
+          QUERY_FROM: ${{ inputs.query_from }}
+          QUERY_TO: ${{ inputs.query_to }}
+          RESULT_RECIPIENT: ${{ inputs.result_recipient }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-ozon-query-report
+          path: ozon-query-result.json
+          retention-days: 1
+          if-no-files-found: error
