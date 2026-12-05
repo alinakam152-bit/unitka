@@ -1,4 +1,4 @@
-import { addOzonAccrual } from "./ozon.mjs";
+import { addOzonAccrual, bucketOf } from "./ozon.mjs";
 import { F, finAgg } from "./lib.mjs";
 
 const store = process.env.AUDIT_STORE;
@@ -31,6 +31,33 @@ async function main() {
       .map(t => Number(t.id ?? t.type_id))),
     add() {}
   };
+  const names = new Map(types.map(t => [Number(t.id ?? t.type_id), t.name ?? t.type_name ?? null]));
+  const adsByTypeDay = new Map();
+  function addAd(day, fee) {
+    const id = Number(fee.type_id);
+    if (bucketOf(id) !== F.ads && !orderAds.types.has(id)) return;
+    const value = Number(fee.accrued?.amount ?? fee.accrued);
+    if (!Number.isFinite(value)) return;
+    const key = day + "|" + id;
+    const rows = adsByTypeDay.get(key) ?? [day, id, names.get(id) ?? null, 0, 0];
+    rows[3] -= value;
+    rows[4]++;
+    adsByTypeDay.set(key, rows);
+  }
+  function summarizeAds(entry) {
+    const day = String(entry.date).slice(0, 10);
+    if (entry.accrued_category === "POSTING" && entry.posting) {
+      for (const product of entry.posting.products || []) {
+        for (const fee of product.delivery?.services || []) addAd(day, fee);
+      }
+    } else if (entry.accrued_category === "ITEM" && entry.item_fees) {
+      for (const item of entry.item_fees.fees || []) {
+        for (const fee of item.fees || []) addAd(day, fee);
+      }
+    } else if (entry.non_item_fee) {
+      addAd(day, entry.non_item_fee);
+    }
+  }
   const covered = [];
   let accrualCount = 0;
   let error;
@@ -46,6 +73,7 @@ async function main() {
         const response = await read("/v1/finance/accrual/by-day", { date: day, last_id: cursor });
         for (const entry of response.accruals ?? []) {
           addOzonAccrual(fin, entry, sku => store + ":" + sku, "*" + store, undefined, new Set(), orderAds);
+          summarizeAds(entry);
           accrualCount++;
         }
         cursor = response.last_id || "";
@@ -57,7 +85,7 @@ async function main() {
   }
   const rows = fin.rows().filter(r => r[F.rev] || r[F.sold] || r[F.ret] || r[F.ads])
     .map(r => [r[F.date], r[F.pid], r[F.rev], r[F.sold], r[F.ret], r[F.ads]]);
-  console.log(JSON.stringify({ covered, accrualCount, rows, error }));
+  console.log(JSON.stringify({ covered, accrualCount, rows, adsByTypeDay: [...adsByTypeDay.values()], error }));
 }
 try {
   await main();
