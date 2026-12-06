@@ -27,8 +27,8 @@
     ]
   },
   "checked": {
-    "rates": "2026-12-06T08:48+05:00",
-    "news": "2026-12-06T08:48+05:00"
+    "rates": "2026-12-06T14:44+05:00",
+    "news": "2026-12-06T14:44+05:00"
   },
   "news": {
     "source": "Google Новости",
@@ -62,16 +62,16 @@
         "label": "Ozon",
         "items": [
           {
-            "title": "Отзыв об акции Озон «100% за обзор»",
-            "source": "Банки.ру",
-            "link": "https://news.google.com/rss/articles/CBMiVkFVX3lxTFAtWndseXpuN1FxTTZVWWFCX0F6VU5kMkVONXMyYjQxYlZyRWFxdllma2tfMHhHcUFwN0sxSFk3WDducVZJbHJnLWZXRlE4ZmNNSGJhelF3?oc=5",
-            "date": "2026-12-05T00:39+05:00"
-          },
-          {
             "title": "«Ингосстрах» начал отправлять финальные выплаты продавцам Ozon за утраченные товары",
             "source": "Своё дело плюс",
             "link": "https://news.google.com/rss/articles/CBMiuwFBVV95cUxQNUFDWkZ2MlVLTFh2dDdRbVN6R0tMdWJaT054WUlqYy11TS1FNXg5OVJXWVpUazFlU3dvU3M5UG9TeWI4TEx3VWJ1ODJ4MlJXaWRDNm8wV194cXFPcFpTaXdHMTRNX1pCZEstbU5MbDFSM3VPVjByY3dGR0xldUdQOXpzQW5TQmJxbXhFVzFrSzBXRWlwNWd1aWM0elYtdjRIOE1nX3djT2ZtX04tR0FEY183TXB0UUhlY200?oc=5",
             "date": "2026-12-03T12:45+05:00"
+          },
+          {
+            "title": "Продавцы Ozon получат ещё 1,3 млрд рублей за утраченные товары",
+            "source": "TKS.RU",
+            "link": "https://news.google.com/rss/articles/CBMitwFBVV95cUxOcU5NOXk2UnlJVXU4NHR0bnliaFVMaUF3eTZ1UHBkLXEzczluMnR0QnpwUUYwY0QxQmhVQU0xQm1IemdTQ0RWbEgwazI5Z2xCRzJtbnpja0VrcVAzUmZhNEJxZ0VWT2RVcXZqVHF1c3J4ZlZwUFl2QndRcUpaME5NUXNOR0N6cEI2Smg0UEZhR1d0UUVKdHh3VnpCaDVPU0JGU1QxLUpvVmZZN2pZYkZBV3lyMG1SYUk?oc=5",
+            "date": "2026-12-03T10:21+05:00"
           },
           {
             "title": "«Ингосстрах» начал вторую волну выплат селлерам Ozon: за повреждённые товары перечислят ещё 1,3 млрд ₽",
@@ -83,6 +83,6 @@
       }
     ]
   },
-  "updated_at": "2026-12-06T08:48+05:00",
+  "updated_at": "2026-12-06T14:44+05:00",
   "errors": []
 }
