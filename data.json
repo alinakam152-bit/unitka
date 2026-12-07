@@ -27,8 +27,8 @@
     ]
   },
   "checked": {
-    "rates": "2026-12-07T08:57+05:00",
-    "news": "2026-12-07T08:57+05:00"
+    "rates": "2026-12-07T15:05+05:00",
+    "news": "2026-12-07T15:05+05:00"
   },
   "news": {
     "source": "Google Новости",
@@ -62,10 +62,10 @@
         "label": "Ozon",
         "items": [
           {
-            "title": "Джигурда подал иск против Ozon: спор из-за фигур с лицом актера дошел до суда",
-            "source": "RTVI",
-            "link": "https://news.google.com/rss/articles/CBMiaEFVX3lxTE9USDB5RUV1ODJnMmppcHBZOHVmV1d1aTNYcnB3M2xmVm80bVlENDk2cUxSenRBSTJ6NVZmb291SGJwX2F0NGU1RG9YSURELVRtcTIxdkRwUDBrOGEzbTFJb0RmSUFReWhB?oc=5",
-            "date": "2026-12-04T15:13+05:00"
+            "title": "В «Заказах» покажем цену реализации",
+            "source": "OZON Seller",
+            "link": "https://news.google.com/rss/articles/CBMifEFVX3lxTFBVRUctdkppTmxXa3VoX01TdXlLVkdwdm4tQlB4eVROTUFTaDJqLUxSb0o3bHUzVmgxS0p4RmFycG5JNnBuaXRJSHZxSWMyX25qWXMzejNGakZ6R21md0JudXRZTkNwWUxJcEpQS3lCSTI1d1lRLW5BUl9YN2k?oc=5",
+            "date": "2026-12-03T13:00+05:00"
           },
           {
             "title": "«Ингосстрах» начал отправлять финальные выплаты продавцам Ozon за утраченные товары",
@@ -83,6 +83,6 @@
       }
     ]
   },
-  "updated_at": "2026-12-07T08:57+05:00",
+  "updated_at": "2026-12-07T15:05+05:00",
   "errors": []
 }
