@@ -1,34 +1,34 @@
 {
   "rates": {
-    "date": "2026-12-05",
+    "date": "2026-12-08",
     "source": "ЦБ РФ (cbr-xml-daily.ru)",
     "items": [
       {
         "code": "CNY",
         "name": "Юань",
-        "value": 12.4365,
-        "previous": 12.4213,
-        "change": 0.0152
+        "value": 12.433,
+        "previous": 12.4365,
+        "change": -0.0035
       },
       {
         "code": "USD",
         "name": "Доллар",
-        "value": 83.3782,
-        "previous": 82.838,
-        "change": 0.5402
+        "value": 83.2502,
+        "previous": 83.3782,
+        "change": -0.128
       },
       {
         "code": "EUR",
         "name": "Евро",
-        "value": 90.2736,
-        "previous": 89.9289,
-        "change": 0.3447
+        "value": 89.9185,
+        "previous": 90.2736,
+        "change": -0.3551
       }
     ]
   },
   "checked": {
-    "rates": "2026-12-07T15:05+05:00",
-    "news": "2026-12-07T15:05+05:00"
+    "rates": "2026-12-08T08:53+05:00",
+    "news": "2026-12-08T08:53+05:00"
   },
   "news": {
     "source": "Google Новости",
@@ -38,22 +38,22 @@
         "label": "Wildberries",
         "items": [
           {
-            "title": "Фиолетовая корона: экосистема и банк Вайлдберриз",
-            "source": "Банки.ру",
-            "link": "https://news.google.com/rss/articles/CBMiVkFVX3lxTFBFamJoRVE2UEVRNDNManlGcEwwZUpGd0dxN1hzamJkdkVmdnZxOS1nbmk1UVhlQ2pGZTdDelluTVZfS0VMVFdiY2NmU285NmlhSmg3NUNB?oc=5",
-            "date": "2026-12-05T13:46+05:00"
+            "title": "Селлерам Wildberries запретили поставки почти на все склады",
+            "source": "Вёрстка",
+            "link": "https://news.google.com/rss/articles/CBMiigFBVV95cUxQeEZTRVVOa1lpdzk1OVJ4ZFVKcjlzSmJsUGZYMEVneFVYaTdfQ001LVRZVFdLS1RiSUxkaVJET2VPSTV4R2hMRWsyb042NGw1bE9kdGtURW4xRUFxSWY5MkpDM2VRWXZ0cFJYNUtpRWNkLVJZakx5dk5NbXBhTjJ3VEszcFJuWTFNZ1E?oc=5",
+            "date": "2026-12-07T22:02+05:00"
           },
           {
-            "title": "Массовый отток селлеров с маркетплейсов: почему это произошло и как мы изменили подход к торговле, убрав главные риски",
+            "title": "Меры поддержки селлеров Wildberries. Где взять деньги после атак на склады",
             "source": "Sostav.ru",
-            "link": "https://news.google.com/rss/articles/CBMiUkFVX3lxTFAwSnN2MG1NdGRGYVlHQWRtRWdXSGQ1RjJiOGs3VXNaZ05aU0NzNEJ6alFjSWNVb1JKbXl4T29rMmNtSERobENvRmpsNTFDZGYxRUE?oc=5",
-            "date": "2026-12-04T21:55+05:00"
+            "link": "https://news.google.com/rss/articles/CBMiU0FVX3lxTFBlczYwZzBPWi1pX0xrVFFiZktTWnZxVlBMNDVUZVVwRmlKanAxc0N4MnV4V0M4dWQxMXZEM2JqS3dSNXRfM1BlYjFvTExSOE9PbjNZ?oc=5",
+            "date": "2026-12-07T02:54+05:00"
           },
           {
-            "title": "Индивидуальные условия и «Фиксированная ставка» Wildberries: что делать продавцу, если комиссию не вернули или доначислили // Обзор подходов судов",
-            "source": "zakon.ru",
-            "link": "https://news.google.com/rss/articles/CBMi0AFBVV95cUxOZ1NteGhYbFd5TzNEaU5MeGpHcTVoQk9RNmNtRnBVeXlZaExBbklMSWc0VWZrODlpOEFVYmo4aV8zQzFTVHExUTFkQmxyXzR4ZWpkVFJMTDFXejZzYkdUX01zWnB5STIzSE5kSmJhVkVCZWRWbndLWkZxdjFMNlFxODdVc2hRbkpGN0VGYXFlWG1KblExMXk0OTR1ZHZ0VFk2dF9uOVlhaDdFTHFud3VRaTRsczdpUHhSbGRqRHJkYUFvNFRmZjFKYlN0anRnclNh?oc=5",
-            "date": "2026-12-04T17:46+05:00"
+            "title": "Спрос на ледянки на Wildberries вырос в девять раз: статистика продаж зимних товаров, санки и коньки",
+            "source": "Финансы Mail",
+            "link": "https://news.google.com/rss/articles/CBMixAFBVV95cUxOY2s0WEFRSzQ2bHRtRGRLQXh3Q2RsazFTN0F0OGJHM0hMSGwwMGRrUHJqQmMtN3pzbnJMM1BuMlR5WW9kd0xMZnF3NUlmMWJCYU1QbThOemlvcFRlbjYtaUctUlFsdjA4bWNObTJSTW8weHV3VDMxeXB5MjRHZVB5X0wzTlE1Q3NQbHhFZVdvVXBNT2M0Q01ES0FVbExyV0U3UFZDNWNRQ3lsR0R0QS1NSEhTREZIcHVDLXRiVGNvRDYwai1O?oc=5",
+            "date": "2026-12-05T19:19+05:00"
           }
         ]
       },
@@ -62,27 +62,27 @@
         "label": "Ozon",
         "items": [
           {
-            "title": "В «Заказах» покажем цену реализации",
-            "source": "OZON Seller",
-            "link": "https://news.google.com/rss/articles/CBMifEFVX3lxTFBVRUctdkppTmxXa3VoX01TdXlLVkdwdm4tQlB4eVROTUFTaDJqLUxSb0o3bHUzVmgxS0p4RmFycG5JNnBuaXRJSHZxSWMyX25qWXMzejNGakZ6R21md0JudXRZTkNwWUxJcEpQS3lCSTI1d1lRLW5BUl9YN2k?oc=5",
-            "date": "2026-12-03T13:00+05:00"
+            "title": "Ozon разрешил продавцам из Калининградской области отправлять товары в другие регионы",
+            "source": "Kgd.Ru",
+            "link": "https://news.google.com/rss/articles/CBMixAFBVV95cUxQeVl6cHQ2QmdkMUo5bjlZZ1NxY3RVaURRNXRrckxCMV82bUNlS1BtTTgxZTVJekxERlFHaUxULXZaZnBQUGl4Sm8wTFJFakQtY1FldGFFVG1mMDNqRXByelNFVWRnemtrMGtZTzlVZXJqbEZHeFlJN2czSVBPTXF6aXVEWTE0WmhsLU5PLU5sb1JyQWh2a3lDWGhLMHJLSWVQRUh1QlhmX2kyVzVRbnBaVGxLaC11dXlsT2o5aHhnNXVxaHhK0gHKAUFVX3lxTE5xWk9PSEsyblZ0azJ5cW1pSG8tS2Rsc0FSdnZBeXIyQ3hfNkZGdExONzNNZ1Nma2dkWlNaWGhSTXhWaDB6MjVNc2dySEpJcUFYc2cyUWsycHZpRURRdWxsZ1RESWp1cnVROHlDbEx5M2xBLWJRZFZWSXdDRFMwVlEzYzV4eXRoaEV0Q3hPaUFpZmUtN3o0ZjQxS3BuYnF4ZzFrTzgweUFpcmdTMEIzem02SWYyTnRkLThZRzBnbTN6cWtiUEI0WFhyZ0E?oc=5",
+            "date": "2026-12-07T19:51+05:00"
           },
           {
-            "title": "«Ингосстрах» начал отправлять финальные выплаты продавцам Ozon за утраченные товары",
-            "source": "Своё дело плюс",
-            "link": "https://news.google.com/rss/articles/CBMiuwFBVV95cUxQNUFDWkZ2MlVLTFh2dDdRbVN6R0tMdWJaT054WUlqYy11TS1FNXg5OVJXWVpUazFlU3dvU3M5UG9TeWI4TEx3VWJ1ODJ4MlJXaWRDNm8wV194cXFPcFpTaXdHMTRNX1pCZEstbU5MbDFSM3VPVjByY3dGR0xldUdQOXpzQW5TQmJxbXhFVzFrSzBXRWlwNWd1aWM0elYtdjRIOE1nX3djT2ZtX04tR0FEY183TXB0UUhlY200?oc=5",
-            "date": "2026-12-03T12:45+05:00"
+            "title": "Ozon открыл продажи из Калининграда по всей стране",
+            "source": "Т-Бизнес секреты",
+            "link": "https://news.google.com/rss/articles/CBMieEFVX3lxTE1kUXlBRGNaSGhsS3p0LVZnbnB5bTJ0RTJDTEdMcFRiZ0h3Y2VWci1BeTlKV2pwMVQ2T0VUY0JndVZOb0NXdEI4M3RWdUcxUWpsT0lRSnVWWDNFTUt3akhPOE5pTWl6LXlCMVJ2c2xLRHAzZnZBbWJiNg?oc=5",
+            "date": "2026-12-07T18:00+05:00"
           },
           {
-            "title": "Налоги вырастут в ШЕСТЬ раз. Как продавцов Wildberries и Ozon добивает государство.",
-            "source": "Телеканал «Дождь»",
-            "link": "https://news.google.com/rss/articles/CBMi5wFBVV95cUxQSkloS2RkblUzUlktUjFxcjRSUF81OG80dk53Ymg3dTh1NDR2SkdjSVBZY2VNUS1fdklJSzY3azVpS0dNelczeU4zdE0wUl9sNW0teER0MVNRMUhwV1RNWXRXQ09lX1lBX21LS0FROHlFNFVDS2NkTy05NmJjajVBR3hTeDRoNjVweFZobU84NDdQbWVvS05SM3UtaXhYOThpeW9ENV9hSk9FcUViSEJCY3ZGRlBNQklWZGhGVkFKRTEwa1VVMXJPb1JoR0tabGQ1TzBJNl80LVE0NjVkalFKbXo2UUw1b0XSAUNBVV95cUxNdHNsOU1rX1hrNmtRdzJRTERiVksyRjk2OE5aZms3dWtUVnJqUGtNTHBEazlLSW9mQVgzd3NreEh2UEZV?oc=5",
-            "date": "2026-12-02T19:40+05:00"
+            "title": "Компании из Калининграда теперь могут продавать на Ozon товары по всей РФ",
+            "source": "Retail.ru",
+            "link": "https://news.google.com/rss/articles/CBMivwFBVV95cUxPT2tzU0NPN0pySFJvdjBZTDEtOGFreW5aZ0FJcm8wajJlLUtrZDZKN2pzSXlHMm1aTlhlVWZmWFNTdGdFV0I2WXZfaFkyYkNiSkU2TmpMX3NsOURTSl9xVmJrSWNXRlZmVS1TUlJQRkxaMTJtWEpZU0RoNnRwQ0xlVnhObWl0Z2JGSnhDTm5XOHh0d1NNSnZlOGk5cFBIVUtwZ3dWMEhYSmttR3V6YWkzOUdJTi12dEY1RVlsM1JGcw?oc=5",
+            "date": "2026-12-07T16:06+05:00"
           }
         ]
       }
     ]
   },
-  "updated_at": "2026-12-07T15:05+05:00",
+  "updated_at": "2026-12-08T08:53+05:00",
   "errors": []
 }
