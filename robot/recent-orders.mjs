@@ -1,0 +1,65 @@
+import { day, daysAgo } from "./lib.mjs";
+import { collectWbOrders } from "./wb.mjs";
+import { collectOzonOrders } from "./ozon.mjs";
+
+const ORDER_FIELDS = ["orders", "ordersFbs", "ordH", "orderPrices"];
+export const isOrderError = (warning) => /^Заказы (?:WB|FB[OS] Ozon):/.test(warning);
+
+export function updateRecentOrders(data, store, part, { orderFrom, through, updatedAt }) {
+  for (const field of ORDER_FIELDS) {
+    data[field] = (data[field] || []).filter(([date, pid]) =>
+      date < orderFrom || date > through || !pid.startsWith(store.id + ":"));
+    data[field].push(...part[field]);
+  }
+  store.orderFrom ||= orderFrom;
+  store.ordersUpdatedAt = updatedAt;
+  store.orderWarnings = part.warnings || [];
+}
+
+export async function collectRecentOrders(data, stores, { http, log, now, pause, env }) {
+  const orderFrom = daysAgo(1, now), through = day(now), updatedAt = now.toISOString();
+  let updated = 0;
+  for (const store of data.stores) {
+    const config = stores.find((entry) => entry.id === store.id);
+    if (!config) continue;
+    log(`Обновляю заказы «${store.name}» за ${orderFrom} — ${through}`);
+    const products = data.products.filter((product) => product.store === store.id);
+    const prod = new Map(products.map((product) => [store.mp === "wb" ? Number(product.sku) : String(product.sku), product]));
+    const byOffer = new Map();
+    for (const product of products) {
+      if (product.offerId) byOffer.set(product.offerId, byOffer.has(product.offerId) ? null : product);
+    }
+    const options = { http, log, now, pause, orderFrom, through, prod, byOffer, recent: true };
+    try {
+      let part;
+      if (store.mp === "wb") {
+        if (!env[config.token]) throw new Error("нет доступа к API");
+        part = await collectWbOrders(store, env[config.token], options);
+      } else {
+        if (!env[config.clientId] || !env[config.apiKey]) throw new Error("нет доступа к API");
+        part = await collectOzonOrders(store, env[config.clientId], env[config.apiKey], options);
+      }
+      if (part.warnings?.some(isOrderError)) {
+        store.orderWarnings = part.warnings;
+        store.ordersUpdatedAt ??= store.updatedAt;
+        log("  Сохранены предыдущие заказы: API вернул неполные данные");
+        continue;
+      }
+      const currentIds = new Set(products.map((product) => product.pid));
+      for (const product of prod.values()) {
+        if (!currentIds.has(product.pid)) {
+          data.products.push(product);
+          currentIds.add(product.pid);
+        }
+      }
+      updateRecentOrders(data, store, part, { orderFrom, through, updatedAt });
+      updated++;
+    } catch (error) {
+      store.ordersUpdatedAt ??= store.updatedAt;
+      store.orderWarnings = [`Заказы ${store.mp === "wb" ? "WB" : "FBO Ozon"}: ${error.status ? "HTTP " + error.status : "не удалось обновить"}`];
+      log("  Сохранены предыдущие заказы: " + store.orderWarnings[0]);
+    }
+  }
+  if (!updated) throw new Error("Заказы не обновились ни в одном магазине. Предыдущий файл сохранён.");
+  data.ordersGeneratedAt = updatedAt;
+}

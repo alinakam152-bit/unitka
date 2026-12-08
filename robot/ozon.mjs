@@ -1,6 +1,6 @@
 import { OrderFinance } from "./order-fin.mjs";
 // Сбор данных одного магазина Ozon. Только чтение.
-import { F, finAgg, Agg, OrdAgg, mskParts, num, daysAgo, eachDay, sleep } from "./lib.mjs";
+import { F, finAgg, Agg, OrdAgg, mskParts, num, day, daysAgo, eachDay, sleep } from "./lib.mjs";
 import reports from "../rnp-data.js";
 import { ozonAdStats } from "./ozon-ads.mjs";
 const { parseCsv, parseOzonReport, reportDay } = reports;
@@ -46,6 +46,54 @@ export function postingPricePair(product, financial) {
     seller: priceInRubles(product.price, product),
     buyer: priceInRubles(financial?.client_price, financial) ?? priceInRubles(financial?.customer_price, financial)
   };
+}
+
+export async function collectOzonOrders(store, clientId, apiKey, { http, log, now, orderFrom, prod, byOffer, recent = false, orderFin = new OrderFinance() }) {
+  const headers = { "Client-Id": clientId, "Api-Key": apiKey };
+  const post = (path, body) => http(HOST + path, { method: "POST", headers, body });
+  const pid = (sku) => `${store.id}:${sku}`;
+  log("  заказы");
+  const ord = new OrdAgg(), warnings = [];
+  const since = recent ? new Date(orderFrom + "T00:00:00+03:00").toISOString() : orderFrom + "T00:00:00.000Z";
+  const to = now.toISOString(), through = day(now);
+  let unpriced = 0;
+  const addPosting = (p, fbs) => {
+    const { day: d, hour } = mskParts(p.in_process_at || p.created_at);
+    if (d < orderFrom || d > through) return;
+    const cancelled = p.status === "cancelled";
+    const prices = new Map((p.financial_data?.products || []).map((row) => [String(row.sku ?? row.product_id), row]));
+    for (const it of p.products || []) {
+      const q = num(it.quantity);
+      const sku = String(it.sku);
+      const id = prod.get(sku)?.pid ?? (recent ? byOffer.get(it.offer_id)?.pid : undefined) ?? pid(sku);
+      const price = postingUnitPrice(it, p, prices);
+      if (orderFin.order(p.posting_number, id, d, fbs, cancelled, price, q)) continue;
+      if (!cancelled && price == null) unpriced += q;
+      ord.add(d, id, hour, fbs, cancelled, price, q, postingPricePair(it, prices.get(sku)));
+      if (!prod.has(sku) && id === pid(sku)) prod.set(sku, { pid: pid(sku), store: store.id, mp: "ozon", sku, offerId: it.offer_id || "", name: it.name || sku, category: "", photo: "", price: null });
+    }
+  };
+  // Новые методы Ozon (старые v2 FBO и v3 FBS отключены): постраничный обход по cursor.
+  // Ответ разбираем гибко: список может лежать в result.postings или прямо в result.
+  const listAll = async (path, label, fbs) => {
+    let cursor = "", pages = 0;
+    for (let guard = 0; guard < 3000; guard++) { // Ozon отдаёт максимум 100 отправлений за раз
+      const res = await post(path, { filter: { since, to }, limit: 100, cursor, sort_dir: "ASC", with: { analytics_data: false, financial_data: true } });
+      const r = res?.result ?? res ?? {};
+      const list = Array.isArray(r) ? r : r.postings || res?.postings || [];
+      list.forEach((p) => addPosting(p, fbs)); pages++;
+      const next = (!Array.isArray(r) && r.cursor) || res?.cursor || "";
+      const hasNext = (!Array.isArray(r) && r.has_next) ?? res?.has_next;
+      if (hasNext === false || (!hasNext && (!list.length || !next))) break;
+      if (!next || next === cursor || !list.length || guard === 2999) throw new Error("Список отправлений Ozon получен не полностью");
+      cursor = next;
+    }
+    log(`    ${label}: страниц ${pages}`);
+  };
+  try { await listAll("/v3/posting/fbo/list", "FBO", false); } catch (e) { warnings.push(`Заказы FBO Ozon: ${e.message}`); }
+  try { await listAll("/v4/posting/fbs/list", "FBS", true); } catch (e) { warnings.push(`Заказы FBS Ozon: ${e.message}`); }
+  if (unpriced) warnings.push(`Ozon: без цены в ответе API — ${unpriced} шт. Прогноз по таким товарам неполный.`);
+  return { ...ord.result(), warnings };
 }
 
 export async function collectOzon(store, clientId, apiKey, { http, log, performance, fetchFile = globalThis.fetch, pause = 61000, now = new Date(), finDays = 90, orderDays = 60 }) {
@@ -105,45 +153,12 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
   } catch (e) { warnings.push(`Остатки Ozon: ${e.message}`); }
 
   // 3. Заказы FBO и FBS
-  log("  заказы");
-  const ord = new OrdAgg(), orderFin = new OrderFinance();
-  const since = daysAgo(orderDays, now) + "T00:00:00.000Z", to = new Date(now).toISOString();
-  let unpriced = 0;
-  const addPosting = (p, fbs) => {
-    const { day: d, hour } = mskParts(p.in_process_at || p.created_at);
-    const cancelled = p.status === "cancelled";
-    const prices = new Map((p.financial_data?.products || []).map((row) => [String(row.sku ?? row.product_id), row]));
-    for (const it of p.products || []) {
-      const q = num(it.quantity);
-      const sku = String(it.sku);
-      const id = prod.get(sku)?.pid ?? pid(sku);
-      const price = postingUnitPrice(it, p, prices);
-      if (orderFin.order(p.posting_number, id, d, fbs, cancelled, price, q)) continue;
-      if (!cancelled && price == null) unpriced += q;
-      ord.add(d, id, hour, fbs, cancelled, price, q, postingPricePair(it, prices.get(sku)));
-      if (!prod.has(sku)) prod.set(sku, { pid: pid(sku), store: store.id, mp: "ozon", sku, offerId: it.offer_id || "", name: it.name || sku, category: "", photo: "", price: null });
-    }
-  };
-  // Новые методы Ozon (старые v2 FBO и v3 FBS отключены): постраничный обход по cursor.
-  // Ответ разбираем гибко: список может лежать в result.postings или прямо в result.
-  const listAll = async (path, label, fbs) => {
-    let cursor = "", pages = 0;
-    for (let guard = 0; guard < 3000; guard++) { // Ozon отдаёт максимум 100 отправлений за раз
-      const res = await post(path, { filter: { since, to }, limit: 100, cursor, sort_dir: "ASC", with: { analytics_data: false, financial_data: true } });
-      const r = res?.result ?? res ?? {};
-      const list = Array.isArray(r) ? r : r.postings || res?.postings || [];
-      list.forEach((p) => addPosting(p, fbs)); pages++;
-      const next = (!Array.isArray(r) && r.cursor) || res?.cursor || "";
-      const hasNext = (!Array.isArray(r) && r.has_next) ?? res?.has_next;
-      if (!list.length || !next || hasNext === false || next === cursor) break;
-      cursor = next;
-    }
-    log(`    ${label}: страниц ${pages}`);
-  };
-  try { await listAll("/v3/posting/fbo/list", "FBO", false); } catch (e) { warnings.push(`Заказы FBO Ozon: ${e.message}`); }
-  try { await listAll("/v4/posting/fbs/list", "FBS", true); } catch (e) { warnings.push(`Заказы FBS Ozon: ${e.message}`); }
-  if (unpriced) warnings.push(`Ozon: без цены в ответе API — ${unpriced} шт. Прогноз по таким товарам неполный.`);
-  Object.assign(out, ord.result());
+  const orderFin = new OrderFinance();
+  const orderData = await collectOzonOrders(store, clientId, apiKey, { http, log, now, orderFrom: out.orderFrom, prod, orderFin });
+  const { warnings: orderWarnings, ...orderRows } = orderData;
+  warnings.push(...orderWarnings);
+  Object.assign(out, orderRows);
+  out.orderWarnings = orderWarnings;
 
   // 4. Начисления по дням (финансы)
   log("  начисления");

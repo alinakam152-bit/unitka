@@ -9,12 +9,14 @@ import { day, daysAgo, makeHttp } from "./lib.mjs";
 import reports from "../rnp-data.js";
 import { collectWB } from "./wb.mjs";
 import { collectOzon } from "./ozon.mjs";
+import { collectRecentOrders, isOrderError } from "./recent-orders.mjs";
 import { encrypt, decrypt } from "./crypto.mjs";
 const { indexRnpRows } = reports;
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const DEMO = args.includes("--demo");
+const ORDERS_ONLY = args.includes("--orders-only");
 const jsonOut = args.includes("--json") ? args[args.indexOf("--json") + 1] : null;
 export const DEMO_PHRASE = "демо юнитка выдуманные товары";
 
@@ -43,6 +45,13 @@ async function main() {
   }
 
   const http = makeHttp(fetchImpl, log);
+  if (ORDERS_ONLY) {
+    if (!prev) throw new Error("Для дневного обновления нужен файл после полного сбора");
+    await collectRecentOrders(prev, stores, { http, log, now, pause, env });
+    writeFileSync(encPath, await encrypt(prev, phrase));
+    log("Обновлены заказы в data.enc");
+    return;
+  }
   const data = { v: 1, generatedAt: now.toISOString(), demo: DEMO, stores: [], products: [], stocks: {}, orders: [], ordersFbs: [], ordH: [], orderPrices: [], orderFinFbo: [], orderFinFbs: [], orderAverages: [], fin: [], ads: [], funnel: [], orderReport: [], stockHistory: [] };
   const oldest = daysAgo(90, now);
   const snapshotDate = day(now);
@@ -79,6 +88,19 @@ async function main() {
       }
       Object.assign(meta, { ok: true, updatedAt: now.toISOString(), finTo: part.finTo, finFrom: part.finFrom,
         orderFrom: part.orderFrom, warnings: part.warnings, tokenExpires: part.tokenExpires, stockPartial: !!part.stockPartial });
+      meta.orderWarnings = part.orderWarnings || [];
+      meta.ordersUpdatedAt = now.toISOString();
+      if (meta.orderWarnings.some(isOrderError)) {
+        const old = prev && takeStore(prev, st.id);
+        meta.ordersUpdatedAt = old?.meta.ordersUpdatedAt || old?.meta.updatedAt || null;
+        if (old) {
+          meta.orderFrom = old.meta.orderFrom;
+          for (const field of ["orders", "ordersFbs", "ordH", "orderPrices"]) part[field] = old.part[field];
+          const currentIds = new Set(part.products.map((product) => product.pid));
+          part.products.push(...old.part.products.filter((product) => !currentIds.has(product.pid) &&
+            part.orders.some((row) => row[1] === product.pid)));
+        }
+      }
     } catch (e) {
       log(`  ОШИБКА: ${e.message}`);
       meta.warnings.push(`Данные не обновились: ${e.message}`);
@@ -86,7 +108,9 @@ async function main() {
       if (old) {
         part = old.part;
         Object.assign(meta, { updatedAt: old.meta.updatedAt, finTo: old.meta.finTo, finFrom: old.meta.finFrom,
-          orderFrom: old.meta.orderFrom, tokenExpires: old.meta.tokenExpires, stockPartial: old.meta.stockPartial, warnings: [...meta.warnings, ...(old.meta.warnings || [])] });
+          orderFrom: old.meta.orderFrom, ordersUpdatedAt: old.meta.ordersUpdatedAt || old.meta.updatedAt,
+          orderWarnings: [...meta.warnings, ...(old.meta.orderWarnings || [])],
+          tokenExpires: old.meta.tokenExpires, stockPartial: old.meta.stockPartial, warnings: [...meta.warnings, ...(old.meta.warnings || [])] });
         meta.warnings.push("Показаны прошлые данные");
       }
     }

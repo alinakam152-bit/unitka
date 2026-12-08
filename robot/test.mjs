@@ -6,10 +6,61 @@ import { OrderFinance } from "./order-fin.mjs";
 import { addWbFinRow, wbSearchPositions } from "./wb.mjs";
 import { addOzonAccrual, bucketOf, postingUnitPrice, postingPricePair, ozonOrderReport, ozonFunnel } from "./ozon.mjs";
 import { ozonAdStats } from "./ozon-ads.mjs";
+import { collectRecentOrders } from "./recent-orders.mjs";
 import reports from "../rnp-data.js";
 
 let n = 0;
 const t = async (name, fn) => { await fn(); n++; console.log("✓", name); };
+
+await t("дневной сбор: заменяет выбранные дни, сохраняет финансы и не стирает заказы при сбое", async () => {
+  const wb = { id: "wb", name: "WB", mp: "wb", updatedAt: "2026-12-08T01:00:00Z", finTo: "2026-12-07" };
+  const ozon = { id: "oz", name: "Ozon", mp: "ozon", updatedAt: wb.updatedAt, finTo: wb.finTo };
+  const data = {
+    generatedAt: wb.updatedAt,
+    stores: [wb, ozon],
+    orders: [["2026-12-06", "wb:1", 1, 200], ["2026-12-08", "wb:1", 1, 200], ["2026-12-08", "oz:2", 1, 250]],
+    ordH: [["2026-12-07", "wb:1", 11, 1, 200]],
+    fin: [["2026-12-07", "wb:1", 400]],
+    products: [{ pid: "oz:2", store: "oz", sku: "2", offerId: "offer" }]
+  };
+  const now = new Date("2026-12-08T10:20:00Z");
+  const configs = [{ id: "wb", token: "WB" }, { id: "oz", clientId: "OZ", apiKey: "OZ_API" }];
+  const env = { WB: "demo", OZ: "demo", OZ_API: "demo" };
+  const http = async (url, options) => {
+    if (url.includes("wildberries")) return [
+      { date: "2026-12-08T13:00:00", nmId: 1, srid: "a", priceWithDisc: 300, warehouseType: "Склад продавца" },
+      { date: "2026-12-08T13:00:00", nmId: 1, srid: "a", priceWithDisc: 300 }
+    ];
+    assert.equal(options.body.filter.since, "2026-12-06T21:00:00.000Z");
+    if (url.includes("/fbs/")) throw Object.assign(new Error("лимит"), { status: 429 });
+    return { result: { postings: [], has_next: false } };
+  };
+  const options = { http, log: () => {}, now, pause: 0, env };
+  await collectRecentOrders(data, configs, options);
+  const once = structuredClone(data);
+  await collectRecentOrders(data, configs, options);
+  assert.deepEqual(data, once);
+  assert.deepEqual(data.orders, [["2026-12-06", "wb:1", 1, 200], ["2026-12-08", "oz:2", 1, 250], ["2026-12-08", "wb:1", 1, 300, 0, 0, 0]]);
+  assert.deepEqual(data.ordH, [["2026-12-08", "wb:1", 13, 1, 300, 1, 300]]);
+  assert.equal(data.ordersFbs[0][2], 1);
+  assert.deepEqual(data.fin, [["2026-12-07", "wb:1", 400]]);
+  assert.equal(data.generatedAt, "2026-12-08T01:00:00Z");
+  assert.equal(wb.ordersUpdatedAt, now.toISOString());
+  assert.equal(ozon.ordersUpdatedAt, ozon.updatedAt);
+  assert.match(ozon.orderWarnings[0], /^Заказы FBS Ozon:/);
+  await collectRecentOrders(data, configs, {
+    ...options,
+    http: async (url) => {
+      if (url.includes("wildberries")) return [];
+      return { result: { postings: url.includes("/fbo/") ? [{ posting_number: "fbo-1", in_process_at: "2026-12-07T21:10:00Z",
+        products: [{ sku: 20, offer_id: "offer", quantity: 2, price: "500" }] }] : [], has_next: false } };
+    }
+  });
+  assert.deepEqual(data.orders.at(-1), ["2026-12-08", "oz:2", 2, 1000, 0, 0, 0]);
+  assert.deepEqual(data.ordH.at(-1), ["2026-12-08", "oz:2", 0, 2, 1000, 0, 0]);
+  assert.equal(ozon.ordersUpdatedAt, now.toISOString());
+  assert.deepEqual(ozon.orderWarnings, []);
+});
 
 await t("отчёт Ozon: новый заголовок, Москва, сравнимые пары, повторы и доставка", () => {
   const raw = [

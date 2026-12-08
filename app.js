@@ -117,11 +117,12 @@
   const F = { date: 0, pid: 1, rev: 2, sold: 3, ret: 4, comm: 5, logi: 6, stor: 7, acc: 8, pen: 9, acq: 10, ads: 11, comp: 12, pay: 13, serviceLogi: 14 };
   const COST_KEYS = ["comm", "logi", "stor", "acc", "pen", "acq", "serviceLogi"];
   let D = null;           // расшифрованные данные
+  let sessionPhrase = null;
   const RANGE = { ord: null, fin: null, report: null, finance: null, analyticsSummary: null, analyticsAds: null };
-  const DAY = { home: null, fin: null, ord: null }; // выбранный в календаре день (режим «1 день»); null — по умолчанию
+  const DAY = { home: null, fin: null }; // выбранный в календаре день (режим «1 день»); null — по умолчанию
   let IX = null;          // индексы
 
-  function setData(data) {
+  function setData(data, keepSelection = false) {
     D = data;
     const prod = new Map(D.products.map((p) => [p.pid, p]));
     const stores = new Map(D.stores.map((s) => [s.id, s]));
@@ -129,8 +130,10 @@
     const finTos = D.stores.filter((s) => s.finTo).map((s) => s.finTo).sort();
     const minOf = (rows) => rows.reduce((m, r) => (r[0] < m ? r[0] : m), today);
     IX = { prod, stores, today, finTo: finTos[0] || addDays(today, -1), finToMax: finTos[finTos.length - 1] || addDays(today, -1), ordMin: minOf(D.orders), finMin: minOf(D.fin) };
-    RANGE.ord = null; RANGE.fin = null; RANGE.report = null; RANGE.finance = null; RANGE.analyticsSummary = null; RANGE.analyticsAds = null;
-    DAY.home = null; DAY.fin = null; DAY.ord = null; UNIT = null;
+    if (!keepSelection) {
+      RANGE.ord = null; RANGE.fin = null; RANGE.report = null; RANGE.finance = null; RANGE.analyticsSummary = null; RANGE.analyticsAds = null;
+      DAY.home = null; DAY.fin = null; UNIT = null;
+    }
   }
   const dayStr = (d) => new Date(d.getTime() + 3 * 3600e3).toISOString().slice(0, 10); // по Москве, как у площадок
   const addDays = (s, n) => new Date(Date.parse(s + "T00:00:00Z") + n * 86400e3).toISOString().slice(0, 10);
@@ -281,7 +284,7 @@
     if (!D) { nav.hidden = true; return renderLock(); }
     nav.hidden = false;
     const { parts, q } = route();
-    const page = parts[0] || "home";
+    const page = parts[0] || "orders";
     const activeNav = { orders: "analytics", rnp: "analytics", item: "finance", profit: "finance", report: "finance" }[page] || page;
     nav.querySelectorAll("a").forEach((a) => {
       const active = a.dataset.nav === activeNav;
@@ -332,6 +335,7 @@
       try {
         const enc = await fetchEnc();
         setData(await decrypt(enc, phrase));
+        sessionPhrase = phrase;
         if (remember) ls.set(PHRASE_KEY, phrase); else ls.del(PHRASE_KEY);
         lockMsg = ""; location.hash = "#/"; render();
       } catch (err) {
@@ -343,8 +347,33 @@
   async function openDemo() {
     try {
       setData(await decrypt(window.UNITKA_DEMO, window.UNITKA_DEMO_PHRASE));
+      sessionPhrase = null;
       location.hash = "#/"; render(); toast("Открыты выдуманные товары");
     } catch (e) { toast("Не получилось открыть выдуманные данные"); }
+  }
+
+  async function refreshOrders(button) {
+    const phrase = sessionPhrase, current = D;
+    if (!phrase) return;
+    button.disabled = true;
+    button.textContent = "Проверяю…";
+    try {
+      const data = await decrypt(await fetchEnc(), phrase);
+      if (D !== current) return;
+      const latest = (snapshot) => snapshot.ordersGeneratedAt || snapshot.generatedAt;
+      if (latest(data) > latest(current)) {
+        setData(data, true);
+        render();
+        toast("Заказы обновлены");
+      } else {
+        toast("Более свежей выгрузки пока нет");
+      }
+    } catch {
+      if (D === current) toast("Не удалось проверить обновление. Показаны сохранённые данные");
+    } finally {
+      button.disabled = false;
+      button.textContent = "Проверить обновление";
+    }
   }
 
   // ================= Открытые данные: курсы ЦБ и новости (data.json) =================
@@ -394,7 +423,7 @@
       </select></label>`;
   }
   function seg(act, opts, cur, label) {
-    return `<div class="seg" role="group" aria-label="${esc(label || "")}">${opts.map(([v, l]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${String(cur) === String(v)}">${l}</button>`).join("")}</div>`;
+    return `<div class="seg" role="group" aria-label="${esc(label || "")}">${opts.map(([v, l]) => `<button type="button" data-act="${act}" data-v="${v}" aria-pressed="${String(cur) === String(v)}">${l}</button>`).join("")}</div>`;
   }
   const ANALYTICS_LINKS = [
     ["summary", "#/analytics", "Сводка"],
@@ -415,7 +444,7 @@
     const links = section === "analytics" ? ANALYTICS_LINKS : FINANCE_LINKS;
     const label = section === "analytics" ? "Разделы аналитики" : "Разделы финансов";
     const heading = section === "analytics" ? "Аналитика" : "Финансы";
-    return `<div class="section-heading"><h1>${heading}</h1>
+    return `<div class="section-heading${active === "orders" ? " orders-section" : ""}"><h1>${heading}</h1>
       <nav class="section-tabs" aria-label="${label}">${links.map(([page, href, title]) =>
         `<a href="${href}"${page === active ? ' aria-current="page"' : ""}>${title}</a>`).join("")}</nav>
     </div>`;
@@ -434,6 +463,10 @@
   }
   const clampDay = (d, min, max) => (d < min ? min : d > max ? max : d);
   const calendarToday = () => D.demo ? IX.today : dayStr(new Date());
+  const orderSnapshot = (store) => Object.hasOwn(store, "ordersUpdatedAt") ? store.ordersUpdatedAt : store.updatedAt;
+  const orderIssue = (store) => store.orderWarnings
+    ? store.orderWarnings.some((warning) => /^(Заказы|Данные не обновились)/.test(warning))
+    : store.warnings?.some((warning) => /^(Заказы|Показаны прошлые данные)/.test(warning));
   function quickDays(from, to) {
     const today = calendarToday();
     return `<div class="seg period-quick" role="group" aria-label="Быстрый выбор дня">
@@ -441,15 +474,17 @@
         `<button type="button" data-quick-date="${date}" aria-pressed="${date === from && date === to}">${label}</button>`).join("")}
     </div>`;
   }
-  function rangePicker(kind, from, to, min) {
+  function rangePicker(kind, from, to, min, presets = "") {
     const today = calendarToday();
     const earliest = min < addDays(today, -1) ? min : addDays(today, -1);
     from = clampDay(from, earliest, today);
     to = clampDay(to, earliest, today);
     return `<form class="period-range" data-period-range="${kind}" aria-label="Выбор периода">
       ${quickDays(from, to)}
+      ${presets ? `<div class="orders-presets">${presets}</div>` : ""}
       <details class="period-calendar">
-        <summary>Календарь <span class="muted small">${from === to ? dmy(from) : `${dmy(from)} — ${dmy(to)}`}</span></summary>
+        <summary>Период <span class="muted small">${from === to ? dmy(from) : `${dmy(from)} — ${dmy(to)}`}</span></summary>
+        ${presets ? `<div class="orders-presets-mobile">${presets}</div>` : ""}
         <div class="period-fields">
           <label class="field">Начало периода<input name="from" type="date" value="${from}" min="${earliest}" max="${today}" required></label>
           <label class="field">Конец периода<input name="to" type="date" value="${to}" min="${earliest}" max="${today}" required></label>
@@ -479,14 +514,14 @@
   }
   function renderAnalyticsSummary() {
     const preset = [7, 14, 28].includes(state.view.analyticsSummary) ? state.view.analyticsSummary : 14;
-    const { n, from, to } = customPeriod("analyticsSummary") || { n: preset, from: addDays(IX.today, 1 - preset), to: IX.today };
+    const today = calendarToday();
+    const { n, from, to } = customPeriod("analyticsSummary") || { n: preset, from: addDays(today, 1 - preset), to: today };
     const { rows, T } = ordPeriod(from, to, "all");
     const current = aggOrders(from, to);
     const stores = reportStores();
-    const hasOrders = rows.length > 0 || stores.some((s) => s.updatedAt &&
-      dayStr(new Date(s.updatedAt)) >= from && !s.warnings?.some((w) => w.startsWith("Заказы")));
-    const unavailable = stores.filter((s) => !s.updatedAt || dayStr(new Date(s.updatedAt)) < to ||
-      s.warnings?.some((w) => /^(Заказы|Показаны прошлые данные)/.test(w)));
+    const hasOrders = rows.length > 0 || stores.some((s) => orderSnapshot(s) &&
+      dayStr(new Date(orderSnapshot(s))) >= from && !orderIssue(s));
+    const unavailable = stores.filter((s) => !orderSnapshot(s) || dayStr(new Date(orderSnapshot(s))) < to || orderIssue(s));
     const adsIncomplete = reportAdsMissing() || stores.some((s) => s.mp === "ozon" && (!s.finTo || s.finTo < to));
     const issues = [
       T.unpriced > 0 && `Для ${int(T.unpriced)} шт. заказов отсутствует цена.`,
@@ -1383,9 +1418,8 @@
   function renderOrders() {
     const v = state.view;
     const preset = Number(v.ord) || 1, scheme = v.ordScheme || "all", unit = v.ordUnit === "qty" ? "qty" : "rub";
-    const day = preset === 1 && !RANGE.ord ? clampDay(DAY.ord || IX.today, IX.ordMin, IX.today) : null;
-    const end = day || IX.today;
-    const { n, from, to } = customPeriod("ord") || { n: preset, from: addDays(end, 1 - preset), to: end };
+    const today = calendarToday();
+    const { n, from, to } = customPeriod("ord") || { n: preset, from: addDays(today, 1 - preset), to: today };
     const pFrom = addDays(from, -n), pTo = addDays(from, -1);
     const cur = ordPeriod(from, to, scheme, true), prev = ordPeriod(pFrom, pTo, scheme);
     const T = cur.T, P = prev.T;
@@ -1394,7 +1428,7 @@
     const previousAdsComplete = allOrderAdsCovered(orderAdsCoverage(pFrom, pTo));
     const incomplete = T.unpriced > 0;
     const status = T.covered === 0 ? "прогноз" : T.covered < T.qty ? "факт и прогноз" : "по отчётам";
-    const L = (id, name, val, d, hint) => `<li><span class="nm">${name} ${metricHelp(id, name)}${hint ? ` <span class="muted small">${hint}</span>` : ""}</span><span class="vl">${val}</span><span class="dl">${d || ""}</span></li>`;
+    const L = (id, name, val, d, hint) => `<li><span class="nm">${name}&nbsp;${metricHelp(id, name)}${hint ? `<span class="muted small orders-kpi-hint">${hint}</span>` : ""}</span><span class="vl">${val}</span><span class="dl">${d || ""}</span></li>`;
     const neg = (x) => rub(-x);
     const hourly = n === 1;
     const tm = ordByTime(from, to, scheme, hourly), tp = ordByTime(pFrom, pTo, scheme, hourly);
@@ -1406,16 +1440,38 @@
       unit === "qty" ? (x) => int(x) + " шт" : (x) => rub(x), "Заказы " + (hourly ? "по часам" : "по дням"));
     const rows = cur.rows.filter((r) => r.orders > 0).sort((a, b) => b.sum - a.sum);
     const noCost = rows.filter((r) => r.noCost).length, noHist = rows.filter((r) => r.noHist).length;
+    const shops = reportStores();
+    const stale = shops.filter((store) => !orderSnapshot(store) || dayStr(new Date(orderSnapshot(store))) < to || orderIssue(store));
+    const noOrdersYet = !T.orders && shops.length > 0 && stale.length === shops.length &&
+      shops.every((store) => !orderSnapshot(store) || dayStr(new Date(orderSnapshot(store))) < from || orderIssue(store));
+    const ekbTime = new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Yekaterinburg", day: "2-digit", month: "2-digit",
+      hour: "2-digit", minute: "2-digit" });
     app.innerHTML = `
       ${demoNote()}
       ${sectionHeading("analytics", "orders")}
-      <div class="head-row"><h2>Заказы</h2>${seg("ord", [[1, "1 день"], [7, "7 дней"], [14, "14 дней"], [28, "28 дней"]], RANGE.ord ? "custom" : n, "Период")}</div>
-      ${storeChips()}
-      ${rangePicker("ord", from, to, IX.ordMin)}
-      <div class="ord-ctl">${seg("ord-scheme", [["all", "Все схемы"], ["fbo", "FBO"], ["fbs", "FBS"]], scheme, "Схема")}</div>
-      ${day ? dayPicker("ord", day, IX.ordMin, IX.today, false) : ""}
-      <p class="updated">${n === 1 ? `За ${dmy(to)}${to === calendarToday() ? " (день ещё идёт)" : ""}` : `За ${dm(from)}–${dm(to)}`} · % — к ${n === 1 ? dm(pTo) : `${dm(pFrom)}–${dm(pTo)}`}</p>
+      <div class="orders-heading"><h2>Заказы</h2>
+        ${!D.demo ? '<button type="button" class="btn" data-act="orders-refresh">Проверить обновление</button>' : ""}
+      </div>
+      <div class="panel orders-filters">
+        ${rangePicker("ord", from, to, IX.ordMin,
+          seg("ord", [[7, "7 дней"], [14, "14 дней"], [28, "28 дней"]], RANGE.ord ? "custom" : n, "Готовые периоды"))}
+        <div class="orders-scope">${storeChips()}
+          ${seg("ord-scheme", [["all", "Все схемы"], ["fbo", "FBO"], ["fbs", "FBS"]], scheme, "Схема")}
+        </div>
+      </div>
+      <p class="updated">${n === 1 ? `За ${dmy(to)}${to === today ? " · День ещё идёт" : ""}` : `За ${dm(from)}–${dm(to)}`} · % — к ${n === 1 ? dm(pTo) : `${dm(pFrom)}–${dm(pTo)}`} · Даты заказов по Москве</p>
+      ${!D.demo ? `<p class="updated orders-freshness">Сбор заказов (Екб)<span>${shops.map((store) => {
+        const timestamp = orderSnapshot(store);
+        return `${esc(store.name)} · ${timestamp ? ekbTime.format(new Date(timestamp)) : "нет выгрузки"}`;
+      }).join(" / ")}</span></p>` : ""}
+      ${stale.length && !D.demo ? `<p class="banner small" role="status">Заказы за выбранный период ещё не полностью загружены: ${stale.map((store) => esc(store.name)).join(", ")}.</p>` : ""}
+      ${noOrdersYet ? '<div class="panel" role="status">За этот период заказы пока не загружены. Проверьте обновление позже или выберите «Вчера».</div>' : `
       <div class="ord-grid">
+        <section class="panel ord-chart">
+          <div class="abc-head"><h2>${hourly ? "Заказы по часам" : "Заказы по дням"}</h2>${seg("ord-unit", [["rub", "В рублях"], ["qty", "В штуках"]], unit, "Единицы")}</div>
+          ${incomplete && unit === "rub" ? `<p class="muted small">Для графика в рублях пока не хватает цен заказов. Можно переключить на штуки.</p>` : chart}
+          <p class="muted small">Столбики — ${hourly ? dmy(to) : "выбранный период"}, линия — ${hourly ? dm(pTo) : "предыдущий период"}. Время московское, отмены не входят.</p>
+        </section>
         <section class="panel ord-kpi">
           <h2>Показатели</h2>
           <ul class="kv">
@@ -1448,11 +1504,6 @@
           ${noReportNote(to, true)}
           ${rows.some((r) => r.fallback) ? `<p class="muted small">При отсутствии связанных выкупов используем средние из отчётов за 28 дней по товару или магазину.${noHist ? ` У ${noHist} товаров нет данных для оценки комиссии.` : ""}</p>` : ""}
         </section>
-        <section class="panel ord-chart">
-          <div class="abc-head"><h2>${hourly ? "По часам" : "По дням"}</h2>${seg("ord-unit", [["rub", "В рублях"], ["qty", "В штуках"]], unit, "Единицы")}</div>
-          ${incomplete && unit === "rub" ? `<p class="muted small">Для графика в рублях пока не хватает цен заказов. Можно переключить на штуки.</p>` : chart}
-          <p class="muted small">Столбики — ${hourly ? dmy(to) : "выбранный период"}, линия — ${hourly ? dm(pTo) : "предыдущий период"}. Время московское, отмены не входят.</p>
-        </section>
       </div>
       <section id="order-list" aria-labelledby="order-list-heading">
         <h2 id="order-list-heading">Список заказов</h2>
@@ -1475,8 +1526,8 @@
           </table>
         </div>
         <div class="more"><button type="button" class="btn" data-order-more hidden></button></div>
-      </section>`;
-    bindOrderTable(cur, from, to, adsCoverage);
+      </section>`}`;
+    if (!noOrdersYet) bindOrderTable(cur, from, to, adsCoverage);
   }
 
   // ================= Отчёт маркетплейса =================
@@ -1923,9 +1974,10 @@
       const stores = new Map(storeIds.map((id) => {
         const store = IX.stores.get(id);
         const updated = store.updatedAt ? dayStr(new Date(store.updatedAt)) : null;
+        const snapshot = orderSnapshot(store);
+        const ordersDay = snapshot && dayStr(new Date(snapshot));
         const warnings = store.warnings || [];
-        const ordersCovered = updated && date <= updated && date >= (store.orderFrom || addDays(updated, -60)) &&
-          !warnings.some((warning) => /^Заказы FB[OS] Ozon:/.test(warning));
+        const ordersCovered = ordersDay && date <= ordersDay && date >= (store.orderFrom || addDays(ordersDay, -60)) && !orderIssue(store);
         const finCovered = store.finTo && date <= store.finTo && date >= (store.finFrom || addDays(store.finTo, -89));
         const wbAdsCovered = store.mp === "wb" && updated && date < updated && date >= addDays(updated, -90) &&
           Array.isArray(D.ads) && !warnings.some((warning) => warning.startsWith("Реклама WB:"));
@@ -2306,7 +2358,7 @@
     const preset = presets.includes(Number(q.get("period"))) ? Number(q.get("period")) : 14;
     const requestedEnd = reportDay(q.get("to"));
     const maxDate = calendarToday();
-    const dateTo = requestedEnd && requestedEnd <= maxDate ? requestedEnd : IX.today;
+    const dateTo = requestedEnd && requestedEnd <= maxDate ? requestedEnd : maxDate;
     const requestedStart = reportDay(q.get("from"));
     const custom = requestedStart && requestedStart <= dateTo;
     const dateFrom = custom ? requestedStart : addDays(dateTo, 1 - preset);
@@ -2913,7 +2965,8 @@
         return;
       }
       if (act === "demo") return openDemo();
-      if (act === "lock") { D = null; IX = null; location.hash = "#/"; return render(); }
+      if (act === "lock") { D = null; IX = null; sessionPhrase = null; location.hash = "#/"; return render(); }
+      if (act === "orders-refresh") return refreshOrders(b);
       if (act === "store") return selectStore(v);
       if (["home", "analyticsSummary", "fin", "ord"].includes(act)) {
         if (act in RANGE) RANGE[act] = null;
@@ -2984,7 +3037,7 @@
     const phrase = ls.get(PHRASE_KEY);
     if (phrase && location.protocol !== "file:") {
       app.innerHTML = `<p class="loading">Открываю данные…</p>`;
-      try { setData(await decrypt(await fetchEnc(), phrase)); }
+      try { setData(await decrypt(await fetchEnc(), phrase)); sessionPhrase = phrase; }
       catch (e) { lockMsg = e.code === "nofile" ? "" : "Запомненная фраза больше не подходит — введите её заново"; }
     }
     render();

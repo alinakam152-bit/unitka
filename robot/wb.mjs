@@ -12,6 +12,37 @@ const H = {
   market: "https://marketplace-api.wildberries.ru"
 };
 
+export async function collectWbOrders(store, token, { http, log, orderFrom, through, pause, prod, orderFin = new OrderFinance() }) {
+  const auth = { Authorization: token };
+  const pid = (nm) => `${store.id}:${nm}`;
+  log("  заказы");
+  const ord = new OrdAgg();
+  const seenOrders = new Set();
+  let dateFrom = orderFrom + "T00:00:00";
+  for (let guard = 0; guard < 20; guard++) {
+    const list = (await http(`${H.stats}/api/v1/supplier/orders?dateFrom=${encodeURIComponent(dateFrom)}&flag=0`, { headers: auth })) || [];
+    for (const o of list) {
+      const d = String(o.date).slice(0, 10);
+      if (d < orderFrom || d > through) continue;
+      // время заказа WB приходит уже по Москве: "2026-11-15T13:45:00"
+      const hour = Number(String(o.date).slice(11, 13));
+      const fbs = /продавц/i.test(String(o.warehouseType || ""));
+      if (o.srid && seenOrders.has(o.srid)) continue;
+      if (o.srid) seenOrders.add(o.srid);
+      orderFin.order(o.srid, pid(o.nmId), d, fbs, !!o.isCancel, num(o.priceWithDisc));
+      const seller = num(o.priceWithDisc);
+      ord.add(d, pid(o.nmId), hour, fbs, !!o.isCancel, seller, 1, { seller, buyer: num(o.finishedPrice) });
+      if (!prod.has(o.nmId)) prod.set(o.nmId, { pid: pid(o.nmId), store: store.id, mp: "wb", sku: String(o.nmId), offerId: o.supplierArticle || "", name: [o.brand, o.subject].filter(Boolean).join(" "), category: o.subject || "", photo: "", price: null });
+    }
+    if (list.length < 80000) break;
+    const next = list[list.length - 1].lastChangeDate;
+    if (!next || next === dateFrom || guard === 19) throw new Error("Список заказов WB получен не полностью");
+    dateFrom = next;
+    await sleep(pause);
+  }
+  return ord.result();
+}
+
 export async function collectWB(store, token, { http, log, now = new Date(), finDays = 90, orderDays = 60, pause = 61000 }) {
   const auth = { Authorization: token };
   const pid = (nm) => `${store.id}:${nm}`;
@@ -55,31 +86,8 @@ export async function collectWB(store, token, { http, log, now = new Date(), fin
   } catch (e) { warnings.push(`Цены WB: ${e.message}`); }
 
   // 3. Заказы (последние 60 дней — чтобы сравнивать 28 дней с прошлыми 28)
-  log("  заказы");
-  const ord = new OrdAgg(), orderFin = new OrderFinance();
-  const seenOrders = new Set();
-  const orderFrom = daysAgo(orderDays, now);
-  let dateFrom = orderFrom + "T00:00:00";
-  for (let guard = 0; guard < 20; guard++) {
-    const list = (await http(`${H.stats}/api/v1/supplier/orders?dateFrom=${encodeURIComponent(dateFrom)}&flag=0`, { headers: auth })) || [];
-    for (const o of list) {
-      const d = String(o.date).slice(0, 10);
-      if (d < orderFrom) continue;
-      // время заказа WB приходит уже по Москве: "2026-11-15T13:45:00"
-      const hour = Number(String(o.date).slice(11, 13));
-      const fbs = /продавц/i.test(String(o.warehouseType || ""));
-      if (o.srid && seenOrders.has(o.srid)) continue;
-      if (o.srid) seenOrders.add(o.srid);
-      orderFin.order(o.srid, pid(o.nmId), d, fbs, !!o.isCancel, num(o.priceWithDisc));
-      const seller = num(o.priceWithDisc);
-      ord.add(d, pid(o.nmId), hour, fbs, !!o.isCancel, seller, 1, { seller, buyer: num(o.finishedPrice) });
-      if (!prod.has(o.nmId)) prod.set(o.nmId, { pid: pid(o.nmId), store: store.id, mp: "wb", sku: String(o.nmId), offerId: o.supplierArticle || "", name: [o.brand, o.subject].filter(Boolean).join(" "), category: o.subject || "", photo: "", price: null });
-    }
-    if (list.length < 80000) break;
-    dateFrom = list[list.length - 1].lastChangeDate;
-    await sleep(pause);
-  }
-  Object.assign(out, ord.result());
+  const orderFin = new OrderFinance();
+  Object.assign(out, await collectWbOrders(store, token, { http, log, orderFrom: out.orderFrom, through: day(now), pause, prod, orderFin }));
 
   // 4. Отчёт о реализации (финансы)
   log("  отчёт о реализации");
