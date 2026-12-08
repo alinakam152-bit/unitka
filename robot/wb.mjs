@@ -31,7 +31,8 @@ export async function collectWbOrders(store, token, { http, log, orderFrom, thro
       if (o.srid) seenOrders.add(o.srid);
       orderFin.order(o.srid, pid(o.nmId), d, fbs, !!o.isCancel, num(o.priceWithDisc));
       const seller = num(o.priceWithDisc);
-      ord.add(d, pid(o.nmId), hour, fbs, !!o.isCancel, seller, 1, { seller, buyer: num(o.finishedPrice) });
+      const size = String(o.techSize ?? "").trim();
+      ord.add(d, pid(o.nmId), hour, fbs, !!o.isCancel, seller, 1, { seller, buyer: num(o.finishedPrice) }, { size: size || null });
       if (!prod.has(o.nmId)) prod.set(o.nmId, { pid: pid(o.nmId), store: store.id, mp: "wb", sku: String(o.nmId), offerId: o.supplierArticle || "", name: [o.brand, o.subject].filter(Boolean).join(" "), category: o.subject || "", photo: "", price: null });
     }
     if (list.length < 80000) break;
@@ -66,7 +67,8 @@ export async function collectWB(store, token, { http, log, now = new Date(), fin
   const prod = new Map();
   for (const c of cards) {
     prod.set(c.nmID, { pid: pid(c.nmID), store: store.id, mp: "wb", sku: String(c.nmID), offerId: c.vendorCode || "", name: [c.brand, c.title].filter(Boolean).join(" ") || String(c.nmID),
-      category: c.subjectName || "", photo: c.photos?.[0]?.tm || c.photos?.[0]?.c246x328 || "", price: null });
+      category: c.subjectName || "", photo: c.photos?.[0]?.tm || c.photos?.[0]?.c246x328 || "", price: null,
+      adSizeCount: c.sizes?.length || null });
     for (const s of c.sizes || []) chrtToNm.set(s.chrtID, c.nmID);
   }
 
@@ -287,6 +289,8 @@ export function addWbFinRow(fin, r, pid, star = "*", orderFin) {
   v[F.stor] = stor; v[F.acc] = acc; v[F.pen] = pen + ded; v[F.comp] = comp;
   v[F.pay] = (v[F.pay] || 0) - logi - stor - acc - pen - num(r.deduction) + comp;
   fin.add(d, id, v);
+  if (!internalLogi && !logi && !/логистик/i.test(String(r.bonusTypeName || r.supplierOperName || ""))) delete v[F.logi];
+  if (s && r.forPay == null) delete v[F.comm];
   orderFin?.charge(r.srid, id, d, v);
 }
 

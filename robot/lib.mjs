@@ -80,11 +80,20 @@ export const finAgg = () => new Agg(FIN_FIELDS.length);
 //   ordH      — [день, товар, час 0–23, шт, ₽, из них FBS шт, FBS ₽] (без отмен)
 //   orderPrices — [день, товар, шт с парой цен, сумма по цене продавца, сумма по цене покупателя]
 export class OrdAgg {
-  constructor() { this.all = new Agg(5); this.fbs = new Agg(5); this.h = new Map(); this.prices = new Agg(3); }
-  add(day, pid, hour, fbs, cancel, price, qty = 1, pair = null) {
+  constructor() {
+    this.all = new Agg(5);
+    this.fbs = new Agg(5);
+    this.h = new Map();
+    this.prices = new Agg(3);
+    this.stages = new Map();
+    this.sizes = new Map();
+  }
+  add(day, pid, hour, fbs, cancel, price, qty = 1, pair = null, { stage, size } = {}) {
     const v = cancel ? { 2: qty, 3: price * qty, 4: qty, 5: price * qty } : { 2: qty, 3: price * qty, 6: price == null ? qty : 0 };
     this.all.add(day, pid, v);
     if (fbs) this.fbs.add(day, pid, v);
+    if (stage) this.addBreakdown(this.stages, day, pid, stage, fbs, qty);
+    if (size != null && !cancel) this.addBreakdown(this.sizes, day, pid, size, fbs, qty);
     if (!cancel && qty > 0 && pair && Number.isFinite(pair.seller) && Number.isFinite(pair.buyer)
       && pair.seller > 0 && pair.buyer > 0 && pair.buyer <= pair.seller) {
       this.prices.add(day, pid, { 2: qty, 3: pair.seller * qty, 4: pair.buyer * qty });
@@ -95,8 +104,16 @@ export class OrdAgg {
     r[3] += qty; r[4] += price * qty; if (fbs) { r[5] += qty; r[6] += price * qty; }
     this.h.set(k, r);
   }
+  addBreakdown(map, day, pid, entry, fbs, qty) {
+    const id = JSON.stringify([day, pid, entry]);
+    const row = map.get(id) || [day, pid, entry, 0, 0];
+    row[3] += qty;
+    if (fbs) row[4] += qty;
+    map.set(id, row);
+  }
   result() {
     return { orders: this.all.rows(), ordersFbs: this.fbs.rows(), orderPrices: this.prices.rows(),
+      orderStages: [...this.stages.values()], orderSizes: [...this.sizes.values()],
       ordH: [...this.h.values()].map((r) => r.map((v, i) => (i < 3 ? v : r2(v)))).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[2] - b[2])) };
   }
 }

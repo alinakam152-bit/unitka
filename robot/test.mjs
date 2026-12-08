@@ -212,6 +212,23 @@ await t("Заказы: по часам и FBS сходятся с итогом, 
   assert.deepEqual(r.ordersFbs, [["2026-11-15", "s:1", 2, 598, 1, 299, 0]]);
   assert.deepEqual(r.ordH, [["2026-11-15", "s:1", 13, 3, 897, 1, 299]]);
 });
+await t("Заказы: размеры без отмен, статусы и раздельное подтверждение начислений", () => {
+  const date = "2026-12-08", pid = "demo:1";
+  const grouped = new OrdAgg();
+  grouped.add(date, pid, 13, false, false, 300, 2, null, { size: "42", stage: "delivered" });
+  grouped.add(date, pid, 15, true, false, 300, 1, null, { size: "42", stage: "shipping" });
+  grouped.add(date, pid, 15, true, true, 300, 1, null, { size: "44", stage: "cancelled" });
+  assert.deepEqual(grouped.result().orderSizes, [[date, pid, "42", 3, 1]]);
+  assert.deepEqual(grouped.result().orderStages, [[date, pid, "delivered", 2, 0],
+    [date, pid, "shipping", 1, 1], [date, pid, "cancelled", 1, 1]]);
+  const finance = new OrderFinance();
+  finance.order("b", pid, date, false, false, 300, 2);
+  finance.charge("b", pid, date, { [F.sold]: 2, [F.comm]: 0, [F.logi]: 25 });
+  finance.order("c", pid, date, false, false, 300);
+  finance.charge("c", pid, date, { [F.sold]: 1, [F.comm]: 60 });
+  finance.order("d", pid, date, true, true, 300, 1, true);
+  assert.deepEqual(finance.result().orderEvidence, [[date, pid, 0, 2, 3, 900, 2, 0, 0], [date, pid, 1, 0, 0, 0, 0, 0, 1]]);
+});
 await t("Ozon: время по Гринвичу переводится в московское (и день тоже)", async () => {
   assert.deepEqual(mskParts("2026-11-15T22:30:00Z"), { day: "2026-11-16", hour: 1 });
   assert.deepEqual(mskParts("2026-11-15T09:05:00.000Z"), { day: "2026-11-15", hour: 12 });

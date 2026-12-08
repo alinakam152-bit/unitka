@@ -2,7 +2,7 @@ import { day, daysAgo } from "./lib.mjs";
 import { collectWbOrders } from "./wb.mjs";
 import { collectOzonOrders } from "./ozon.mjs";
 
-const ORDER_FIELDS = ["orders", "ordersFbs", "ordH", "orderPrices"];
+export const ORDER_FIELDS = ["orders", "ordersFbs", "ordH", "orderPrices", "orderStages", "orderSizes"];
 export const isOrderError = (warning) => /^Заказы (?:WB|FB[OS] Ozon):/.test(warning);
 
 export function updateRecentOrders(data, store, part, { orderFrom, through, updatedAt }) {

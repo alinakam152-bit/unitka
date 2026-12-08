@@ -9,7 +9,7 @@ import { day, daysAgo, makeHttp } from "./lib.mjs";
 import reports from "../rnp-data.js";
 import { collectWB } from "./wb.mjs";
 import { collectOzon } from "./ozon.mjs";
-import { collectRecentOrders, isOrderError } from "./recent-orders.mjs";
+import { collectRecentOrders, isOrderError, ORDER_FIELDS } from "./recent-orders.mjs";
 import { encrypt, decrypt } from "./crypto.mjs";
 const { indexRnpRows } = reports;
 
@@ -95,7 +95,8 @@ async function main() {
         meta.ordersUpdatedAt = old?.meta.ordersUpdatedAt || old?.meta.updatedAt || null;
         if (old) {
           meta.orderFrom = old.meta.orderFrom;
-          for (const field of ["orders", "ordersFbs", "ordH", "orderPrices"]) part[field] = old.part[field];
+          for (const field of ORDER_FIELDS) part[field] = old.part[field];
+          part.orderEvidence = old.part.orderEvidence;
           const currentIds = new Set(part.products.map((product) => product.pid));
           part.products.push(...old.part.products.filter((product) => !currentIds.has(product.pid) &&
             part.orders.some((row) => row[1] === product.pid)));
@@ -119,9 +120,10 @@ async function main() {
     if (part) {
       data.products.push(...part.products);
       Object.assign(data.stocks, part.stocks || {});
-      data.orders.push(...part.orders); data.fin.push(...part.fin); data.ads.push(...part.ads);
-      for (const field of ["orderFinFbo", "orderFinFbs", "orderAverages", "orderPrices"]) data[field] = data[field].concat(part[field] || []);
-      data.ordersFbs.push(...(part.ordersFbs || [])); data.ordH.push(...(part.ordH || []));
+      data.fin.push(...part.fin); data.ads.push(...part.ads);
+      for (const field of [...ORDER_FIELDS, "orderFinFbo", "orderFinFbs", "orderAverages", "orderEvidence"]) {
+        (data[field] ||= []).push(...(part[field] || []));
+      }
       for (const [date, id, values] of part.funnel || []) {
         const entry = JSON.stringify([date, id]);
         funnel.set(entry, [date, id, { ...funnel.get(entry)?.[2],
@@ -169,9 +171,9 @@ function takeStore(prev, id) {
     orderFinFbo: (prev.orderFinFbo || []).filter((r) => mine(r[1])),
     orderFinFbs: (prev.orderFinFbs || []).filter((r) => mine(r[1])),
     orderAverages: (prev.orderAverages || []).filter((r) => mine(r[0])),
-    orderPrices: (prev.orderPrices || []).filter((r) => mine(r[1])),
+    ...Object.fromEntries([...ORDER_FIELDS, "orderEvidence"].map((field) => [field, (prev[field] || []).filter((r) => mine(r[1]))])),
     products: (prev.products || []).filter((p) => p.store === id), stocks,
-    orders: (prev.orders || []).filter((r) => mine(r[1])), ordersFbs: (prev.ordersFbs || []).filter((r) => mine(r[1])), ordH: (prev.ordH || []).filter((r) => mine(r[1])), fin: (prev.fin || []).filter((r) => mine(r[1])), ads: (prev.ads || []).filter((r) => mine(r[1]))
+    fin: (prev.fin || []).filter((r) => mine(r[1])), ads: (prev.ads || []).filter((r) => mine(r[1]))
   } };
 }
 

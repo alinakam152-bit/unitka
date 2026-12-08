@@ -6,6 +6,10 @@ import { ozonAdStats } from "./ozon-ads.mjs";
 const { parseCsv, parseOzonReport, reportDay } = reports;
 
 const HOST = "https://api-seller.ozon.ru";
+const ORDER_STAGES = {
+  awaiting_packaging: "packing", awaiting_deliver: "packing", acceptance_in_progress: "packing",
+  delivering: "shipping", delivered: "delivered", cancelled: "cancelled"
+};
 
 // Справочник начислений Ozon (/v1/finance/accrual/types) → наши статьи.
 const T = {
@@ -67,9 +71,10 @@ export async function collectOzonOrders(store, clientId, apiKey, { http, log, no
       const sku = String(it.sku);
       const id = prod.get(sku)?.pid ?? (recent ? byOffer.get(it.offer_id)?.pid : undefined) ?? pid(sku);
       const price = postingUnitPrice(it, p, prices);
-      if (orderFin.order(p.posting_number, id, d, fbs, cancelled, price, q)) continue;
+      if (orderFin.order(p.posting_number, id, d, fbs, cancelled, price, q, cancelled && p.cancellation?.cancelled_after_ship === false)) continue;
       if (!cancelled && price == null) unpriced += q;
-      ord.add(d, id, hour, fbs, cancelled, price, q, postingPricePair(it, prices.get(sku)));
+      const stage = Object.hasOwn(ORDER_STAGES, p.status) ? ORDER_STAGES[p.status] : "other";
+      ord.add(d, id, hour, fbs, cancelled, price, q, postingPricePair(it, prices.get(sku)), { stage });
       if (!prod.has(sku) && id === pid(sku)) prod.set(sku, { pid: pid(sku), store: store.id, mp: "ozon", sku, offerId: it.offer_id || "", name: it.name || sku, category: "", photo: "", price: null });
     }
   };
@@ -385,6 +390,7 @@ export function addOzonAccrual(fin, a, pid, star = "*", orderFin, serviceTypes =
         const q = num(p.quantity) || 1;
         const v = { [F.rev]: sale, [sale >= 0 ? F.sold : F.ret]: q, [F.comm]: -comm, [F.pay]: sale + comm };
         fin.add(d, id, v);
+        if (c.commission == null && c.sale_commission == null) delete v[F.comm];
         orderFin?.charge(ref, id, d, v);
         mapped += sale + comm;
       }

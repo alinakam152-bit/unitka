@@ -61,7 +61,7 @@ export function mockFetch(now) {
       const list = [];
       for (const d of eachDay(from, today)) for (const it of wbItems) {
         const n = salesFor(it, d, 1) + (Math.random() < 0 ? 1 : 0);
-        for (let k = 0; k < n; k++) list.push({ srid: `demo-${d}-${it.sku}-${k}`, date: d + "T" + String((7 + k * 5 + it.i * 3) % 24).padStart(2, "0") + ":" + String((k * 17) % 60).padStart(2, "0") + ":00", lastChangeDate: d + "T20:00:00", warehouseType: it.i % 5 === 0 && k % 2 ? "Склад продавца" : "Склад WB", nmId: it.sku, supplierArticle: it.offer, subject: it.cat, brand: "Демо", priceWithDisc: it.price, finishedPrice: Math.round(it.price * 0.85), isCancel: k === 3 });
+        for (let k = 0; k < n; k++) list.push({ srid: `demo-${d}-${it.sku}-${k}`, date: d + "T" + String((7 + k * 5 + it.i * 3) % 24).padStart(2, "0") + ":" + String((k * 17) % 60).padStart(2, "0") + ":00", lastChangeDate: d + "T20:00:00", warehouseType: it.i % 5 === 0 && k % 2 ? "Склад продавца" : "Склад WB", nmId: it.sku, supplierArticle: it.offer, subject: it.cat, brand: "Демо", techSize: "0", priceWithDisc: it.price, finishedPrice: Math.round(it.price * 0.85), isCancel: k === 3 });
       }
       return ok(list);
     }
@@ -164,7 +164,8 @@ export function mockFetch(now) {
         for (let k = 0; k < n; k++) posts.push({
           posting_number: `demo-${d}-${it.sku}-${salt}-${k}`,
           in_process_at: d + "T" + String((4 + k * 7 + it.i * 2) % 24).padStart(2, "0") + ":30:00Z",
-          status: k === 2 ? "cancelled" : "delivered",
+          status: k === 2 ? "cancelled" : d === today ? (k % 2 ? "delivering" : "awaiting_packaging") : "delivered",
+          cancellation: k === 2 ? { cancelled_after_ship: false } : undefined,
           products: [{ sku: it.sku, offer_id: it.offer, price: { amount: String(it.price), currency: "RUB" }, quantity: 1 }],
           financial_data: { products: [{ product_id: it.sku, client_price: String(Math.round(it.price * 0.9)), currency_code: "RUB" }] }
         });
