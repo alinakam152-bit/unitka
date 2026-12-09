@@ -1,34 +1,34 @@
 {
   "rates": {
-    "date": "2026-12-08",
+    "date": "2026-12-09",
     "source": "ЦБ РФ (cbr-xml-daily.ru)",
     "items": [
       {
         "code": "CNY",
         "name": "Юань",
-        "value": 12.433,
-        "previous": 12.4365,
-        "change": -0.0035
+        "value": 12.4939,
+        "previous": 12.433,
+        "change": 0.0609
       },
       {
         "code": "USD",
         "name": "Доллар",
-        "value": 83.2502,
-        "previous": 83.3782,
-        "change": -0.128
+        "value": 83.7995,
+        "previous": 83.2502,
+        "change": 0.5493
       },
       {
         "code": "EUR",
         "name": "Евро",
-        "value": 89.9185,
-        "previous": 90.2736,
-        "change": -0.3551
+        "value": 91.0482,
+        "previous": 89.9185,
+        "change": 1.1297
       }
     ]
   },
   "checked": {
-    "rates": "2026-12-08T14:59+05:00",
-    "news": "2026-12-08T14:59+05:00"
+    "rates": "2026-12-09T09:16+05:00",
+    "news": "2026-12-09T09:16+05:00"
   },
   "news": {
     "source": "Google Новости",
@@ -38,22 +38,22 @@
         "label": "Wildberries",
         "items": [
           {
-            "title": "Селлерам Wildberries запретили поставки почти на все склады",
-            "source": "Вёрстка",
-            "link": "https://news.google.com/rss/articles/CBMiigFBVV95cUxQeEZTRVVOa1lpdzk1OVJ4ZFVKcjlzSmJsUGZYMEVneFVYaTdfQ001LVRZVFdLS1RiSUxkaVJET2VPSTV4R2hMRWsyb042NGw1bE9kdGtURW4xRUFxSWY5MkpDM2VRWXZ0cFJYNUtpRWNkLVJZakx5dk5NbXBhTjJ3VEszcFJuWTFNZ1E?oc=5",
-            "date": "2026-12-07T22:02+05:00"
+            "title": "«Вайлдберриз» начала третий транш выплат пострадавшим от атак БПЛА продавцам",
+            "source": "Мойка78.ру",
+            "link": "https://news.google.com/rss/articles/CBMivwFBVV95cUxQOGpXYXh0aUJ0dGxfQ0kwRGNoZFdGVG1OVVdOVTVpS0kzMV85X2lsd2pnTlpuNEFVLTBOa09xbGN2ejNYQjlEMUNHVldJYTItT2FySFNuU2lSV0tPajdVN0dSM1lzbnlPZzV6amlzc0dka2dsWkw2bmVLMTdRNFQ5eTNvSk9LUHFqVEJmMWhra05XUkxGa3NWRmlEZXR1MFMySzNqZGVxeTN0anFOMzlMT3FIMThTQ01QVEhrZjh1RQ?oc=5",
+            "date": "2026-12-08T21:49+05:00"
           },
           {
-            "title": "Ozon обогнал Wildberries по доле продаж: битва маркетплейсов разворачивается при обороте в 8 трлн рублей",
-            "source": "Капитал страны",
-            "link": "https://news.google.com/rss/articles/CBMipwFBVV95cUxOd3F4YVJ3TVhQcW9ESGppWlc4VzRCUlJXSTkxVU0zUGlNMVVmdV82SUVUUXE4Z1pTeVJRWjZPeEJGT3E3RzNNRlZXV0NmQlpCTEdxLUZnUzRGanJoa194dWNXOFRsdmFMeklNLTNTSWgtejV2RE1yaFdBaGFJZ1F5Y0FGU2VTQ2xQemkzU3hhUVE3WkhEZEo0ZkJNakJJaURWbEFscnQ3Yw?oc=5",
-            "date": "2026-12-07T15:36+05:00"
-          },
-          {
-            "title": "Меры поддержки селлеров Wildberries. Где взять деньги после атак на склады",
+            "title": "Wildberries провела третий транш выплат продавцам, пострадавшим от атак БПЛА",
             "source": "Sostav.ru",
-            "link": "https://news.google.com/rss/articles/CBMiU0FVX3lxTFBlczYwZzBPWi1pX0xrVFFiZktTWnZxVlBMNDVUZVVwRmlKanAxc0N4MnV4V0M4dWQxMXZEM2JqS3dSNXRfM1BlYjFvTExSOE9PbjNZ?oc=5",
-            "date": "2026-12-07T02:54+05:00"
+            "link": "https://news.google.com/rss/articles/CBMiwAFBVV95cUxOLXZpeGo2aG9keXNwU2NlWmJud3RSVDEwTlNpUzkxcC1tMmt5N2xpUnB1cm9KTjVaNDBveTJfMlNRNEdyVF94emRlcmhjZ0hKTE1JZlNlSnJBVUZFWUVEalBiVFhWanpaZXhQVm1XdWU1azFzNXR5ZzQ2R19uYmVScDhVLTd4T1I4S0VuTW1oVVAzOGoySjd2RVJsYUVpcTR1NGc0d210RGlqcmJoNkZuT3JmUFhIQnMzMWdpdThQZTY?oc=5",
+            "date": "2026-12-08T19:21+05:00"
+          },
+          {
+            "title": "Wildberries перечислила третий транш выплат пострадавшим от атак БПЛА продавцам",
+            "source": "Retail.ru",
+            "link": "https://news.google.com/rss/articles/CBMizAFBVV95cUxOaVB6MkEtWDhIamN6b1A2Z3JZMXhTR3BwUzAxS1UyQTkxeGVINFJEOUxEN1Y3ank5R21GYUthajRMUmpqdEo3WU9MQ0ljZ0JPS2NRLVlOM0RBSkVGeUZZLUJOcU0ya2JVMFNValg1TF9LbzU1eW96aUVvTGJQLTlsR0VTVlRCQTZnNW5ocXhmR1dmQ1A0bTlrRnZTM1BTd25pRVVOMmNBVnplQjhOMGJGOHl5ck11alo0RGNoZVVZUk0tdThiZDYzRmRjZHI?oc=5",
+            "date": "2026-12-08T19:15+05:00"
           }
         ]
       },
@@ -62,27 +62,27 @@
         "label": "Ozon",
         "items": [
           {
-            "title": "Ozon разрешил продавцам из Калининградской области отправлять товары в другие регионы",
-            "source": "Kgd.Ru",
-            "link": "https://news.google.com/rss/articles/CBMixAFBVV95cUxQeVl6cHQ2QmdkMUo5bjlZZ1NxY3RVaURRNXRrckxCMV82bUNlS1BtTTgxZTVJekxERlFHaUxULXZaZnBQUGl4Sm8wTFJFakQtY1FldGFFVG1mMDNqRXByelNFVWRnemtrMGtZTzlVZXJqbEZHeFlJN2czSVBPTXF6aXVEWTE0WmhsLU5PLU5sb1JyQWh2a3lDWGhLMHJLSWVQRUh1QlhmX2kyVzVRbnBaVGxLaC11dXlsT2o5aHhnNXVxaHhK0gHKAUFVX3lxTE5xWk9PSEsyblZ0azJ5cW1pSG8tS2Rsc0FSdnZBeXIyQ3hfNkZGdExONzNNZ1Nma2dkWlNaWGhSTXhWaDB6MjVNc2dySEpJcUFYc2cyUWsycHZpRURRdWxsZ1RESWp1cnVROHlDbEx5M2xBLWJRZFZWSXdDRFMwVlEzYzV4eXRoaEV0Q3hPaUFpZmUtN3o0ZjQxS3BuYnF4ZzFrTzgweUFpcmdTMEIzem02SWYyTnRkLThZRzBnbTN6cWtiUEI0WFhyZ0E?oc=5",
-            "date": "2026-12-07T19:51+05:00"
+            "title": "Ингосстрах: объём выплат продавцам Ozon достиг 11 млрд руб.",
+            "source": "AKM.RU",
+            "link": "https://news.google.com/rss/articles/CBMiiwFBVV95cUxNdnNzNlMyWFdrV1hWdDZ4Z1ZSTzNWcXY5bXgxNkVuLUpCdEJScG1PSWdaNkNaZFpNOUM0Q2hQSW0wMU11aDlkRFBNeUVzMjhsWk9WSU12UGdiVC1uTk1USWQ4WThjNnRJVVJ0VVRFd1FOc0xjOEJlX1Vod0RKZGxXQ29UUWxwaElZc1ow?oc=5",
+            "date": "2026-12-08T21:09+05:00"
           },
           {
-            "title": "Ozon открыл продажи из Калининграда по всей стране",
-            "source": "Т-Бизнес секреты",
-            "link": "https://news.google.com/rss/articles/CBMieEFVX3lxTE1kUXlBRGNaSGhsS3p0LVZnbnB5bTJ0RTJDTEdMcFRiZ0h3Y2VWci1BeTlKV2pwMVQ2T0VUY0JndVZOb0NXdEI4M3RWdUcxUWpsT0lRSnVWWDNFTUt3akhPOE5pTWl6LXlCMVJ2c2xLRHAzZnZBbWJiNg?oc=5",
-            "date": "2026-12-07T18:00+05:00"
+            "title": "«Ингосстрах» выплатил продавцам Ozon 11 млрд рублей",
+            "source": "Frank Media",
+            "link": "https://news.google.com/rss/articles/CBMiQkFVX3lxTE1zX09sR1dMTU9OYkNGUjFfcHlhZHFCekVWajFEY1NteDFLd2ZKLTVlMGt5bVlOdWFGQ2h5NTZUeDYwQQ?oc=5",
+            "date": "2026-12-08T19:39+05:00"
           },
           {
-            "title": "Автодобавление Ozon в акции: молчание продавца стало согласием на скидку",
-            "source": "Techora.ru",
-            "link": "https://news.google.com/rss/articles/CBMihAFBVV95cUxOT1lCajdJN3ZUc2lTQnR3RXdBSW9LR0FPaXYxTmtXelBRNk5kN0NXSnpmRU5FWVE2TTBSNDFFdTlETTFpek5iaml5bTVIUWVvV3VobkF6d0RISVBBNi15bFJGQmhxQm95TmM2TXVfMV9hMXA5RUpSMWFkS3lSYjVfaFdUYjM?oc=5",
-            "date": "2026-12-04T06:56+05:00"
+            "title": "«Ингосстрах» завершил выплаты продавцам Ozon за поврежденные товары",
+            "source": "Ведомости",
+            "link": "https://news.google.com/rss/articles/CBMijgFBVV95cUxNNTBYa0pfc3FTOUJFZC1PVHVVdDRuQnk3MkV6VDJjdVJ1Q0dEbGVDam5OYTcwUnlDYjdzeDhwRlNiQ0dvbFNKRzR6cTNRamY1enJ6bUNELWtlNHRaWUpfbEZxNTN2elRBM21UME10VlVxQVFqcHRBT0dVZS1COG5oNkVnOTRCXzJha1p2aFZR?oc=5",
+            "date": "2026-12-08T17:05+05:00"
           }
         ]
       }
     ]
   },
-  "updated_at": "2026-12-08T14:59+05:00",
+  "updated_at": "2026-12-09T09:16+05:00",
   "errors": []
 }
