@@ -1,34 +1,34 @@
 {
   "rates": {
-    "date": "2026-12-09",
+    "date": "2026-12-10",
     "source": "ЦБ РФ (cbr-xml-daily.ru)",
     "items": [
       {
         "code": "CNY",
         "name": "Юань",
-        "value": 12.4939,
-        "previous": 12.433,
-        "change": 0.0609
+        "value": 12.3507,
+        "previous": 12.4939,
+        "change": -0.1432
       },
       {
         "code": "USD",
         "name": "Доллар",
-        "value": 83.7995,
-        "previous": 83.2502,
-        "change": 0.5493
+        "value": 82.7961,
+        "previous": 83.7995,
+        "change": -1.0034
       },
       {
         "code": "EUR",
         "name": "Евро",
-        "value": 91.0482,
-        "previous": 89.9185,
-        "change": 1.1297
+        "value": 89.8007,
+        "previous": 91.0482,
+        "change": -1.2475
       }
     ]
   },
   "checked": {
-    "rates": "2026-12-09T15:36+05:00",
-    "news": "2026-12-09T15:36+05:00"
+    "rates": "2026-12-10T09:36+05:00",
+    "news": "2026-12-10T09:36+05:00"
   },
   "news": {
     "source": "Google Новости",
@@ -38,22 +38,22 @@
         "label": "Wildberries",
         "items": [
           {
-            "title": "Wildberries произвела очередные добровольные выплаты продавцам",
-            "source": "Своё дело плюс",
-            "link": "https://news.google.com/rss/articles/CBMioAFBVV95cUxOSC1NWjJPTUZpb1RUZUlKY1BCZEhoX1FIUUJ5RmZaUVR2aFF3N3hXdmNrcU9yOWFMU1g2b1MwUkxsSDJZY2dJSGhhemFOZTJsQThMU3RUX1k0N3QtWmkxQ1dfM2xOWTljUWllUmY1bl9paFQyQk5MNnRyaUFIRXBEMnFGN3NkX3hVWHp1cHlkU2FiaGRtLWxTbmFibDBKNUNh?oc=5",
-            "date": "2026-12-09T11:49+05:00"
+            "title": "Wildberries выплатит компенсации за атаки БПЛА еще 30 000 продавцов",
+            "source": "Ведомости",
+            "link": "https://news.google.com/rss/articles/CBMiigFBVV95cUxQN0Ztd1RJenhJRGJJenBPcHZXZkN3cU9aVDlCTHlyQU9OWWY3cUthOVVaeFc3MUZqS09jQXdsMi04cXNVSmlWdTV2WEtRU0dFeTYwR2VvTUtlUkJZSTBoSGQwbTlaUm14RVh6dWpFSmdiVHBtakFJVjdXb29WS0xwQ25kS0dkaFJnUnc?oc=5",
+            "date": "2026-12-09T22:02+05:00"
           },
           {
-            "title": "«Вайлдберриз» начала третий транш выплат пострадавшим от атак БПЛА продавцам",
-            "source": "Мойка78.ру",
-            "link": "https://news.google.com/rss/articles/CBMivwFBVV95cUxQOGpXYXh0aUJ0dGxfQ0kwRGNoZFdGVG1OVVdOVTVpS0kzMV85X2lsd2pnTlpuNEFVLTBOa09xbGN2ejNYQjlEMUNHVldJYTItT2FySFNuU2lSV0tPajdVN0dSM1lzbnlPZzV6amlzc0dka2dsWkw2bmVLMTdRNFQ5eTNvSk9LUHFqVEJmMWhra05XUkxGa3NWRmlEZXR1MFMySzNqZGVxeTN0anFOMzlMT3FIMThTQ01QVEhrZjh1RQ?oc=5",
-            "date": "2026-12-08T21:49+05:00"
+            "title": "Сколько селлеров получили выплаты после атак на склады маркетплейсов",
+            "source": "Т—Ж",
+            "link": "https://news.google.com/rss/articles/CBMiXEFVX3lxTE5VQWUzcDJnMWdjdkJoSm4wWnN0WldUSlYybzVTbnlXTVFKMVVuMG40UFdhNWRmVTM0ZlQ5TmdUV1k4NG5IWjROZ25LSVN4NG9lTGJzS3RrRVZlaFk2?oc=5",
+            "date": "2026-12-09T21:06+05:00"
           },
           {
-            "title": "Wildberries провела третий транш выплат продавцам, пострадавшим от атак БПЛА",
-            "source": "Sostav.ru",
-            "link": "https://news.google.com/rss/articles/CBMiwAFBVV95cUxOLXZpeGo2aG9keXNwU2NlWmJud3RSVDEwTlNpUzkxcC1tMmt5N2xpUnB1cm9KTjVaNDBveTJfMlNRNEdyVF94emRlcmhjZ0hKTE1JZlNlSnJBVUZFWUVEalBiVFhWanpaZXhQVm1XdWU1azFzNXR5ZzQ2R19uYmVScDhVLTd4T1I4S0VuTW1oVVAzOGoySjd2RVJsYUVpcTR1NGc0d210RGlqcmJoNkZuT3JmUFhIQnMzMWdpdThQZTY?oc=5",
-            "date": "2026-12-08T19:21+05:00"
+            "title": "Wildberries предупредил продавцов об опасности браузерных плагинов",
+            "source": "Реальное время",
+            "link": "https://news.google.com/rss/articles/CBMipgFBVV95cUxNbzBQaVBiX0V4dkZETWd0Ul8yc0lVWWpjSU8wWk9RZW5hNzRCdWs1RFZaQmFpWVQ1dk9CYldtcDRhSUNReEpzZUU5Y3M1Qm45ZV9BdWQ1VklZT3g5NE5mZ2w0RTZrekZ6QTRCdDRtSjR2NW0xZi1tbTJYM2FpMFRGc3pOdnROd3BzdElZWjM0Q2o1VG8yNWJuWVdlM0w4V2pDalJ0c01B?oc=5",
+            "date": "2026-12-09T19:40+05:00"
           }
         ]
       },
@@ -61,6 +61,12 @@
         "mp": "ozon",
         "label": "Ozon",
         "items": [
+          {
+            "title": "Продавцам OZON, пострадавшим от ударов ВСУ, выплатили 11 млрд рублей",
+            "source": "URA.RU",
+            "link": "https://news.google.com/rss/articles/CBMiR0FVX3lxTE1VS1FLZVljMkpCSWgzSVE4TlViR0NwZU1uQ2xSaFo4TzNkdWMwbU5xY3JibnlndVZybjlUNkNELVdnWWtqUXRR?oc=5",
+            "date": "2026-12-09T19:50+05:00"
+          },
           {
             "title": "Ингосстрах: объём выплат продавцам Ozon достиг 11 млрд руб.",
             "source": "AKM.RU",
@@ -72,17 +78,11 @@
             "source": "Frank Media",
             "link": "https://news.google.com/rss/articles/CBMiQkFVX3lxTE1zX09sR1dMTU9OYkNGUjFfcHlhZHFCekVWajFEY1NteDFLd2ZKLTVlMGt5bVlOdWFGQ2h5NTZUeDYwQQ?oc=5",
             "date": "2026-12-08T19:39+05:00"
-          },
-          {
-            "title": "Продавцы Ozon получили 11 миллиардов рублей страховых выплат после ударов по складам маркетплейса",
-            "source": "Телеканал «Дождь»",
-            "link": "https://news.google.com/rss/articles/CBMiygFBVV95cUxPQU9wQVd5TXM1VEdGZUIyTGlWTG5haGc5bE5oWE5ycmhveF9uUEJPVGcwVElsTHloTmJRZXZOODRNOVAyQmJOVXNlVHJ4UVRwQ2l0OU5Vbk8xT3JzTHdjSzZQOXpEUnJubkR4TGo3YW5CWlMtbFJjTWJvZVZxU2FFNmJjLUo3TGE1azEzSHltb1hvNFRKRkczUk1pQWZBaTdWX3ltUFVWeHd6eGlvSEZlc3ZIR00tMGlDdEpYSkVBZTJNWlV4WkZQMDZn0gFDQVVfeXFMUGpfc0RwVGZ5d1ZrczBVbVpRV3Zib2h5cW0wNHRpUXlSNDZTZEpPODBPWEE0cm05R2xaMlVLQ1M1Qi01dw?oc=5",
-            "date": "2026-12-08T19:01+05:00"
           }
         ]
       }
     ]
   },
-  "updated_at": "2026-12-09T15:36+05:00",
+  "updated_at": "2026-12-10T09:36+05:00",
   "errors": []
 }
