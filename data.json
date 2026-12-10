@@ -27,8 +27,8 @@
     ]
   },
   "checked": {
-    "rates": "2026-12-10T09:36+05:00",
-    "news": "2026-12-10T09:36+05:00"
+    "rates": "2026-12-10T15:39+05:00",
+    "news": "2026-12-10T15:39+05:00"
   },
   "news": {
     "source": "Google Новости",
@@ -62,27 +62,27 @@
         "label": "Ozon",
         "items": [
           {
-            "title": "Продавцам OZON, пострадавшим от ударов ВСУ, выплатили 11 млрд рублей",
-            "source": "URA.RU",
-            "link": "https://news.google.com/rss/articles/CBMiR0FVX3lxTE1VS1FLZVljMkpCSWgzSVE4TlViR0NwZU1uQ2xSaFo4TzNkdWMwbU5xY3JibnlndVZybjlUNkNELVdnWWtqUXRR?oc=5",
-            "date": "2026-12-09T19:50+05:00"
+            "title": "Продавцы Ozon получили 11 миллиардов рублей компенсаций после атак БПЛА",
+            "source": "CNews.ru",
+            "link": "https://news.google.com/rss/articles/CBMihgFBVV95cUxPT0xXSG03R3YzRnNNcWVnUFBuSHdTUTZCdl84MlUzTjllOVNMUkttemNjWklDVkVlR2lRNUdWb2NjSTU4UkZHbEp1d0JMQjMyeHZ3bS1aTHpNV2VpaktIbm0tM2NRRkpDWHIwOVo4ZTVqR1N1eUhtVmQ0d1VsZmN2Zk9rclgzZw?oc=5",
+            "date": "2026-12-10T14:42+05:00"
+          },
+          {
+            "title": "Ozon вводит неустойку 5 рублей за неуникальный штрихкод с 15 января 2027",
+            "source": "Techora.ru",
+            "link": "https://news.google.com/rss/articles/CBMicEFVX3lxTE1LTzdMRHcwb0daQnV2U0N2Z0ZYY09GWXV1elc2M1NQemdZMkRnZFM3ektmZENQRE5fZTRkTUFKX2NmbFctcUdwa1BmVjdIa1NMRkVYeGd4WENFTE9DX0QtMUtTM205NHhPcThXYUxSLVQ?oc=5",
+            "date": "2026-12-10T13:46+05:00"
           },
           {
             "title": "Ингосстрах: объём выплат продавцам Ozon достиг 11 млрд руб.",
             "source": "AKM.RU",
             "link": "https://news.google.com/rss/articles/CBMiiwFBVV95cUxNdnNzNlMyWFdrV1hWdDZ4Z1ZSTzNWcXY5bXgxNkVuLUpCdEJScG1PSWdaNkNaZFpNOUM0Q2hQSW0wMU11aDlkRFBNeUVzMjhsWk9WSU12UGdiVC1uTk1USWQ4WThjNnRJVVJ0VVRFd1FOc0xjOEJlX1Vod0RKZGxXQ29UUWxwaElZc1ow?oc=5",
             "date": "2026-12-08T21:09+05:00"
-          },
-          {
-            "title": "«Ингосстрах» выплатил продавцам Ozon 11 млрд рублей",
-            "source": "Frank Media",
-            "link": "https://news.google.com/rss/articles/CBMiQkFVX3lxTE1zX09sR1dMTU9OYkNGUjFfcHlhZHFCekVWajFEY1NteDFLd2ZKLTVlMGt5bVlOdWFGQ2h5NTZUeDYwQQ?oc=5",
-            "date": "2026-12-08T19:39+05:00"
           }
         ]
       }
     ]
   },
-  "updated_at": "2026-12-10T09:36+05:00",
+  "updated_at": "2026-12-10T15:39+05:00",
   "errors": []
 }
