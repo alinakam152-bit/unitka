@@ -1,34 +1,34 @@
 {
   "rates": {
-    "date": "2026-12-10",
+    "date": "2026-12-11",
     "source": "ЦБ РФ (cbr-xml-daily.ru)",
     "items": [
       {
         "code": "CNY",
         "name": "Юань",
-        "value": 12.3507,
-        "previous": 12.4939,
-        "change": -0.1432
+        "value": 12.3324,
+        "previous": 12.3507,
+        "change": -0.0183
       },
       {
         "code": "USD",
         "name": "Доллар",
-        "value": 82.7961,
-        "previous": 83.7995,
-        "change": -1.0034
+        "value": 82.7717,
+        "previous": 82.7961,
+        "change": -0.0244
       },
       {
         "code": "EUR",
         "name": "Евро",
-        "value": 89.8007,
-        "previous": 91.0482,
-        "change": -1.2475
+        "value": 90.0556,
+        "previous": 89.8007,
+        "change": 0.2549
       }
     ]
   },
   "checked": {
-    "rates": "2026-12-10T15:39+05:00",
-    "news": "2026-12-10T15:39+05:00"
+    "rates": "2026-12-11T09:30+05:00",
+    "news": "2026-12-11T09:30+05:00"
   },
   "news": {
     "source": "Google Новости",
@@ -38,22 +38,22 @@
         "label": "Wildberries",
         "items": [
           {
+            "title": "Селлерам Wildberries запретили поставки почти на все склады",
+            "source": "Вёрстка",
+            "link": "https://news.google.com/rss/articles/CBMiigFBVV95cUxQeEZTRVVOa1lpdzk1OVJ4ZFVKcjlzSmJsUGZYMEVneFVYaTdfQ001LVRZVFdLS1RiSUxkaVJET2VPSTV4R2hMRWsyb042NGw1bE9kdGtURW4xRUFxSWY5MkpDM2VRWXZ0cFJYNUtpRWNkLVJZakx5dk5NbXBhTjJ3VEszcFJuWTFNZ1E?oc=5",
+            "date": "2026-12-10T20:23+05:00"
+          },
+          {
+            "title": "Wildberries объявила об очередном этапе выплат продавцам после атак БПЛА",
+            "source": "78.ru",
+            "link": "https://news.google.com/rss/articles/CBMipgFBVV95cUxQTU1DRWliZGwwb2FFRzZrRG53anpGSWRnaElPSE1KaFNXNmhwZVdGUUF2X1psVHZfMnU0S3NDSW1iVWVRLXhoaTNmV1BYbFdId0stNmZyM0tveS03YXFqYmg4ODlYWjB5ZXBIc1RBRC0zMThkLWdpTmgtRGpFaXRDTmpxUy1VZ0E2eW15NG04NmxadkRqbnhnU2MxamJkWi1TUHZUd3Jn0gGrAUFVX3lxTE1URE5sTVlZMWxPLVhNeDNpTjctZ0l3OXVSaFpLaFRURlVmblBPdnJmYnVRSWxEbEx1Y29WdktVQ0htdlRjWWVRNlItZVRtX1hOcGZ2R2NKdkxCSTNkbzBERG1EV08xREk3OHpIRjZUdE9sZl9YUWtIcUo1cjJPQVY0N3V4UzZpWlc2V0tWNnZhcjY5dWQyQzZLdVRGUUsyMGduTkZUUlVCYlVucw?oc=5",
+            "date": "2026-12-09T23:38+05:00"
+          },
+          {
             "title": "Wildberries выплатит компенсации за атаки БПЛА еще 30 000 продавцов",
             "source": "Ведомости",
             "link": "https://news.google.com/rss/articles/CBMiigFBVV95cUxQN0Ztd1RJenhJRGJJenBPcHZXZkN3cU9aVDlCTHlyQU9OWWY3cUthOVVaeFc3MUZqS09jQXdsMi04cXNVSmlWdTV2WEtRU0dFeTYwR2VvTUtlUkJZSTBoSGQwbTlaUm14RVh6dWpFSmdiVHBtakFJVjdXb29WS0xwQ25kS0dkaFJnUnc?oc=5",
             "date": "2026-12-09T22:02+05:00"
-          },
-          {
-            "title": "Сколько селлеров получили выплаты после атак на склады маркетплейсов",
-            "source": "Т—Ж",
-            "link": "https://news.google.com/rss/articles/CBMiXEFVX3lxTE5VQWUzcDJnMWdjdkJoSm4wWnN0WldUSlYybzVTbnlXTVFKMVVuMG40UFdhNWRmVTM0ZlQ5TmdUV1k4NG5IWjROZ25LSVN4NG9lTGJzS3RrRVZlaFk2?oc=5",
-            "date": "2026-12-09T21:06+05:00"
-          },
-          {
-            "title": "Wildberries предупредил продавцов об опасности браузерных плагинов",
-            "source": "Реальное время",
-            "link": "https://news.google.com/rss/articles/CBMipgFBVV95cUxNbzBQaVBiX0V4dkZETWd0Ul8yc0lVWWpjSU8wWk9RZW5hNzRCdWs1RFZaQmFpWVQ1dk9CYldtcDRhSUNReEpzZUU5Y3M1Qm45ZV9BdWQ1VklZT3g5NE5mZ2w0RTZrekZ6QTRCdDRtSjR2NW0xZi1tbTJYM2FpMFRGc3pOdnROd3BzdElZWjM0Q2o1VG8yNWJuWVdlM0w4V2pDalJ0c01B?oc=5",
-            "date": "2026-12-09T19:40+05:00"
           }
         ]
       },
@@ -65,24 +65,24 @@
             "title": "Продавцы Ozon получили 11 миллиардов рублей компенсаций после атак БПЛА",
             "source": "CNews.ru",
             "link": "https://news.google.com/rss/articles/CBMihgFBVV95cUxPT0xXSG03R3YzRnNNcWVnUFBuSHdTUTZCdl84MlUzTjllOVNMUkttemNjWklDVkVlR2lRNUdWb2NjSTU4UkZHbEp1d0JMQjMyeHZ3bS1aTHpNV2VpaktIbm0tM2NRRkpDWHIwOVo4ZTVqR1N1eUhtVmQ0d1VsZmN2Zk9rclgzZw?oc=5",
-            "date": "2026-12-10T14:42+05:00"
-          },
-          {
-            "title": "Ozon вводит неустойку 5 рублей за неуникальный штрихкод с 15 января 2027",
-            "source": "Techora.ru",
-            "link": "https://news.google.com/rss/articles/CBMicEFVX3lxTE1LTzdMRHcwb0daQnV2U0N2Z0ZYY09GWXV1elc2M1NQemdZMkRnZFM3ektmZENQRE5fZTRkTUFKX2NmbFctcUdwa1BmVjdIa1NMRkVYeGd4WENFTE9DX0QtMUtTM205NHhPcThXYUxSLVQ?oc=5",
-            "date": "2026-12-10T13:46+05:00"
+            "date": "2026-12-10T14:49+05:00"
           },
           {
             "title": "Ингосстрах: объём выплат продавцам Ozon достиг 11 млрд руб.",
             "source": "AKM.RU",
             "link": "https://news.google.com/rss/articles/CBMiiwFBVV95cUxNdnNzNlMyWFdrV1hWdDZ4Z1ZSTzNWcXY5bXgxNkVuLUpCdEJScG1PSWdaNkNaZFpNOUM0Q2hQSW0wMU11aDlkRFBNeUVzMjhsWk9WSU12UGdiVC1uTk1USWQ4WThjNnRJVVJ0VVRFd1FOc0xjOEJlX1Vod0RKZGxXQ29UUWxwaElZc1ow?oc=5",
             "date": "2026-12-08T21:09+05:00"
+          },
+          {
+            "title": "«Ингосстрах» выплатил продавцам Ozon 11 млрд рублей",
+            "source": "Frank Media",
+            "link": "https://news.google.com/rss/articles/CBMiQkFVX3lxTE1zX09sR1dMTU9OYkNGUjFfcHlhZHFCekVWajFEY1NteDFLd2ZKLTVlMGt5bVlOdWFGQ2h5NTZUeDYwQQ?oc=5",
+            "date": "2026-12-08T19:39+05:00"
           }
         ]
       }
     ]
   },
-  "updated_at": "2026-12-10T15:39+05:00",
+  "updated_at": "2026-12-11T09:30+05:00",
   "errors": []
 }
