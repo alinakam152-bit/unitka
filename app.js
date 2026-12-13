@@ -1149,6 +1149,7 @@
     const t = taxRate();
     const tax = taxBase * t;
     return { pid, qty, sum, orders: o.qty, cq: o.cq, cs: o.cs, unpriced: o.unpriced, covered, ret, refund, refundQty,
+      coveredSum, revenue, factComm, factLogi, commQty, commSum, logiQty, commForecast: comm - factComm,
       fullFact: both + cancelledWithFact + cancelledWithoutCharges, partialFact: Math.max(0, commQty + logiQty - 2 * both),
       netSold, comm, logi, ads, internal, comp, estimatedPay, ownCosts, cogs, vat, taxBase, tax, useOzonForecast, ozon, adsEstimated: expenses.adsEstimated,
       profit: pre - vat - tax, noCost: typeof cost !== "number" && units > 0,
@@ -1209,6 +1210,7 @@
       costs.set(id, cost);
     }
     const T = { orders: 0, cq: 0, cs: 0, unpriced: 0, covered: 0, fullFact: 0, partialFact: 0, qty: 0, sum: 0,
+      coveredSum: 0, revenue: 0, factComm: 0, factLogi: 0, commQty: 0, commSum: 0, logiQty: 0, commForecast: 0,
       netSold: 0, comm: 0, logi: 0, ads: 0, internal: 0, comp: 0, estimatedPay: 0, ownCosts: 0, cogs: 0, vat: 0, taxBase: 0, tax: 0,
       profit: 0, ret: 0, refund: 0, refundQty: 0 };
     const numberFields = Object.keys(T);
@@ -1518,8 +1520,13 @@
         host.querySelector(".order-list-scroll").scrollTop = 0;
       }
       if (button.hasAttribute("data-order-xlsx")) {
-        const heading = ["Строка", "Магазин", "Артикул продавца", "Артикул площадки", ...ORDER_COLUMNS.map(([, label]) => label)];
-        const exportRow = (title, store, offer, sku, values) => [title, store, offer, sku, ...ORDER_COLUMNS.map(([field]) => {
+        const columns = [...ORDER_COLUMNS, ["covered", "Связано с продажами и возвратами, шт."],
+          ["coveredSum", "Цена связанных заказов, ₽"], ["revenue", "Продажи за вычетом возвратов в начислениях, ₽"],
+          ["factComm", "Комиссия в начислениях, ₽"], ["factLogi", "Логистика в начислениях, ₽"],
+          ["commQty", "С начисленной комиссией, шт."], ["commSum", "Цена заказов с комиссией, ₽"],
+          ["logiQty", "С начисленной логистикой, шт."], ["commForecast", "Комиссия по прогнозу, ₽"]];
+        const heading = ["Строка", "Магазин", "Артикул продавца", "Артикул площадки", ...columns.map(([, label]) => label)];
+        const exportRow = (title, store, offer, sku, values) => [title, store, offer, sku, ...columns.map(([field]) => {
           const val = values[field];
           const factor = ["coverage", "margin", "drr", "buy", "buyWithCancels"].includes(field) ? 100 : 1;
           return typeof val === "number" ? Math.round(val * factor * 100) / 100 : val;
