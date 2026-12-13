@@ -58,7 +58,7 @@ export async function collectOzonOrders(store, clientId, apiKey, { http, log, no
   const pid = (sku) => `${store.id}:${sku}`;
   log("  заказы");
   const ord = new OrdAgg(), warnings = [];
-  const since = recent ? new Date(orderFrom + "T00:00:00+03:00").toISOString() : orderFrom + "T00:00:00.000Z";
+  const since = new Date(orderFrom + "T00:00:00+03:00").toISOString();
   const to = now.toISOString(), through = day(now);
   let unpriced = 0;
   const addPosting = (p, fbs) => {
@@ -187,13 +187,19 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
     let last = "";
     for (let guard = 0; guard < 500; guard++) {
       const res = await post("/v1/finance/accrual/by-day", { date: d, last_id: last });
-      for (const a of res?.accruals || []) addOzonAccrual(fin, a, (sku) => prod.get(sku)?.pid ?? pid(sku), "*" + store.id, orderFin, serviceTypes, orderAds);
-      last = res?.last_id || "";
+      const page = res?.result ?? res;
+      if (!Array.isArray(page?.accruals)) throw new Error("Не удалось прочитать начисления Ozon за " + d);
+      for (const a of page.accruals) addOzonAccrual(fin, a, (sku) => prod.get(sku)?.pid ?? pid(sku), "*" + store.id, orderFin, serviceTypes, orderAds);
+      const next = page.last_id || "";
+      if (next && (next === last || guard === 499)) throw new Error("Неполная загрузка начислений Ozon за " + d);
+      last = next;
       if (!last) break;
     }
     out.finTo = d;
   }
   Object.assign(out, orderFin.result());
+  if (out.orders.length && !out.orderFinFbo.length && !out.orderFinFbs.length)
+    warnings.push("Нет связанных начислений Ozon по заказам. Комиссия и доставка рассчитаны по прогнозу.");
   out.fin = fin.rows();
   out.products = [...new Map([...prod.values()].map((p) => [p.pid, p])).values()];
   const offers = new Map(out.products.map((p) => [p.offerId, p.pid]));
@@ -361,7 +367,11 @@ export function addOzonAccrual(fin, a, pid, star = "*", orderFin, serviceTypes =
   const d = String(a.date).slice(0, 10);
   const total = amt(a.total_amount);
   let mapped = 0;
-  const ref = a.posting?.posting_number ?? a.posting?.number ?? a.posting_number;
+  // В отчёте по дням номер отправления может стоять на уровне начисления.
+  // Для ITEM и других категорий unit_number относится к услуге.
+  const ref = a.accrued_category === "POSTING"
+    ? [a.posting?.posting_number, a.posting?.number, a.posting_number, a.unit_number, a.posting?.unit_number]
+        .map((v) => String(v ?? "").trim()).find(Boolean) : null;
   const put = (id, bucket, amount) => {
     mapped += amount;
     const v = { [F.pay]: amount };
@@ -387,7 +397,7 @@ export function addOzonAccrual(fin, a, pid, star = "*", orderFin, serviceTypes =
       if (c?.sale_amount != null || c?.seller_price != null) {
         const sale = amt(c.sale_amount ?? c.seller_price);
         const comm = amt(c.commission ?? c.sale_commission); // отрицательная
-        const q = num(p.quantity) || 1;
+        const q = Math.abs(num(p.quantity)) || 1;
         const v = { [F.rev]: sale, [sale >= 0 ? F.sold : F.ret]: q, [F.comm]: -comm, [F.pay]: sale + comm };
         fin.add(d, id, v);
         if (c.commission == null && c.sale_commission == null) delete v[F.comm];

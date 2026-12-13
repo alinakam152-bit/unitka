@@ -191,6 +191,22 @@ await t("Ozon: начисление по отправлению и сервис�
   assert.equal(r.length, 1);
   assert.equal(r[0][F.rev], 1067); assert.equal(r[0][F.comm], 554.84); assert.equal(r[0][F.logi], 167); assert.equal(r[0][F.pay], 345.16);
 });
+await t("Ozon: unit_number связывает продажу, доставку и более поздний возврат без чужих отправлений", () => {
+  const links = new OrderFinance(), fin = finAgg();
+  const date = "2026-10-10";
+  links.order("sample-1", "demo:9", date, false, false, 500);
+  const post = (unit_number, product) => addOzonAccrual(fin, {
+    date: "2026-10-14", accrued_category: "POSTING", unit_number, total_amount: 0,
+    posting: { posting_number: "", products: [{ sku: 9, ...product }] }
+  }, sku => "demo:" + sku, "*demo", links);
+  post("sample-1", { commission: { seller_price: { amount: 500 }, sale_commission: { amount: -155 } } });
+  post(" sample-1 ", { delivery: { services: [{ type_id: 32, accrued: -45 }] } });
+  post("sample-2", { delivery: { services: [{ type_id: 32, accrued: -67 }] } });
+  assert.deepEqual(links.result().orderFinFbo, [[date, "demo:9", 1, 500, 500, 155, 45, 0, 1, 0, 0, 0]]);
+  assert.equal(links.result().orderEvidence[0][3], 1);
+  post("sample-1", { quantity: -1, commission: { seller_price: -500, sale_commission: 155 } });
+  assert.deepEqual(links.result().orderFinFbo, [[date, "demo:9", 1, 500, 0, 0, 45, 1, 0, 0, 500, 1]]);
+});
 await t("Ozon: эквайринг, оплата за клик, хранение по справочнику", async () => {
   assert.equal(bucketOf(1), F.acq); assert.equal(bucketOf(41), F.ads); assert.equal(bucketOf(46), F.stor); assert.equal(bucketOf(10), F.comp);
   assert.equal(bucketOf(9999), F.pen);

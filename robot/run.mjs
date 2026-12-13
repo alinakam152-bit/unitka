@@ -96,7 +96,8 @@ async function main() {
         if (old) {
           meta.orderFrom = old.meta.orderFrom;
           for (const field of ORDER_FIELDS) part[field] = old.part[field];
-          part.orderEvidence = old.part.orderEvidence;
+          for (const field of ["orderEvidence", "orderFinFbo", "orderFinFbs", "orderAverages"])
+            part[field] = old.part[field];
           const currentIds = new Set(part.products.map((product) => product.pid));
           part.products.push(...old.part.products.filter((product) => !currentIds.has(product.pid) &&
             part.orders.some((row) => row[1] === product.pid)));

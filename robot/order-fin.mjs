@@ -9,14 +9,14 @@ export class OrderFinance {
   }
   order(ref, pid, date, fbs, cancelled, price, qty = 1, cancelledBeforeShipping = false) {
     if (!ref) return false;
-    const id = JSON.stringify([String(ref), pid]);
+    const id = JSON.stringify([String(ref).trim(), pid]);
     if (this.orders.has(id)) return true;
     this.orders.set(id, { pid, date, fbs, cancelled, price, qty, cancelledBeforeShipping });
     return false;
   }
   charge(ref, pid, date, v) {
     if (!ref) return;
-    const id = JSON.stringify([String(ref), pid]);
+    const id = JSON.stringify([String(ref).trim(), pid]);
     const row = this.charges.get(id) || { pid, saleDate: "", rev: 0, sold: 0, ret: 0, comm: 0, logi: 0,
       hasLogi: false, hasComm: false, refund: 0, refundQty: 0 };
     for (const f of ["rev", "sold", "ret", "comm", "logi"]) row[f] += v[F[f]] || 0;
@@ -43,13 +43,17 @@ export class OrderFinance {
       if (!o) continue;
       const covered = o.cancelled ? 0 : Math.min(o.qty, a.sold || a.ret);
       const commission = a.hasComm ? covered : 0;
+      // Возврат может попасть в окно начислений без исходной продажи.
+      // Не списываем себестоимость в минус и не вычитаем возврат дважды.
+      const netUnits = o.cancelled ? 0 : Math.max(0, covered - a.ret);
+      const orphanRefund = !a.sold && a.ret > 0;
       const logistics = a.hasLogi && !o.cancelled ? o.qty : 0;
       evidence[Number(o.fbs)].add(o.date, o.pid, {
         2: Math.min(commission, logistics), 3: commission, 4: commission * o.price, 5: logistics,
         6: Number(o.cancelled && a.hasLogi && a.hasComm) * o.qty,
       });
       byDate[Number(o.fbs)].add(o.date, o.pid, {
-        2: covered, 3: covered * o.price, 4: a.rev, 5: a.comm, 6: a.logi, 7: a.ret, 8: a.sold - a.ret, 9: a.hasLogi && !a.sold && !a.ret && !o.cancelled ? o.qty : 0,
+        2: covered, 3: covered * o.price, 4: orphanRefund ? 0 : a.rev, 5: a.comm, 6: a.logi, 7: a.ret, 8: netUnits, 9: a.hasLogi && !a.sold && !a.ret && !o.cancelled ? o.qty : 0,
         10: a.refund, 11: a.refundQty,
       });
     }
