@@ -208,6 +208,22 @@ await t("Ozon: unit_number связывает продажу, доставку �
   post("sample-1", { quantity: -1, commission: { seller_price: -500, sale_commission: 155 } });
   assert.deepEqual(links.result().orderFinFbo, [[date, "demo:9", 1, 500, 0, 0, 45, 1, 0, 0, 500, 1]]);
 });
+await t("Ozon: ставка от цены заказа, возврат одной единицы и прогноз без двойного вычета скидки", () => {
+  const links = new OrderFinance(), fin = finAgg(), day = "2026-10-10";
+  const post = (unit_number, quantity, commission) => addOzonAccrual(fin, {
+    date: day, accrued_category: "POSTING", unit_number, total_amount: 0,
+    posting: { products: [{ sku: 1, quantity, commission }] }
+  }, () => "demo:1", "*demo", links);
+  links.order("a", "demo:1", day, false, false, 300, 2);
+  post("a", 2, { sale_amount: 420, commission: -4, commission_ratio: "23" });
+  post("a", -1, { sale_amount: -210, commission: 2, commission_ratio: "0.23" });
+  links.order("b", "demo:1", day, true, false, 500);
+  post("b", 1, { seller_price: 500, sale_price: 290, sale_commission: -100, bonus: 30, coinvestment: 20 });
+  const r = links.result();
+  assert.deepEqual(r.orderFinFbo[0].slice(2), [2,600,300,69,0,1,1,0,300,1]);
+  assert.deepEqual(r.orderFinFbs[0].slice(2,6), [1,500,500,260]);
+  assert.deepEqual(r.orderAverages, [["demo:1",260,null,1]]);
+});
 await t("Ozon: эквайринг, оплата за клик, хранение по справочнику", async () => {
   assert.equal(bucketOf(1), F.acq); assert.equal(bucketOf(41), F.ads); assert.equal(bucketOf(46), F.stor); assert.equal(bucketOf(10), F.comp);
   assert.equal(bucketOf(9999), F.pen);

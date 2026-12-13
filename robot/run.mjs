@@ -45,6 +45,27 @@ async function main() {
   }
 
   const http = makeHttp(fetchImpl, log);
+  if (args.includes("--ozon-links")) {
+    if (!prev) throw new Error("Сначала нужен полный сбор");
+    for (const st of stores.filter(s => s.mp === "ozon")) {
+      const meta = prev.stores.find(s => s.id === st.id);
+      if (!meta?.ordersUpdatedAt || !env[st.clientId] || !env[st.apiKey]) throw new Error("Нет исходных данных Ozon");
+      // Повторяем окно последнего сбора, не меняя заказы и начисления по дате операции.
+      const snapshot = new Date(meta.ordersUpdatedAt);
+      const part = await collectOzon(st, env[st.clientId], env[st.apiKey],
+        { http, log, now: snapshot, linkedOnly: true, finDays: 60 });
+      if (part.orderWarnings.length || !part.orders.length || !(part.orderFinFbo.length + part.orderFinFbs.length))
+        throw new Error("Не удалось пересчитать начисления Ozon полностью");
+      for (const field of ["orderEvidence", "orderFinFbo", "orderFinFbs", "orderAverages"]) {
+        const index = field === "orderAverages" ? 0 : 1;
+        prev[field] = (prev[field] || []).filter(r => !r[index].startsWith(st.id + ":")).concat(part[field]);
+      }
+    }
+    prev.generatedAt = now.toISOString();
+    writeFileSync(encPath, await encrypt(prev, phrase));
+    log("Связанные начисления Ozon обновлены");
+    return;
+  }
   if (ORDERS_ONLY) {
     if (!prev) throw new Error("Для дневного обновления нужен файл после полного сбора");
     await collectRecentOrders(prev, stores, { http, log, now, pause, env });

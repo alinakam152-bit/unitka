@@ -101,7 +101,7 @@ export async function collectOzonOrders(store, clientId, apiKey, { http, log, no
   return { ...ord.result(), warnings };
 }
 
-export async function collectOzon(store, clientId, apiKey, { http, log, performance, fetchFile = globalThis.fetch, pause = 61000, now = new Date(), finDays = 90, orderDays = 60 }) {
+export async function collectOzon(store, clientId, apiKey, { http, log, performance, fetchFile = globalThis.fetch, pause = 61000, now = new Date(), finDays = 90, orderDays = 60, linkedOnly = false }) {
   const headers = { "Client-Id": clientId, "Api-Key": apiKey };
   const post = (path, body) => http(HOST + path, { method: "POST", headers, body });
   const pid = (sku) => `${store.id}:${sku}`;
@@ -136,7 +136,7 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
   }
 
   // 2. Остатки FBO / FBS
-  try {
+  if (!linkedOnly) try {
     log("  остатки");
     const stocks = {};
     let cursor = "";
@@ -198,6 +198,7 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
     out.finTo = d;
   }
   Object.assign(out, orderFin.result());
+  if (linkedOnly) return out;
   if (out.orders.length && !out.orderFinFbo.length && !out.orderFinFbs.length)
     warnings.push("Нет связанных начислений Ozon по заказам. Комиссия и доставка рассчитаны по прогнозу.");
   out.fin = fin.rows();
@@ -401,7 +402,12 @@ export function addOzonAccrual(fin, a, pid, star = "*", orderFin, serviceTypes =
         const v = { [F.rev]: sale, [sale >= 0 ? F.sold : F.ret]: q, [F.comm]: -comm, [F.pay]: sale + comm };
         fin.add(d, id, v);
         if (c.commission == null && c.sale_commission == null) delete v[F.comm];
-        orderFin?.charge(ref, id, d, v);
+        const ratio = Math.abs(amt(c.commission_ratio));
+        const rate = ratio > 1 ? ratio / 100 : ratio;
+        const payout = c.sale_price != null && c.sale_commission != null
+          ? amt(c.sale_price) + amt(c.sale_commission) + amt(c.bonus) + amt(c.coinvestment)
+          : Number.isFinite(v[F.comm]) ? sale + comm : null;
+        orderFin?.ozonSale(ref, id, d, v, rate, payout);
         mapped += sale + comm;
       }
       for (const s of p.delivery?.services || []) putService(id, s, true);

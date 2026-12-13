@@ -14,6 +14,22 @@ export class OrderFinance {
     this.orders.set(id, { pid, date, fbs, cancelled, price, qty, cancelledBeforeShipping });
     return false;
   }
+  // В отчёте по заказам и возврат, и комиссия относятся к цене продавца.
+  // Финансовый отчёт по дате начисления остаётся в исходных суммах.
+  ozonSale(ref, pid, date, v, rate, netPayout) {
+    if (!ref) return;
+    const order = this.orders.get(JSON.stringify([String(ref).trim(), pid]));
+    if (!order || !(order.price > 0)) {
+      // Начисления без цены продавца нельзя смешивать с прогнозом по полной цене.
+      if (order) this.charge(ref, pid, date, v);
+      return;
+    }
+    const gross = r2(order.price * ((v[F.sold] || 0) - (v[F.ret] || 0)));
+    const linked = { ...v, [F.rev]: gross };
+    if (rate > 0 && rate <= 1) linked[F.comm] = r2(gross * rate);
+    else if (Number.isFinite(netPayout)) linked[F.comm] = r2(gross - netPayout);
+    this.charge(ref, pid, date, linked);
+  }
   charge(ref, pid, date, v) {
     if (!ref) return;
     const id = JSON.stringify([String(ref).trim(), pid]);
