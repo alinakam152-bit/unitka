@@ -873,3 +873,14 @@ table.report { border-collapse: collapse; width: 100%; min-width: 720px; }
 }
 #metric-dialog::backdrop { background: rgb(15 23 42 / 55%); }
 #metric-dialog h2 { margin: 0; }
+.lite-check { margin: 10px 0; min-width: 0; overflow-wrap: anywhere; }
+.lite-check summary { color: #215979; font-weight: 600; cursor: pointer; padding: 5px 0; }
+.lite-check input { max-width: 100%; }
+.lite-result { margin-top: 16px; padding-top: 10px; border-top: 1px solid #d5e0eb; }
+.lite-result .kv li { display: flex; justify-content: space-between; gap: 12px; }
+.lite-result strong { white-space: nowrap; }
+.lite-scroll { overflow: auto; max-height: 390px; margin: 8px 0; }
+.lite-scroll table { width: 100%; text-align: right; white-space: nowrap; font-size: 13px; }
+.lite-scroll td, .lite-scroll th { padding: 6px 10px; }
+.lite-scroll th:first-child { text-align: left; }
+.lite-scroll thead th { position: sticky; top: 0; background: #e7eef5; color: #20394c; }

@@ -8,6 +8,7 @@ import { addOzonAccrual, bucketOf, postingUnitPrice, postingPricePair, ozonOrder
 import { ozonAdStats } from "./ozon-ads.mjs";
 import { collectRecentOrders } from "./recent-orders.mjs";
 import reports from "../rnp-data.js";
+import checks from "../order-check.js";
 
 let n = 0;
 const t = async (name, fn) => { await fn(); n++; console.log("✓", name); };
@@ -350,5 +351,21 @@ await t("Ozon: выделение оплаты за заказ не удваив
   assert.deepEqual(detail, [["2026-11-26", "*oz", 10]]);
   assert.equal(fin.rows()[0][F.ads], 10);
   assert.equal(fin.rows()[0][F.pay], -10);
+});
+await t("Расходы Performance подставляются только без начислений магазина и не удваиваются", () => {
+  const day = "2026-10-10", shops = [{id:"test", mp:"ozon", finTo: day}];
+  const daily = {test:{[day]:{spend:30}}};
+  const detail = [[day, "test:1", {ozonClickAdSpend:25}]];
+  const calc = (costs, traffic) => checks.pendingAds(shops, costs, traffic, daily, day, day);
+  assert.equal(calc([], detail).fallback.get(day+"|test:1"),25);
+  assert.equal(calc([], []).fallback.get(day+"|*test"),30);
+  const charged = calc([[day+"|*test", {ads:40}]], detail);
+  assert.equal(charged.fallback.size,0);
+  assert.equal(charged.pending.size,0);
+});
+await t("Сверка принимает один день и не допускает неполные отчёты", () => {
+  assert.equal(checks.dateFromName("Заказы 21-10-2026 по 21-10-2026.xlsx"),"2026-10-21");
+  assert.throws(() => checks.dateFromName("Заказы 21-10-2026 по 22-10-2026.xlsx"));
+  assert.throws(() => checks.reconcile([["чужой формат"]],"2026-10-21",[],[],()=>0));
 });
 console.log(`\nВсе проверки пройдены: ${n}`);
