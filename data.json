@@ -27,8 +27,8 @@
     ]
   },
   "checked": {
-    "rates": "2026-12-13T09:39+05:00",
-    "news": "2026-12-13T09:39+05:00"
+    "rates": "2026-12-13T15:18+05:00",
+    "news": "2026-12-13T15:18+05:00"
   },
   "news": {
     "source": "Google Новости",
@@ -37,6 +37,12 @@
         "mp": "wb",
         "label": "Wildberries",
         "items": [
+          {
+            "title": "Wildberries предупредил о рисках браузерных расширений для продавцов",
+            "source": "Techora.ru",
+            "link": "https://news.google.com/rss/articles/CBMikAFBVV95cUxQZC14ZXhZYkUxbmM0enc0WDBQaDRLdFVtNC1jT25KMjlEU3ViQ0EwaEVzMzRublhlYzRaS1NzMGNmOVlaYUZ0bzl4Qk93YUtoNWF0RWItMkgyTFdmNU1wUkhyeS00VnRodDhqblFZQnJNcm9GeEdVX2t1dDVQZV9Pc05PMDRfMEx2NDk0cEpHa3g?oc=5",
+            "date": "2026-12-13T06:30+05:00"
+          },
           {
             "title": "Селлерам Wildberries запретили поставки почти на все склады",
             "source": "Вёрстка",
@@ -48,12 +54,6 @@
             "source": "Т-Бизнес секреты",
             "link": "https://news.google.com/rss/articles/CBMicEFVX3lxTE9xUjBZTFd6R1I4NVhNbzY1aFpDTWp4eVoxUEE0RXJwVnRGS0FfRTVuNG50Y0ljWDlXRWhSd0UtblVDYW9IQmJhYUVqRTZNdGs2RUhKWi00ZjBSZWcyM2liejlLejdlSHF6Wmc1Y1VOVEo?oc=5",
             "date": "2026-12-11T16:41+05:00"
-          },
-          {
-            "title": "Wildberries объявила об очередном этапе выплат продавцам после атак БПЛА",
-            "source": "78.ru",
-            "link": "https://news.google.com/rss/articles/CBMipgFBVV95cUxQTU1DRWliZGwwb2FFRzZrRG53anpGSWRnaElPSE1KaFNXNmhwZVdGUUF2X1psVHZfMnU0S3NDSW1iVWVRLXhoaTNmV1BYbFdId0stNmZyM0tveS03YXFqYmg4ODlYWjB5ZXBIc1RBRC0zMThkLWdpTmgtRGpFaXRDTmpxUy1VZ0E2eW15NG04NmxadkRqbnhnU2MxamJkWi1TUHZUd3Jn0gGrAUFVX3lxTE1URE5sTVlZMWxPLVhNeDNpTjctZ0l3OXVSaFpLaFRURlVmblBPdnJmYnVRSWxEbEx1Y29WdktVQ0htdlRjWWVRNlItZVRtX1hOcGZ2R2NKdkxCSTNkbzBERG1EV08xREk3OHpIRjZUdE9sZl9YUWtIcUo1cjJPQVY0N3V4UzZpWlc2V0tWNnZhcjY5dWQyQzZLdVRGUUsyMGduTkZUUlVCYlVucw?oc=5",
-            "date": "2026-12-09T23:38+05:00"
           }
         ]
       },
@@ -61,6 +61,12 @@
         "mp": "ozon",
         "label": "Ozon",
         "items": [
+          {
+            "title": "Массовый отток селлеров с маркетплейсов: почему это произошло и как мы изменили подход к торговле, убрав главные риски",
+            "source": "Sostav.ru",
+            "link": "https://news.google.com/rss/articles/CBMiUkFVX3lxTFAwSnN2MG1NdGRGYVlHQWRtRWdXSGQ1RjJiOGs3VXNaZ05aU0NzNEJ6alFjSWNVb1JKbXl4T29rMmNtSERobENvRmpsNTFDZGYxRUE?oc=5",
+            "date": "2026-12-11T17:28+05:00"
+          },
           {
             "title": "Продавцы Ozon получили 11 миллиардов рублей компенсаций после атак БПЛА",
             "source": "CNews.ru",
@@ -72,17 +78,11 @@
             "source": "URA.RU",
             "link": "https://news.google.com/rss/articles/CBMiR0FVX3lxTE1VS1FLZVljMkpCSWgzSVE4TlViR0NwZU1uQ2xSaFo4TzNkdWMwbU5xY3JibnlndVZybjlUNkNELVdnWWtqUXRR?oc=5",
             "date": "2026-12-09T19:50+05:00"
-          },
-          {
-            "title": "Только до конца года: как получить экстремально высокую скидку от Ozon Доставки",
-            "source": "OZON Seller",
-            "link": "https://news.google.com/rss/articles/CBMitAFBVV95cUxNR3JCVlEyZGlmaERfSTFzTWVHLVl3Y1ViTVo3aGVEV05UMERhQXBobUttNU8wTGM2WFNIQ1dYdGhHS2NoRlB0ZmhVMHJBNk9tOGsxdmZHRHVGY25jSkczTFc4d1UxNDVzdGpyR2I3ek5Pa29ud0ZWbnFRQ1ZlUjNZcHVQUnJYNTNjZTV3TFlsVGlQZjNuejlVcFJGcEUzbnRDZTJEa1pTbWl6bDhObS1PRXZ6eXE?oc=5",
-            "date": "2026-12-09T18:54+05:00"
           }
         ]
       }
     ]
   },
-  "updated_at": "2026-12-13T09:39+05:00",
+  "updated_at": "2026-12-13T15:18+05:00",
   "errors": []
 }
