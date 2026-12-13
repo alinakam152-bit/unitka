@@ -1332,12 +1332,21 @@
     ["comm", "Комиссия"], ["logi", "Логистика"], ["ads", "Реклама"], ["internal", "Внутренние расходы"],
     ["comp", "Компенсации"], ["estimatedPay", "К перечислению (оценка)"], ["cogs", "Себестоимость"], ["taxBase", "База налога"], ["vat", "Невозвратный НДС"], ["tax", "Налог"], ["profit", "Прогноз прибыли"],
   ];
-  const ORDER_COLUMNS = [
-    ["scheme", "Схема", String], ["coverage", "Факт, %", pct], ["orders", "Заказано, шт.", int], ["cq", "Отменено, шт.", int],
-    ["qty", "Заказы без отмен, шт.", int], ["sum", "Сумма заказов, ₽", rub2], ["ret", "Возвраты, шт.", int], ["refund", "Возвраты, ₽", rub2],
-    ["profit", "Прибыль, ₽", rub2], ["margin", "Рентабельность, %", pct],
-    ["ads", "Реклама, ₽", rub2], ["drr", "ДРР, %", pct]
+  const ORDER_COLUMN_GROUPS = [
+    { main: ["scheme", "Схема отгрузки", String] },
+    { main: ["coverage", "Доля факта", pct], label: "Детали факта",
+      columns: [["fullFact", "Полный факт, шт.", int], ["partialFact", "Частичный факт, шт.", int]] },
+    { main: ["qty", "Итого заказов, шт.", int], label: "Детали количества заказов",
+      columns: [["orders", "Заказано, шт.", int], ["cq", "Отменено, шт.", int]] },
+    { main: ["sum", "Итого заказов, ₽", rub2] },
+    { main: ["refund", "Сумма возвратов", rub2], label: "Детали возвратов",
+      columns: [["ret", "Возвращено, шт.", int], ["buyWithCancels", "Выкуп с отменами", pct], ["buy", "Выкуп без отмен", pct]] },
+    { main: ["profit", "Прибыль", rub2], label: "Расчёт прибыли",
+      columns: ORDER_EXPENSES.filter(([id]) => id !== "profit").map(([id, label]) => [id, label, rub2]) },
+    { main: ["margin", "Рентабельность", pct] },
+    { main: ["drr", "ДРР", pct] },
   ];
+  const ORDER_COLUMNS = ORDER_COLUMN_GROUPS.flatMap(({ main, columns = [] }) => [main, ...columns]);
   function orderAdsCovered(store, from, to) {
     if (!store) return false;
     if (store.mp === "ozon") return store.finTo >= to && (!store.finFrom || store.finFrom <= from);
@@ -1351,10 +1360,13 @@
   const allOrderAdsCovered = (coverage) => coverage.size > 0 && [...coverage.values()].every(Boolean);
   function orderTableMetrics(row, adsCovered, evidenceAvailable) {
     const ratio = (amount) => !row.unpriced && row.sum > 0 ? amount / row.sum : null;
+    const buyFrom = (qty) => qty > 0 ? Math.max(0, row.netSold) / qty : null;
     const scheme = row.qty > 0 && row.fbsOrders != null ? row.fbsOrders <= 0 ? "FBO" :
       row.fbsOrders >= row.qty ? "FBS" : "FBO / FBS" : null;
     const refund = row.ret > 0 ? (row.refundQty >= row.ret ? row.refund : null) : row.qty > 0 && row.covered >= row.qty ? 0 : null;
-    return { ...row, scheme, refund, coverage: evidenceAvailable && row.orders > 0 ? Math.min(1, row.fullFact / row.orders) : null,
+    return { ...row, scheme, refund, buy: buyFrom(row.covered), buyWithCancels: buyFrom(row.covered + row.cq),
+      fullFact: evidenceAvailable ? row.fullFact : null, partialFact: evidenceAvailable ? row.partialFact : null,
+      coverage: evidenceAvailable && row.orders > 0 ? Math.min(1, row.fullFact / row.orders) : null,
       sum: row.unpriced ? null : row.sum, profit: row.unpriced ? null : row.profit, margin: ratio(row.profit),
       ads: adsCovered || row.ads ? row.ads : null, drr: adsCovered ? ratio(row.ads) : null };
   }
@@ -1364,36 +1376,52 @@
     const search = host.querySelector("[type=search]");
     const products = host.querySelector("#order-product-rows");
     const storeRows = host.querySelector("#order-store-rows");
-    const more = host.querySelector("[data-order-more]");
+    const pageSize = host.querySelector("[data-order-page-size]");
+    const columnHead = host.querySelector("thead tr");
+    const prev = host.querySelector('[data-order-page="-1"]'), next = host.querySelector('[data-order-page="1"]');
+    const expandedColumns = new Set();
     const fullAds = allOrderAdsCovered(covered);
     const rows = report.rows.filter((r) => r.orders > 0).map((row) => ({
       item: orderProduct(row.pid), value: orderTableMetrics(row, covered.get(storeOf(row.pid)), report.evidenceAvailable)
     }));
     const fbsOrders = rows.some(({value}) => value.fbsOrders == null) ? null : rows.reduce((sum, {value}) => sum + value.fbsOrders, 0);
-    const byOrders = rows.reduce((sum, {value}) => ({ profit: sum.profit + (value.profit ?? 0), ads: sum.ads + (value.ads ?? 0) }), { profit: 0, ads: 0 });
+    const orderAmounts = new Set(ORDER_EXPENSES.map(([field]) => field));
+    const byOrders = Object.fromEntries([...orderAmounts].map((field) => [field, rows.reduce((total, { value }) => total + (value[field] ?? 0), 0)]));
     const total = orderTableMetrics({ ...report.T, fbsOrders }, fullAds, report.evidenceAvailable);
     const orderTotal = orderTableMetrics({ ...report.T, ...byOrders, fbsOrders }, fullAds, report.evidenceAvailable);
     const storeFees = [...report.storeAdjustments].flatMap(([id, row]) => {
       if (![row.ads, row.internal, row.comp].some((v) => Math.abs(v) >= 0.005)) return [];
-      return [{ id, name: storeName(id), value: { profit: row.comp - row.ads - row.internal, ads: row.ads || null } }];
+      const estimate = row.comp - row.ads - row.internal;
+      return [{ id, name: storeName(id), value: { profit: estimate, estimatedPay: estimate, ads: row.ads, internal: row.internal, comp: row.comp } }];
     });
-    const storeTotal = { profit: storeFees.reduce((sum, row) => sum + row.value.profit, 0),
-      ads: storeFees.reduce((sum, row) => sum + (row.value.ads ?? 0), 0) || null };
-    const cells = (values) => ORDER_COLUMNS.map(([field, , format]) => {
-      const value = values[field];
-      const forecast = field === "profit" && value != null && values.covered < values.qty ?
-        '<span class="muted small order-value-note">включает прогноз</span>' : "";
+    const storeTotal = storeFees.length ? Object.fromEntries(
+      ["profit", "estimatedPay", "ads", "internal", "comp"].map((field) => [field, storeFees.reduce((sum, row) => sum + row.value[field], 0)])) : {};
+    let columns = [];
+    const cells = (values) => columns.map(([field, , format]) => {
+      const value = field === "cogs" && values.noCost || values.unpriced && ["estimatedPay", "taxBase", "vat", "tax"].includes(field) ? null : values[field];
+      const forecast = field === "profit" && value != null && values.qty > 0 && (values.fullFact == null || values.fullFact < values.orders)
+        ? '<span class="muted small order-value-note">с прогнозом</span>' : "";
       return `<td class="${field === "profit" && value != null ? signCls(value) : ""}">${value == null ? "—" :
         field === "coverage" ? `<span class="order-coverage"><progress max="1" value="${Math.min(1, value)}" aria-label="Доля фактических данных"></progress>${pct(value)}</span>` : format(value)}${forecast}</td>`;
     }).join("");
-    const summary = (label, value, group = "") => `<tr class="order-total"><th scope="row">${group ?
-      `<button type="button" class="order-toggle" data-order-toggle="${group}" aria-controls="${group}" aria-expanded="true" aria-label="${label}">${label}</button>` : label}</th>${cells(value)}</tr>`;
-    host.querySelector("#order-total-rows").innerHTML = summary("Итого", total) +
-      (storeFees.length ? summary("Начисления по магазинам", storeTotal, "order-store-rows") : "");
-    storeRows.innerHTML = storeFees.map((r) => summary(esc(r.name), r.value)).join("");
-    host.querySelector("#order-by-orders").innerHTML = summary("Итого по заказам", orderTotal, "order-product-rows");
+    const closedGroups = new Set(["order-store-rows"]);
+    const summary = (label, value, group = "", note = "") => `<tr class="order-total"><th scope="row">${group ?
+      `<button type="button" class="order-toggle" data-order-toggle="${group}" aria-controls="${group}" aria-expanded="${!closedGroups.has(group)}" aria-label="${label}">${label}</button>` : label}
+      ${note ? `<span class="order-value-note muted">${note}</span>` : ""}</th>${cells(value)}</tr>`;
+    host.querySelector(".order-phone-totals").innerHTML = `
+      <div><span>Заказы без отмен</span><strong>${int(total.qty)} шт.</strong></div>
+      <div><span>Прибыль</span><strong class="${total.profit == null ? "" : signCls(total.profit)}">${rub2(total.profit)}</strong></div>`;
     host.querySelector(".order-ad-note").hidden = fullAds;
-    let sort = "sum", descending = true, limit = 50, found = rows;
+    let sort = "sum", descending = true, page = 0, found = rows;
+    function renderHead() {
+      columns = ORDER_COLUMN_GROUPS.flatMap(({ main, columns = [] }) => expandedColumns.has(main[0]) ? [main, ...columns] : [main]);
+      const heading = ([field, label], title = "") => `<th scope="col" aria-sort="none"><div class="order-column-head">
+        <button type="button" data-order-sort="${field}" aria-label="${label}">${label}</button>${title ?
+          `<button type="button" class="order-toggle order-column-toggle" data-order-columns="${field}" aria-label="${title}" aria-expanded="${expandedColumns.has(field)}"></button>` : ""}
+      </div></th>`;
+      columnHead.innerHTML = heading(["name", "Товар / магазин"]) + ORDER_COLUMN_GROUPS.map(({ main, columns, label }) =>
+        heading(main, label) + (expandedColumns.has(main[0]) ? columns.map((col) => heading(col)).join("") : "")).join("");
+    }
     function update() {
       const term = search.value.trim().toLowerCase();
       found = rows.filter(({item}) => [item.name, item.sku, item.offerId, storeName(item.store)]
@@ -1406,15 +1434,24 @@
         return descending ? -cmp : cmp;
       });
       for (const th of host.querySelectorAll("th[aria-sort]")) {
-        th.setAttribute("aria-sort", th.firstElementChild.dataset.orderSort === sort ? (descending ? "descending" : "ascending") : "none");
+        th.setAttribute("aria-sort", th.querySelector("[data-order-sort]").dataset.orderSort === sort ? (descending ? "descending" : "ascending") : "none");
       }
-      products.innerHTML = found.slice(0, limit).map(({item, value}, index) => {
+      const size = Number(pageSize.value), count = Math.max(1, Math.ceil(found.length / size));
+      page = Math.max(0, Math.min(page, count - 1));
+      host.querySelector("#order-total-rows").innerHTML = summary("Итого", total) +
+        summary("Итого по магазинам", storeTotal, storeFees.length ? "order-store-rows" : "", storeFees.length ? "" : "Нет отдельных начислений");
+      storeRows.innerHTML = storeFees.map((r) => summary(esc(r.name), r.value)).join("");
+      storeRows.hidden = closedGroups.has("order-store-rows");
+      host.querySelector("#order-by-orders").innerHTML = summary("Итого по заказам", orderTotal, "order-product-rows");
+      products.hidden = closedGroups.has("order-product-rows");
+      products.innerHTML = found.slice(page * size, (page + 1) * size).map(({item, value}, index) => {
         const href = "#/item/" + encodeURIComponent(value.pid);
         const details = "order-details-" + index;
         return `<tr class="order-product"><th scope="row"><div class="order-product-name">${thumb(item)}<div>
-          <a href="${href}">${esc(item.name)}</a><span class="muted small">${chip(item.mp)} ${esc(storeName(item.store))} · ${esc(item.offerId || item.sku)}</span>
+          <a href="${href}">${esc(item.name)}</a><span class="muted small">${chip(item.mp)} ${esc(item.sku)}${item.offerId && item.offerId !== item.sku ? ` · ${esc(item.offerId)}` : ""}</span>
+          <span class="muted small">${esc(storeName(item.store))}</span>
           </div><button type="button" class="order-toggle icon-btn" data-order-toggle="${details}" aria-controls="${details}" aria-expanded="false" aria-label="Детали товара ${esc(item.name)}"></button></div></th>${cells(value)}</tr>
-          <tr id="${details}" class="order-details" hidden><td colspan="${ORDER_COLUMNS.length + 1}"><dl>
+          <tr id="${details}" class="order-details" hidden><td colspan="${columns.length + 1}"><dl>
             <div><dt>Отмены, шт.</dt><dd>${int(value.cq)}</dd></div>
             <div><dt>Заказы с полным фактом, шт.</dt><dd>${report.evidenceAvailable ? `${int(value.fullFact)} из ${int(value.orders)}` : "—"}</dd></div>
             <div><dt>Возвраты, шт.</dt><dd>${int(value.ret)}</dd></div>
@@ -1423,12 +1460,14 @@
             ${ORDER_EXPENSES.map(([field, label]) => `<div><dt>${label}</dt><dd>${value[field] == null || field === "cogs" && value.noCost ||
               value.unpriced && ["estimatedPay", "taxBase", "vat", "tax"].includes(field) ? "—" : rub2(value[field])}</dd></div>`).join("")}
           </dl></td></tr>`;
-      }).join("") || `<tr><td colspan="${ORDER_COLUMNS.length + 1}">${term ? "Товары по этому запросу не найдены" : "За этот период заказов нет"}</td></tr>`;
-      more.hidden = found.length <= limit;
-      more.textContent = `Показать ещё (${Math.max(0, found.length - limit)})`;
+      }).join("") || `<tr><td colspan="${columns.length + 1}">${term ? "Товары по этому запросу не найдены" : "За этот период заказов нет"}</td></tr>`;
+      prev.disabled = page === 0;
+      next.disabled = page + 1 >= count;
+      host.querySelector("[data-order-page-status]").textContent = `${page + 1} из ${count}`;
       host.querySelector(".order-count").textContent = `Товаров: ${int(found.length)} из ${int(rows.length)}${term ? " · Итоги за весь выбранный период" : ""}`;
     }
-    search.addEventListener("input", () => { limit = 50; update(); });
+    search.addEventListener("input", () => { page = 0; closedGroups.delete("order-product-rows"); update(); });
+    pageSize.addEventListener("change", () => { page = 0; update(); });
     host.addEventListener("click", (event) => {
       const button = event.target.closest("button");
       if (!button) return;
@@ -1436,20 +1475,36 @@
         const field = button.dataset.orderSort;
         descending = sort === field ? !descending : field !== "name" && field !== "scheme";
         sort = field;
-        limit = 50;
+        page = 0;
         update();
+      }
+      if (button.dataset.orderColumns) {
+        const key = button.dataset.orderColumns;
+        if (expandedColumns.has(key)) expandedColumns.delete(key); else expandedColumns.add(key);
+        if (sort !== "name" && !ORDER_COLUMN_GROUPS.some(({ main, columns = [] }) =>
+          main[0] === sort || expandedColumns.has(main[0]) && columns.some(([field]) => field === sort))) sort = key;
+        renderHead();
+        update();
+        columnHead.querySelector(`[data-order-columns="${key}"]`).focus({ preventScroll: true });
       }
       if (button.dataset.orderToggle) {
         const expanded = button.getAttribute("aria-expanded") === "true";
         host.querySelector("#" + button.dataset.orderToggle).hidden = expanded;
         button.setAttribute("aria-expanded", String(!expanded));
+        if (button.dataset.orderToggle.endsWith("-rows")) {
+          if (expanded) closedGroups.add(button.dataset.orderToggle); else closedGroups.delete(button.dataset.orderToggle);
+        }
       }
-      if (button.hasAttribute("data-order-more")) { limit += 100; update(); }
+      if (button.hasAttribute("data-order-page")) {
+        page += Number(button.dataset.orderPage);
+        update();
+        host.querySelector(".order-list-scroll").scrollTop = 0;
+      }
       if (button.hasAttribute("data-order-xlsx")) {
         const heading = ["Строка", "Магазин", "Артикул продавца", "Артикул площадки", ...ORDER_COLUMNS.map(([, label]) => label)];
         const exportRow = (title, store, offer, sku, values) => [title, store, offer, sku, ...ORDER_COLUMNS.map(([field]) => {
           const val = values[field];
-          const factor = ["coverage", "margin", "drr"].includes(field) ? 100 : 1;
+          const factor = ["coverage", "margin", "drr", "buy", "buyWithCancels"].includes(field) ? 100 : 1;
           return typeof val === "number" ? Math.round(val * factor * 100) / 100 : val;
         })];
         const table = [[`Заказы за ${dmy(from)} — ${dmy(to)}`], heading, exportRow("Итого", "", "", "", total),
@@ -1461,6 +1516,7 @@
         download(`unitka-zakazy-${from}-${to}.xlsx`, book, book.type);
       }
     });
+    renderHead();
     update();
   }
   const ORDERS_COLORS = ["#6e448d", "#ac4e25", "#2c6e47", "#5260aa", "#923965", "#726036"];
@@ -1479,12 +1535,12 @@
       statuses.get(statuses.has(status) ? status : "other")[1] += qty;
       total += qty;
     }
-    return `<section class="panel orders-status"><div class="orders-section-title"><h2>Статусы отправлений</h2><span class="muted small">Ozon · поштучно</span></div>
+    return `<details class="panel orders-status orders-widget"><summary><h2>Статусы отправлений</h2><span>Ozon · поштучно</span></summary>
       ${total ? `<div class="orders-status-grid">${[...statuses.values()].map(([label, qty]) =>
         `<div><span>${label}</span><strong>${int(qty)} шт.</strong></div>`).join("")}</div>`
         : '<p class="muted small">В выбранном периоде пока нет выгруженных статусов отправлений Ozon.</p>'}
       <p class="muted small">Показаны только статусы из выгрузки Ozon. Возвраты из финансовых начислений видны во вкладке «Возвраты и отмены».</p>
-    </section>`;
+    </details>`;
   }
   function orderHeatmap(from, to, count, scheme) {
     if (!Array.isArray(D.ordH) || from > to) return "";
@@ -1504,7 +1560,7 @@
       days.get(keyOf(date)).qty[hour] += scheme === "fbs" ? fbs : scheme === "fbo" ? qty - fbs : qty;
     }
     const max = Math.max(1, ...[...days.values()].flatMap((day) => day.qty.map((qty) => qty / (day.count || 1))));
-    return `<section class="panel orders-heatmap"><h2>Тепловая карта заказов</h2>
+    return `<details class="panel orders-heatmap orders-widget"><summary><h2>Тепловая карта заказов</h2></summary>
       <p class="muted small">${averaged ? "Среднее по одноимённым дням недели" : "Количество по датам"} · без отмен · время по Москве</p>
       <div class="tbl-wrap" tabindex="0" role="region" aria-label="Заказы по дням и часам">
         <table class="orders-heat-table"><thead><tr><th scope="col">День</th>${hours.map((hour) => `<th scope="col">${hour}</th>`).join("")}</tr></thead>
@@ -1515,7 +1571,21 @@
               const label = count > 0 ? (averaged ? nf1.format(value) : int(value)) : "—";
               return `<td class="heat-${level}" title="${name}, ${hours[hour]}:00 · ${label}">${label}</td>`;
             }).join("")}</tr>`).join("")}</tbody></table>
-      </div></section>`;
+      </div></details>`;
+  }
+  function orderBreakdownPanels(report) {
+    const total = report.T, available = report.evidenceAvailable;
+    const fbs = report.rows.reduce((sum, row) => sum + row.fbsOrders, 0), fbo = total.qty - fbs;
+    const breakdown = (items) => `<ul class="orders-breakdown">${items.map(([label, amount, base]) =>
+      `<li><span>${label}</span><progress max="1" value="${base ? Math.min(1, amount / base) : 0}" aria-label="${label}"></progress><b>${int(amount)} шт.</b></li>`).join("")}</ul>`;
+    return `
+      ${Array.isArray(D.ordersFbs) ? `<details class="panel orders-widget"><summary><h2>Распределение по схемам отгрузки</h2><span>${int(total.qty)} шт. без отмен</span></summary>
+        ${breakdown([["FBO", fbo, total.qty], ["FBS", fbs, total.qty]])}</details>` : ""}
+      <details class="panel orders-widget"><summary><h2>Фактические данные</h2><span>${available && total.orders ? `${pct(Math.min(1, total.fullFact / total.orders))} · ${int(total.fullFact)} из ${int(total.orders)} шт.` : "Нет подтверждённой доли"}</span></summary>
+        ${available ? breakdown([["Полный факт", total.fullFact, total.orders], ["Прогноз и факт", total.partialFact, total.orders],
+          ["Прогноз или статус пока не подтверждён", Math.max(0, total.orders - total.fullFact - total.partialFact), total.orders]])
+          : '<p class="muted small">Детализация появится после выгрузки начислений с признаками комиссии и логистики.</p>'}
+      </details>`;
   }
   function orderReturns(rows, total, from, to) {
     const lines = rows.filter((row) => row.cq || row.ret).sort((a, b) => b.cq + b.ret - a.cq - a.ret);
@@ -1581,7 +1651,10 @@
       ${demoNote()}
       ${sectionHeading("analytics", "orders")}
       <div class="orders-heading"><h2>Заказы</h2>
-        ${!D.demo ? '<button type="button" class="btn" data-act="orders-refresh">Проверить обновление</button>' : ""}
+        <div class="orders-actions">
+          ${!returnsTab && !noOrdersYet ? '<button type="button" class="btn" data-act="orders-list-jump">К списку заказов</button>' : ""}
+          ${!D.demo ? '<button type="button" class="btn" data-act="orders-refresh">Проверить обновление</button>' : ""}
+        </div>
       </div>
       <nav class="orders-tabs" aria-label="Подразделы заказов">
         <a href="#/orders"${returnsTab ? "" : ' aria-current="page"'}>Сводка</a>
@@ -1645,27 +1718,36 @@
       </div>
       ${orderHeatmap(from, to, n, scheme)}
       ${orderStatusPanel(from, to, scheme)}
+      ${orderBreakdownPanels(cur)}
       <section id="order-list" aria-labelledby="order-list-heading">
-        <h2 id="order-list-heading">Список заказов</h2>
+        <h2 id="order-list-heading" tabindex="-1">Список заказов</h2>
         <div class="order-list-tools">
           <input type="search" placeholder="Артикул или название" aria-label="Поиск по артикулу или названию">
+          <label class="order-list-scheme">Схема отгрузки <select data-order-scheme aria-label="Схема отгрузки">
+            ${[["all", "Все схемы"], ["fbo", "FBO"], ["fbs", "FBS"]].map(([value, name]) =>
+              `<option value="${value}"${value === scheme ? " selected" : ""}>${name}</option>`).join("")}</select></label>
           <button type="button" class="btn" data-order-xlsx>Скачать Excel</button>
         </div>
         ${rows.some((r) => r.adsEstimated) ? '<p class="banner small">Для части WB расход по размерам оценён по штукам. В общем итоге расход учтён полностью.</p>' : ""}
         <p class="muted small order-ad-note">Рекламные расходы за часть периода ещё недоступны. ДРР показан только там, где за весь период есть данные.</p>
         <p class="muted small order-count" role="status"></p>
+        <div class="order-phone-totals" aria-label="Итоги за выбранный период"></div>
         <p class="muted small order-scroll-hint">Прокрутите таблицу вправо, чтобы увидеть суммы, прибыль и ДРР.</p>
         <div class="tbl-wrap order-list-scroll" role="region" aria-label="Таблица заказов" tabindex="0">
           <table class="report order-report">
-            <thead><tr>${[["name", "Товар / магазин"], ...ORDER_COLUMNS].map(([field, label]) =>
-              `<th scope="col" aria-sort="none"><button type="button" data-order-sort="${field}">${label}</button></th>`).join("")}</tr></thead>
+            <thead><tr></tr></thead>
             <tbody id="order-total-rows"></tbody>
             <tbody id="order-store-rows"></tbody>
             <tbody id="order-by-orders"></tbody>
             <tbody id="order-product-rows"></tbody>
           </table>
         </div>
-        <div class="more"><button type="button" class="btn" data-order-more hidden></button></div>
+        <div class="order-pagination" aria-label="Страницы списка заказов">
+          <label>На странице <select data-order-page-size aria-label="Товаров на странице"><option>25</option><option selected>50</option><option>100</option></select></label>
+          <button type="button" class="btn" data-order-page="-1" aria-label="Предыдущая страница">←</button>
+          <span data-order-page-status aria-live="polite"></span>
+          <button type="button" class="btn" data-order-page="1" aria-label="Следующая страница">→</button>
+        </div>
       </section>`}`;
     if (!noOrdersYet && !returnsTab) bindOrderTable(cur, from, to, adsCoverage);
   }
@@ -3154,6 +3236,12 @@
       if (act === "demo") return openDemo();
       if (act === "lock") { D = null; IX = null; sessionPhrase = null; location.hash = "#/"; return render(); }
       if (act === "orders-refresh") return refreshOrders(b);
+      if (act === "orders-list-jump") {
+        const heading = document.getElementById("order-list-heading");
+        heading.focus({ preventScroll: true });
+        heading.scrollIntoView({ block: "start" });
+        return;
+      }
       if (act === "order-tax-template") return download("unitka-ozon-nalog.csv", csv([ORDER_TAX_HEADER]), "text/csv;charset=utf-8");
       if (act === "store") return selectStore(v);
       if (["home", "analyticsSummary", "fin", "ord"].includes(act)) {
@@ -3215,6 +3303,17 @@
   });
   document.addEventListener("change", (e) => {
     if (e.target.matches("select[data-store-select]")) return selectStore(e.target.value);
+    if (e.target.matches("select[data-order-scheme]")) {
+      state.view.ordScheme = e.target.value;
+      save();
+      render();
+      const filter = app.querySelector("[data-order-scheme]");
+      if (filter) {
+        filter.focus({ preventScroll: true });
+        document.getElementById("order-list-heading").scrollIntoView({ block: "start" });
+      }
+      return;
+    }
     if (e.target.matches("input[data-day]") && e.target.value) { DAY[e.target.dataset.day] = e.target.value; return render(); }
     if (e.target.matches('[data-act="sort-select"]')) { const [k, d] = e.target.value.split(":"); state.view.profitSort = k; state.view.profitDir = Number(d); save(); render(); }
   });
