@@ -1962,7 +1962,7 @@
             const sum=k=>tests.reduce((v,r)=>v+r[k],0);
             return `<p><b>Проверка прогноза WB · ${int(sum("units"))} шт.</b><br>
               По прежним ставкам ${rub2(sum("expected"))} · начислено ${rub2(sum("actual"))}<br>
-              Разница ${rub2(sum("expected")-sum("actual"))} · ошибка без взаимозачёта ${pct(sum("absolute")/sum("actual"))}<br>
+              Разница ${rub2((Math.round(sum("expected")*100)-Math.round(sum("actual")*100))/100)} · сумма отклонений ${rub2(sum("absolute"))} (${pct(sum("absolute")/sum("actual"))} начислений)<br>
               Пересчёт по более ранним заказам того же товара и схемы. Сравниваем только начисления без возвратов. На прибыль эта проверка не влияет.</p>`;
           })():""}
           <details class="fees60"${checking?" open":""}><summary>Комиссии и отмены по артикулам</summary>
