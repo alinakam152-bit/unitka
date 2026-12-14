@@ -46,6 +46,15 @@ export function postingUnitPrice(product, posting, financialBySku) {
   return null;
 }
 
+// В актуальной форме FBO процент вложен в commission.
+export function postingCommissionRate(line) {
+  for(const raw of [line?.commission?.percent,line?.commission_percent,line?.posting_commission?.percentage]){
+    const percent=num(raw);
+    if(percent>0 && percent<100)return percent/100;
+  }
+  return null;
+}
+
 export function postingPricePair(product, financial) {
   return {
     seller: priceInRubles(product.price, product),
@@ -73,9 +82,9 @@ export async function collectOzonOrders(store, clientId, apiKey, { http, log, no
       const id = prod.get(sku)?.pid ?? (recent ? byOffer.get(it.offer_id)?.pid : undefined) ?? pid(sku);
       const price = postingUnitPrice(it, p, prices);
       const financial = prices.get(sku);
-      const percent = num(financial?.commission_percent ?? financial?.posting_commission?.percentage);
+      const postingRate = postingCommissionRate(financial);
       if (orderFin.order(p.posting_number, id, d, fbs, cancelled, price, q,
-        cancelled && p.cancellation?.cancelled_after_ship === false, percent / 100)) continue;
+        cancelled && p.cancellation?.cancelled_after_ship === false, postingRate)) continue;
       const linked=orderFin.orders.get(JSON.stringify([String(p.posting_number||"").trim(),id]));
       if(linked)linked.delivered=p.status==="delivered";
       if (!cancelled && price == null) unpriced += q;
