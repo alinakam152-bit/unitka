@@ -176,6 +176,12 @@
     return {gross:measured*(current??previous??0)+pending*.8,
       monthly:current!=null?units:measured>0?sold:0,pending};
   }
+  // Только для аналитики заказов. Средний коэффициент месяца не заменяет
+  // подтверждённую оплату конкретной продажи. Ручной коэффициент приоритетен.
+  function orderBase(sum,refund,covered,units,sold,manual,current,prior,payment) {
+    if(manual!=null)return ozonBase(sum,refund,covered,units,sold,manual,prior);
+    return ozonBase(sum,refund,covered,units,sold,null,current??prior,payment);
+  }
   function wbPayment(count,total,qty,seller,buyer,unpriced) {
     if(!(seller>=buyer && buyer>0 && qty>0))return null;
     const gap=total-seller;
@@ -185,6 +191,6 @@
     const similar=Math.abs(gap/(count-qty)-seller/qty)<=seller/qty*.01;
     return buyer+gap*(qty>=3 && similar?buyer/seller:1);
   }
-  if(typeof module!=="undefined") module.exports={rates,forecast,ozonBase,wbPayment};
-  else root.UnitkaEstimate={rates,forecast,ozonBase,wbPayment};
+  if(typeof module!=="undefined") module.exports={rates,forecast,ozonBase,orderBase,wbPayment};
+  else root.UnitkaEstimate={rates,forecast,ozonBase,orderBase,wbPayment};
 })(globalThis);
