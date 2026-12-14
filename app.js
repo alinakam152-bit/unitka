@@ -1819,6 +1819,7 @@
     ]);
     let total = 0;
     for (const [date, pid, status, all, fbs] of D.orderStages || []) {
+      if(status==="wbStatsCancel" || status==="wbFeedCancel")continue;
       if (date < from || date > to || !storeOk(pid)) continue;
       const qty = scheme === "fbs" ? fbs : scheme === "fbo" ? all - fbs : all;
       statuses.get(statuses.has(status) ? status : "other")[1] += qty;
@@ -2220,6 +2221,21 @@
     if (hourly) for (const c of cols) prevMap.set(c, (unit === "qty" ? tp.qty : tp.sum).get(c) || 0);
     else cols.forEach((c, i) => prevMap.set(c, (unit === "qty" ? tp.qty : tp.sum).get(addDays(pFrom, i)) || 0));
     const rows = cur.rows.filter((r) => r.orders > 0).sort((a, b) => b.sum - a.sum);
+    const wbCancelSources=new Map();
+    if(checking)for(const [date,pid,stage,all,fbs] of D.orderStages||[]){
+      if(date<from || date>to || !["wbStatsCancel","wbFeedCancel"].includes(stage))continue;
+      const qty=scheme==="fbs"?fbs:scheme==="fbo"?all-fbs:all;
+      if(!qty)continue;
+      const pair=wbCancelSources.get(pid)||[0,0];
+      pair[Number(stage==="wbFeedCancel")]+=qty;
+      wbCancelSources.set(pid,pair);
+    }
+    const wbCancellation=r=>{
+      const [stats,feed]=wbCancelSources.get(r.pid)||[0,0];
+      if(stats+feed!==r.cq)return "Источник отмены уточняется";
+      return [stats?"статистика WB · "+int(stats)+" шт.":"",feed?"лента WB · "+int(feed)+" шт.":""].filter(Boolean).join(", ");
+    };
+    const pendingOzon=checking?rows.filter(r=>r.ozon && r.commQty<r.qty):[];
     const ozonDetails=checking && scheme==="all"?ozonServices(from,to):null;
     const extrasByStore=new Map();
     if(checking && scheme==="all" && from===to){
@@ -2325,6 +2341,9 @@
           ${checking ? `<div class="small fee-status">
             <b>Комиссия и логистика</b><br>
             Начислено ${rub2(T.factComm+T.factLogi)} · пока по прогнозу ${rub2(T.commForecast+T.logi-T.factLogi)}
+            ${pendingOzon.length?`<div>Комиссия Ozon в прогнозе · ${rub2(pendingOzon.reduce((v,r)=>v+r.commForecast,0))} за ${int(pendingOzon.reduce((v,r)=>v+r.qty-r.commQty,0))} шт. Уже вычтена из прибыли.</div>`:""}
+            ${rows.some(r=>!r.ozon && r.cq)?`<details><summary>Отмены WB · ${int(rows.reduce((v,r)=>v+(r.ozon?0:r.cq),0))} шт. на ${rub2(rows.reduce((v,r)=>v+(r.ozon?0:r.cs),0))}</summary>
+              ${rows.filter(r=>!r.ozon && r.cq).map(r=>`<div>${esc(storeName(storeOf(r.pid)))} · ${esc(String(orderProduct(r.pid).sku))} · ${rub2(r.cs)}<br>${wbCancellation(r)}. Осталось ${int(r.qty)} из ${int(r.orders)} шт.</div>`).join("")}</details>`:""}
             ${shops.map(s=>{
               const recent=s.chargesCheckedAt && from>=s.chargesFrom && to<=s.chargesTo;
               const checked=recent?s.chargesCheckedAt:s.updatedAt;
@@ -2387,6 +2406,7 @@
             const rate=open>0 && r.commForecast>0 ? " ("+pct(r.commForecast/open)+")" : "";
             return `<div><b>${esc(storeName(storeOf(r.pid)))} · ${esc(p.offerId||p.sku)} · ${esc(String(p.sku))}</b>
               <br>Заказано ${int(r.orders)} шт. · отменено ${int(r.cq)} шт. на ${rub2(r.cs)}
+              ${checking && !r.ozon && r.cq?`<br>Отмена · ${wbCancellation(r)}`:""}
               <br>После отмен ${int(r.qty)} шт. · ${r.unpriced?"цена уточняется":rub2(r.sum)}
               <br>Комиссия по отчёту ${rub2(r.factComm)} · прогноз ${rub2(r.commForecast)}${rate}
               ${checking && r.ozon?`<br>Комиссия Ozon · начислено за ${int(r.commQty)} из ${int(r.qty)} шт.${r.commQty<r.qty?" · прогноз на "+int(r.qty-r.commQty)+" шт.":""}`:""}
