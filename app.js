@@ -677,7 +677,8 @@
     const complete=allOrderAdsCovered(orderAdsCoverage(from,to,cur.pending));
     const prior=allOrderAdsCovered(orderAdsCoverage(pFrom,pTo,prev.pending));
     const usable=(r)=>!r.T.unpriced&&!r.rows.some(p=>p.noCost);
-    const ok=usable(cur), salesCompare=pFrom>=IX.ordMin && !b.unpriced, compare=salesCompare && usable(prev);
+    const finished=to<calendarToday();
+    const ok=usable(cur), salesCompare=finished && pFrom>=IX.ordMin && !b.unpriced, compare=salesCompare && usable(prev);
     const diff=(x,y,ratio=false)=>x==null||y==null?"—":(x>y?"+":"")+(ratio?nf2.format((x-y)*100)+" п. п.":rub(x-y));
     const card=(label,x,y,ratio=false)=>`<div><span>${label}</span><strong>${x==null?"—":ratio?pct(x):rub(x)}</strong><small>${diff(x,y,ratio)}</small></div>`;
     const changes=[
@@ -712,7 +713,7 @@
     };
     return `<section class="panel owner54">
       <div class="head-row"><h2>Заказы · ${dm(from)} – ${dm(to)}</h2><a href="#/finance/history">История по годам →</a></div>
-      <p class="muted small">Изменение к ${dm(pFrom)} – ${dm(pTo)} · все схемы${to===calendarToday()?" · сегодня день ещё идёт":""}</p>
+      <p class="muted small">${finished?`Изменение к ${dm(pFrom)} – ${dm(pTo)}`:"Сегодня день ещё идёт. Для сравнения выберите закрытые дни."} · все схемы</p>
       <div class="owner-numbers">
       ${card("Без отмен",a.unpriced?null:a.sum,salesCompare?b.sum:null)}
       ${card("Прогноз прибыли",ok?a.profit:null,compare?b.profit:null)}
@@ -2102,17 +2103,21 @@
     return { cols, total, months, totals, gross, operating, net };
   }
   async function renderArchive() {
+    const orders=route().q.get("source")==="orders";
     app.innerHTML = sectionHeading("finance","history")+demoNote()+
-      '<section class="panel history52"><div id="archive-body">Открываю историю…</div></section>';
+      `<section class="panel history52"><nav class="archive-switch">
+        <a href="#/finance/history" ${orders?"":'aria-current="page"'}>Продажи и прибыль</a>
+        <a href="#/finance/history?source=orders" ${orders?'aria-current="page"':""}>Заказы по месяцам</a>
+      </nav><div id="archive-body">Открываю историю…</div></section>`;
     const el = app.querySelector("#archive-body");
     if (D.demo) {
       el.textContent = "Архив доступен после открытия данных магазинов.";
       return;
     }
     const initial = route().q.get("period")?.split(",");
-    const show = data => window.UnitkaHistory.history(el,data,initial);
+    const show = data => window.UnitkaHistory.history(el,data,initial,orders);
     try {
-      const res = await fetch("history.enc", {cache:"no-store"});
+      const res = await fetch(orders?"past-orders.enc":"history.enc", {cache:"no-store"});
       if (!res.ok) throw Error();
       show(await decrypt(await res.text(), sessionPhrase));
       return;
@@ -2132,7 +2137,7 @@
         const archive=await window.UnitkaVault.seal(text,sessionPhrase);
         if (!el.isConnected || await decrypt(archive,sessionPhrase).then(obj=>JSON.stringify(obj)!==JSON.stringify(data))) throw Error();
         show(data);
-        download("unitka-history.enc",archive,"application/octet-stream");
+        download(orders?"unitka-past-orders.enc":"unitka-history.enc",archive,"application/octet-stream");
       } catch {toast("Не удалось прочитать архив");}
     };
   }

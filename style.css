@@ -1052,3 +1052,13 @@ main:has(.orders-heading) .lite-check { padding: 1px 9px; margin: 5px 0; font-si
   .owner-numbers>div {padding:9px;font-size:13px}
   .owner54,.risk54 {padding:12px}
 }
+.archive-switch {display:flex;gap:4px;flex-wrap:wrap;margin-bottom:16px;border-bottom:1px solid var(--line)}
+.archive-switch a {padding:8px 10px 10px;text-decoration:none;color:var(--ink-2);font-weight:500;font-size:13px}
+.archive-switch [aria-current] {color:var(--accent);border-bottom:3px solid var(--accent)}
+@media(max-width:480px) {.archive-switch a {font-size:12px;padding:8px 4px}}
+.past-items summary {cursor:pointer;color:var(--accent);font-weight:600;margin:12px 0}
+.past-items input {width:min(380px,100%);border:1px solid var(--line);padding:9px;border-radius:8px}
+.past-items .history-table {max-height:440px}
+.past-items td:nth-child(2) {white-space:normal;text-align:left;min-width:215px;overflow-wrap:anywhere}
+.past-items small {font-weight:400;color:var(--ink-2)}
+.past-items thead th {position:sticky;top:0;z-index:2}
