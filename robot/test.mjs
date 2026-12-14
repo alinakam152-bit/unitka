@@ -16,7 +16,7 @@ const t = async (name, fn) => { await fn(); n++; console.log("✓", name); };
 
 await t("Лента WB: один заказ не удваивается, новая штука и отмена попадают в дату создания",async()=>{
   const date="2026-12-01", createdAt=date+"T22:00:00+03:00";
-  const item={nmId:1,createdAt,isMp:true,status:"order",sellerPrice:200};
+  const item={nmId:1,createdAt,isMp:true,status:"created",sellerPrice:200};
   const http=async url=>url.endsWith("order-feed")?{data:{orders:[
     {...item,srid:"a"},{...item,srid:"b"},{...item,srid:"b"},{...item,srid:"c",status:"cancel"},
     {...item,srid:"d",createdAt:"2026-11-30T12:00:00Z"}]}}:

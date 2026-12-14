@@ -23,32 +23,38 @@ export async function compareReports(prev,stores,env,http,log,now) {
   };
   const oz = async st=>{
     const headers={"Client-Id":env[st.clientId],"Api-Key":env[st.apiKey]};
-    const attrs = new Set(), pricing = new Set();
-    for (const d of dates) {
+    const bySku=new Map(prev.products.filter(p=>p.store===st.id).map(p=>[String(p.sku),p.pid]));
+    const report=new Map((prev.orderMonths||[]).map(([m,id,,fees])=>[m+"|"+id,fees]));
+    const val=x=>num(x?.amount??x);
+    for(const d of dates) {
+      const current=d.slice(0,7);
+      const prior=day(new Date(Date.parse(current+"-01")-86400000)).slice(0,7);
       const page = await http("https://api-seller.ozon.ru/v1/finance/accrual/by-day",{method:"POST",headers,body:{date:d,last_id:""}});
+      let n=0;
+      const scores=new Map(), types=new Set();
       for (const a of (page.result??page).accruals || []) for(const p of a.posting?.products || []) {
         const c=p.commission;
-        if(!c)continue;
-        for(const k of Object.keys(c)) if(/^[a-z_]{1,48}$/.test(k)) attrs.add(k);
-        const val=x=>num(x?.amount??x);
-        for(const [k,v] of Object.entries(c)) if(/^[a-z_]+$/.test(k))
-          attrs.add(k+":"+(v===null?"null":typeof v==="object"?Object.keys(v).filter(t=>/^[a-z_]+$/.test(t)).join("+"):typeof v));
-        if(val(c.seller_price)>0 && val(c.sale_amount)>0) {
-          const gap=val(c.seller_price)-val(c.sale_amount);
-          const bonus=val(c.bonus), coin=val(c.coinvestment);
-          if (gap>0) pricing.add(Math.abs(gap-bonus)<0.02?"скидка=баллы":
-            Math.abs(gap-bonus-coin)<0.02?"скидка=баллы+софинансирование":"другая скидка");
-          if (val(c.commission)<0) pricing.add("удержание");
+        if(!c || !(val(c.seller_price)>0))continue;
+        const id=bySku.get(String(p.sku))??st.id+":"+p.sku;
+        const gross=val(c.seller_price), price=Math.round(gross*100/(Math.abs(num(p.quantity))||1));
+        const rate=(report.get(current+"|"+id)??report.get(prior+"|"+id))?.[price];
+        const sale=val(c.sale_amount), buyer=val(c.sale_price), bonus=val(c.bonus), coin=val(c.coinvestment), fee=-val(c.commission);
+        types.add("баллы "+Math.sign(bonus)+" софин "+Math.sign(coin)+" ставка "+Math.sign(val(c.commission_ratio)));
+        if(!(rate>0 && rate<1))continue;
+        n++;
+        const expected=gross*rate;
+        for(const [k,v] of Object.entries({net:fee,gap:gross-sale+fee,bonus:fee+bonus,minusBonus:fee-bonus,
+          buyer:gross-buyer+fee,afterCoin:gross-sale-coin+fee,buyerCoin:gross-buyer-coin+fee,
+          listed:-val(c.sale_commission),full:gross-buyer-bonus-coin+fee})) {
+          const s=scores.get(k)||[0,0];
+          if (Math.abs(v-expected)<0.02) s[0]++;
+          s[1]+=Math.abs(v-expected);
+          scores.set(k,s);
         }
-        const rate=val(c.commission_ratio??c.commission_percent);
-        pricing.add(rate>0?"есть ставка":"без ставки");
-        if(c.sale_amount!=null && c.seller_price!=null) pricing.add("цены "+compare(val(c.sale_amount),val(c.seller_price)));
-        if(c.commission!=null && c.sale_commission!=null) pricing.add("комиссии "+compare(val(c.commission),val(c.sale_commission)));
-        for(const k of ["bonus","coinvestment","seller_price","sale_price","sale_amount","commission","sale_commission"])
-          if(val(c[k]))pricing.add(k);
       }
+      const ranking=[...scores].sort((a,b)=>a[1][1]-b[1][1]).map(([k,[hits]])=>k+(hits===n?"=все":hits>n*0.9?"=более90%":hits>n/2?"=большинство":""));
+      log("Сверка комиссии "+d+" "+ranking.join(",")+" "+[...types].join("/"));
     }
-    log("Ozon поля "+[...attrs].join(",")+" признаки "+[...pricing].join(","));
   };
   await Promise.all(stores.map(async st=>{
     try { if(st.mp==="wb") await wb(st); else if(st.mp==="ozon") await oz(st); }

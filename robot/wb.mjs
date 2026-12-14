@@ -83,7 +83,7 @@ export async function collectWbOrders(store, token, { http, log, orderFrom, thro
         if (d<start || d>through || hour<0 || !prod.has(Number(r.nmId))) continue;
         const status=String(r.status||"").toLowerCase();
         if (/^[a-z_]{1,22}$/.test(status)) statuses.add(status);
-        if (!["order","sale","cancel","buyout","return","sold"].includes(status)) continue;
+        if (!["created","order","sale","cancel","buyout","return","sold"].includes(status)) continue;
         const price=num(r.sellerPrice);
         if (!(price>0) || typeof r.isMp!=="boolean") continue;
         const cancelled=status==="cancel", id=pid(r.nmId);
