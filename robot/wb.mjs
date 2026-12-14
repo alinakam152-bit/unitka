@@ -284,7 +284,7 @@ export async function collectWB(store, token, { http, log, now = new Date(), fin
   try {
     const funnel = await wbSearchPositions(http, auth, pid, now, pause);
     (out.funnel ||= []).push(...funnel);
-  } catch (e) { warnings.push(`Позиции WB: ${e.message}`); }
+  } catch (e) { warnings.push(wbPositionWarning(e)); }
   try {
     const date = daysAgo(1, now), past = daysAgo(2, now);
     const rows = new Map((out.funnel || []).filter((row) => row[0] === date).map((row) => [row[1], row[2]]));
@@ -310,6 +310,13 @@ export async function collectWB(store, token, { http, log, now = new Date(), fin
     }
   } catch (e) { warnings.push(`Время доставки WB: ${e.message}`); }
   return out;
+}
+
+export function wbPositionWarning(error) {
+  if (error.status === 403 && /available only in a jam subscription/i.test(error.message)) {
+    return "Позиции WB: отчёт доступен только с подпиской «Джем». Для этих дней можно импортировать среднюю позицию вручную.";
+  }
+  return "Позиции WB: " + (error.status ? "HTTP " + error.status : "не удалось получить отчёт");
 }
 
 export async function wbSearchPositions(http, headers, pid, now, pause) {

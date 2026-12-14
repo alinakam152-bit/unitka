@@ -2940,7 +2940,12 @@
       return quantity > 0 && quantity <= count;
     };
     const priceRows = bestPriceRows((D.orderPrices || []).filter(([date, pid, qty]) => withinOrders(date, pid, qty)),
-      reports.filter(([date, pid, values]) => withinOrders(date, pid, values.pairedQty)));
+      reports.concat((imports.orders || []).filter(([date, pid, values]) => {
+        // Отчёт без цены продавца не должен скрывать совпавшую пару из импорта.
+        const current = reportIndex.get(JSON.stringify([date, pid]))?.[2];
+        return current && !current.pairedQty && current.orders > 0 &&
+          current.orders === values.orders && (current.cancelled ?? 0) === (values.cancelled ?? 0);
+      })).filter(([date, pid, values]) => withinOrders(date, pid, values.pairedQty)));
     function collect(rows, values) {
       for (const row of rows) {
         const items = byDate.get(row[0]);

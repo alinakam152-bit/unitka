@@ -64,8 +64,11 @@ function parseOzonReport(rows, findProduct, { from, to, seen = new Set() } = {})
   };
   const header = (rows[0] || []).map(reportHeader);
   const index = Object.fromEntries(Object.entries(columns).map(([field, names]) => [field, header.findIndex((cell) => names.includes(cell))]));
-  if (["date", "sku", "seller", "buyer", "qty", "status", "posting"].some((name) => index[name] < 0)) {
-    throw new Error("Не найдены поля отчёта об отправлениях Ozon");
+  // В отчётах с тарифной базой цена продавца может отсутствовать.
+  // Сумма для расчёта тарифа не подтверждает цену и соинвест.
+  const missing = ["date", "sku", "buyer", "qty", "status", "posting"].filter(name => index[name] < 0);
+  if (missing.length) {
+    throw new Error("Не найдены поля отчёта об отправлениях Ozon: " + missing.map(name => columns[name][0]).join(", "));
   }
   const aggregate = new Map();
   let unmatched = 0, invalidPrices = 0;

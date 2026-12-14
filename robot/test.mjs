@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { encrypt, decrypt } from "./crypto.mjs";
 import { finAgg, F, OrdAgg, mskParts } from "./lib.mjs";
 import { OrderFinance } from "./order-fin.mjs";
-import { addWbFinRow, wbSearchPositions, collectWbOrders } from "./wb.mjs";
+import { addWbFinRow, wbPositionWarning, wbSearchPositions, collectWbOrders } from "./wb.mjs";
 import { addOzonAccrual, bucketOf, postingUnitPrice, postingPricePair, ozonOrderReport, ozonFunnel } from "./ozon.mjs";
 import { dailyAds, ozonAdStats, paidOrderStats } from "./ozon-ads.mjs";
 import { collectRecentOrders, incompleteDays } from "./recent-orders.mjs";
@@ -101,6 +101,25 @@ await t("отчёт Ozon: новый заголовок, Москва, срав�
   assert.deepEqual(data.rows, [["2026-11-19", "s:1", { orders: 3, knownOrderPrices: 3, reportSellerAmount: 900,
     pairedQty: 2, sellerAmount: 600, buyerAmount: 480, delivered: 2, deliveryDays: 4, deliveryUnits: 2, cancelled: 1 }]]);
   assert.deepEqual(reports.bestPriceRows([["2026-11-19", "s:1", 1, 300, 260]], data.rows), [["2026-11-19", "s:1", 2, 600, 480]]);
+});
+
+await t("Ozon без цены продавца: тариф не является ценой, дубль не меняет итог", () => {
+  const csv = [
+    "Номер отправления;Принят в обработку;Статус;SKU;Количество;Сумма для расчета тарифа;Оплачено покупателем;Код валюты покупателя",
+    "a;2026-12-10 21:15:00;Доставлен;1;2;500;300;RUB",
+    "a;2026-12-10 21:15:00;Доставлен;1;2;500;300;RUB",
+    "b;2026-12-11 12:00:00;Отменён;1;1;500;300;RUB"
+  ].join("\n");
+  const parsed = reports.parseOzonReport(reports.parseCsv(csv), () => "s:1");
+  assert.deepEqual(parsed.rows, [["2026-12-11", "s:1", {orders:2, delivered:2, cancelled:1}]]);
+  const prices = [["2026-12-11","s:1",1,440,300]];
+  assert.deepEqual(reports.bestPriceRows(prices, parsed.rows), prices);
+  assert.throws(() => reports.parseOzonReport(reports.parseCsv(csv.replace("SKU","X")), () => "s:1"), /sku/);
+});
+
+await t("WB: отличаем ограничение Джема от других отказов", () => {
+  assert.match(wbPositionWarning({status:403, message:"Available only in a Jam subscription"}), /Джем/);
+  assert.equal(wbPositionWarning({status:403, message:"Forbidden"}), "Позиции WB: HTTP 403");
 });
 
 await t("отчёт Ozon: запрашиваем FBO и FBS отдельно, ждём файл и объединяем цены", async () => {
