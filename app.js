@@ -1276,6 +1276,7 @@
     const feeSources=new Set();
     const projected=window.UnitkaEstimate.forecast({
       source:name=>feeSources.add(name),
+      nearby:ozon?(n,total,kind)=>U.rateFor.nearby(pid,o.date,n,total,kind):null,
       sameDay:ozon?(n,total,kind)=>U.rateFor.sameDay(pid,o.date,n,total,kind):null,
       qty:missingCommission,amount:openAmount,scheme,evidence,fbsEvidence,
       fbsQty:(fbs?.qty??0)-(fbs?.cq??0)-(fbsEvidence?.[1]??0),
@@ -1973,12 +1974,35 @@
       </details><small>В прибыли учтена статистика кампаний. Списания из истории рекламы и удержания из реализации показаны для сверки. Прочерк означает отсутствие данных.</small>
     </div>`;
   }
-  function wbProductFees(cur,r) {
+  function wbFeesByOrder(from,to) {
+    const byProduct=new Map(), latest=new Map();
+    for(const [key,report] of Object.entries(D.wbServices||{})){
+      const audit=report.orderedFees;
+      if(!audit?.rows || audit.through<from)continue;
+      const store=key.split("|")[0];
+      for(const [day,sku,...parts] of audit.rows){
+        if(day<from || day>to)continue;
+        const pid=store+":"+sku, id=day+"|"+pid;
+        const prior=latest.get(id);
+        if(!prior || prior.through<audit.through)latest.set(id,{through:audit.through,pid,parts});
+      }
+    }
+    for(const {pid,parts} of latest.values()){
+      const values=byProduct.get(pid)||[0,0,0,0,0];
+      parts.forEach((v,i)=>values[i]+=v);
+      byProduct.set(pid,values);
+    }
+    return byProduct;
+  }
+  function wbProductFees(cur,r,matched) {
     const parts=cur.internalByProduct.get(r.pid);
-    if(!parts)return "";
     const names=["Хранение","Приёмка","Штрафы и удержания","Эквайринг","Прочая логистика"];
-    const lines=parts.flatMap((v,i)=>Math.abs(v)>=.005?[names[i]+" "+rub2(v)]:[]);
-    return lines.length?`<br>По дате операции · ${lines.join(" · ")}`:"";
+    const lines=(parts||[]).flatMap((v,i)=>Math.abs(v)>=.005?[names[i]+" "+rub2(v)]:[]);
+    const operation=lines.length?`<br>По дате операции · ${lines.join(" · ")}`:"";
+    if(!matched)return operation;
+    const [acq,pen,logi,sold,ret]=matched;
+    return operation+`<br>По дате заказа WB · выкупы ${int(sold)} шт. · возвраты ${int(ret)} шт. · эквайринг ${rub2(acq)} · штрафы и удержания ${rub2(pen)} · возмещение логистики ${rub2(logi)}<br>Для сверки. Повторно из прибыли не вычитаем.`;
+
   }
   function wbServicesPanel(cur,shops,from,to) {
     const month=from.slice(0,7);
@@ -2101,6 +2125,7 @@
     if (hourly) for (const c of cols) prevMap.set(c, (unit === "qty" ? tp.qty : tp.sum).get(c) || 0);
     else cols.forEach((c, i) => prevMap.set(c, (unit === "qty" ? tp.qty : tp.sum).get(addDays(pFrom, i)) || 0));
     const rows = cur.rows.filter((r) => r.orders > 0).sort((a, b) => b.sum - a.sum);
+    const byOrder=checking && scheme==="all"?wbFeesByOrder(from,to):null;
     const feeChecks={wb:new Map(),ozon:new Map()};
     if(checking) {
       const rate=unitCosts().rateFor;
@@ -2232,7 +2257,7 @@
               <br>Комиссия по отчёту ${rub2(r.factComm)} · прогноз ${rub2(r.commForecast)}${rate}
               <br>Логистика по отчёту ${rub2(r.factLogi)} · прогноз ${rub2(r.logi-r.factLogi)}${r.splitShipping?" · с учётом схемы":""}
               ${checking?`<br>Внутренние расходы ${rub2(r.internal)} · учтено в себестоимости ${rub2(r.cogs)}${r.noCost?" (неполная)":""}`:""}
-              ${checking&&!r.ozon&&scheme==="all"?wbProductFees(cur,r)+"<br>Реклама в заказах "+rub2(r.ads):""}
+              ${checking&&!r.ozon&&scheme==="all"?wbProductFees(cur,r,byOrder.get(r.pid))+"<br>Реклама в заказах "+rub2(r.ads):""}
               ${checking && (taxRate() || vatShare())?`<br>До выделения НДС ${rub2(r.grossTaxBase)} · НДС и налог ${rub2(r.vat+r.tax)}`:""}
               ${checking && r.linkedBase?`<br>В прогнозе по выкупам ${int(r.linkedBase)} шт. · оплата ${rub2(r.buyerPaid)} + софинансирование ${rub2(r.coPaid)}`:""}
               ${r.feeSources.size?`<br>Прогноз комиссии · ${[...r.feeSources].join(", ")}`:""}

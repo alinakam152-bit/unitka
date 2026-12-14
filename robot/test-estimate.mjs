@@ -94,3 +94,20 @@ assert.equal(ozonBase(400,0,400,1,1,null,.6,paidPart).gross,240);
 assert.equal(ozonBase(500,0,500,1,1,null,.6,[1,500,495,30]).gross,300);
 assert.equal(ozonBase(500,0,500,1,1,null,.6,[1,490,240,20]).gross,300);
 console.log("7 проверок начислений Ozon пройдены");
+const history77={orderEvidence:[],orderFinFbo:[]};
+for(const day of ["2026-11-11","2026-11-12"]){
+  history77.orderEvidence.push([day,"oz:77",0,3,3,3000,3,0,0]);
+  history77.orderFinFbo.push([day,"oz:77",3,3000,3000,1200,0,0]);
+}
+const near=rates(history77).nearby;
+assert.equal(near("oz:77","2026-11-13",2,2080,"fbo"),.4);
+assert.equal(near("oz:77","2026-11-13",2,2080,"fbs"),null);
+assert.equal(near("oz:77","2026-11-12",2,2080,"fbo"),null);
+assert.equal(near("oz:77","2026-11-13",2,2400,"fbo"),null);
+assert.equal(near("oz:77","2026-12-13",2,2080,"fbo"),null);
+const args77={qty:2,amount:2080,scheme:"fbo",rateFor:()=>null,average:400,nearby:()=>.4};
+assert.equal(forecast(args77).value,832);
+assert.equal(forecast({...args77,rateFor:()=>.5}).value,1040);
+history77.orderFinFbo[1][5]=1100;
+assert.equal(rates(history77).nearby("oz:77","2026-11-13",2,2080,"fbo"),null);
+console.log("8 проверок прогноза при смене цены пройдены");

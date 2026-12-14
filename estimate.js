@@ -51,6 +51,25 @@
       }
       return units ? {units,actual,expected,absolute} : null;
     };
+    // При изменении цены фиксированная сумма комиссии устаревает.
+    // Разрешаем только устойчивую ставку того же товара и схемы.
+    rate.nearby=(pid,date,n,sum,kind)=>{
+      if(!(n>0 && sum>0) || kind==="all")return null;
+      const price=sum/n;
+      let gross=0,fees=0,units=0,low=1,high=0;
+      const dates=new Set();
+      for(const row of samples.get(pid)||[]){
+        if(row.d>=date || row.scheme!==Number(kind==="fbs"))continue;
+        if(Date.parse(date)-Date.parse(row.d)>14*86400000)break;
+        if(Math.abs(row.price-price)>row.price*.05)continue;
+        const ratio=row.fee/row.sum;
+        low=Math.min(low,ratio);high=Math.max(high,ratio);
+        if(high-low>.0001)return null;
+        dates.add(row.d);
+        gross+=row.sum;fees+=row.fee;units+=row.n;
+      }
+      return dates.size>=2 && units>=5 ? fees/gross : null;
+    };
     rate.sameDay=(pid,date,n,sum,kind)=>{
       if(!(n>0 && sum>0)||kind==="all")return null;
       const match=samples.get(pid)?.find(r=>r.d===date && r.scheme===Number(kind==="fbs") && Math.abs(r.price-sum/n)<.005);
@@ -78,7 +97,7 @@
   }
   // Возвращаем только прогноз. Из открытого остатка по каждой схеме
   // уже вычтены подтверждённые количество и стоимость.
-  function forecast({qty,amount,scheme,fbsQty,fbsSum,evidence,fbsEvidence,rateFor,fees,prior,average,storeRate,sameDay,source}) {
+  function forecast({qty,amount,scheme,fbsQty,fbsSum,evidence,fbsEvidence,rateFor,fees,prior,average,storeRate,sameDay,nearby,source}) {
     const parts=scheme==="all" && evidence && fbsQty>=0 && fbsQty<=qty && fbsSum>=0 && fbsSum<=amount ?
       [["fbo",qty-fbsQty,amount-fbsSum],["fbs",fbsQty,fbsSum]] : [[scheme,qty,amount]];
     let value=0, fallback=false, posting=0;
@@ -108,8 +127,12 @@
         source?.(matched!=null?"начисления того же дня":prior?.[price]!=null?"предыдущий месяц":"история ставок");
         value+=sum*rate;
       }
-      else if(average!=null) {source?.("средняя комиссия в рублях");value+=n*average;}
-      else {source?.("средняя ставка");value+=sum*storeRate;fallback=true;}
+      else {
+        const stable=nearby?.(n,sum,kind);
+        if(stable>0 && stable<1){source?.("устойчивая ставка при близкой цене");value+=sum*stable;}
+        else if(average!=null) {source?.("средняя комиссия в рублях");value+=n*average;}
+        else {source?.("средняя ставка");value+=sum*storeRate;fallback=true;}
+      }
     }
     return {value,fallback,posting};
   }
