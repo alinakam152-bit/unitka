@@ -6,6 +6,7 @@ export class OrderFinance {
   constructor() {
     this.orders = new Map();
     this.charges = new Map();
+    this.acquiring = new Agg(1);
   }
   order(ref, pid, date, fbs, cancelled, price, qty = 1, cancelledBeforeShipping = false, postingRate = null) {
     if (!ref) return false;
@@ -13,6 +14,21 @@ export class OrderFinance {
     if (this.orders.has(id)) return true;
     this.orders.set(id, { pid, date, fbs, cancelled, price, qty, cancelledBeforeShipping, postingRate });
     return false;
+  }
+  recordAcquiring(ref,pid,date,amount){
+    const order=this.orders.get(JSON.stringify([String(ref).trim(),pid]));
+    if(!order || !order.date || order.date>=date || !Number.isFinite(amount))return;
+    this.acquiring.add(date,pid+"|"+order.date,{2:amount});
+  }
+  acquiringTransfers(fin){
+    const source=new Map(fin.map(r=>[r[0]+"|"+r[1],r[F.acq]]));
+    const result=[];
+    for(const [date,id,amount] of this.acquiring.rows()){
+      const [pid,ordered]=id.split("|");
+      const total=source.get(date+"|"+pid);
+      if(amount && Number.isFinite(total))result.push([date,pid,ordered,amount,total]);
+    }
+    return result;
   }
   // В отчёте по заказам и возврат, и комиссия относятся к цене продавца.
   // Финансовый отчёт по дате начисления остаётся в исходных суммах.

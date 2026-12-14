@@ -186,6 +186,7 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
     orderFin,out.finFrom,daysAgo(1,now),warnings);
   out.finTo=daysAgo(1,now);
   Object.assign(out, orderFin.result());
+  out.ozonTransfers=orderFin.acquiringTransfers(fin.rows());
   const starFees = new Map(fin.rows().filter(r=>r[1]==="*"+store.id).map(r=>[r[0],r[F.pen]]));
   out.orderOffsets=offsets.rows().map(([d,id,delta])=>[d,id,delta,starFees.get(d)??0]);
   log(out.orderOffsets.length ? "Компенсации скидок сверены с выплатами" : "Нет отдельных компенсаций скидок");
@@ -478,6 +479,7 @@ export function addOzonAccrual(fin, a, pid, star = "*", orderFin, serviceTypes =
     const v = { [F.pay]: amount };
     if (bucket === F.comp) v[F.comp] = amount; else v[bucket] = -amount;
     fin.add(d, id, v);
+    if (bucket === F.acq && ref) orderFin?.recordAcquiring?.(ref,id,d,-amount);
     if (bucket === F.logi) orderFin?.charge(ref, id, d, v);
   };
   const putService = (id, s, posting = false) => {

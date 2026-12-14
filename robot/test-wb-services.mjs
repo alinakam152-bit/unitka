@@ -80,3 +80,13 @@ for(const [date,value,type] of [["01",10,"Продажа"],["01",2,"Возвра
 const known=[["2026-11-01","wb:1",1]];
 assert.deepEqual(acq.transfers([["2026-11-03","wb:1",20]],known,2),[["2026-11-03","wb:1","2026-11-01",8,20]]);
 assert.deepEqual(acq.transfers([["2026-11-03","wb:1",21]],known,2),[]);
+const {OrderFinance}=await import("./order-fin.mjs");
+const {addOzonAccrual}=await import("./ozon.mjs");
+const {finAgg}=await import("./lib.mjs");
+const testFin=finAgg(), orders=new OrderFinance();
+orders.order("posting","o:22","2026-11-29",false,false,100);
+for(const ref of ["posting","other"])addOzonAccrual(testFin,{
+  date:"2026-12-01",accrued_category:"POSTING",unit_number:ref,total_amount:-2,
+  posting:{products:[{sku:22,delivery:{services:[{type_id:1,accrued:-2}]}}]}
+},sku=>"o:"+sku,"*o",orders);
+assert.deepEqual(orders.acquiringTransfers(testFin.rows()),[["2026-12-01","o:22","2026-11-29",2,4]]);
