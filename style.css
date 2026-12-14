@@ -884,3 +884,77 @@ table.report { border-collapse: collapse; width: 100%; min-width: 720px; }
 .lite-scroll td, .lite-scroll th { padding: 6px 10px; }
 .lite-scroll th:first-child { text-align: left; }
 .lite-scroll thead th { position: sticky; top: 0; background: #e7eef5; color: #20394c; }
+
+/* Компактная сводка и список заказов */
+main:has(.orders-heading) { max-width: 1580px; font-size: 14px; padding: 10px 14px; }
+main:has(.orders-heading) h2 { font-size: 17px; margin-block: 0; }
+main:has(.orders-heading) .panel { padding: 10px 12px; border-radius: 10px; }
+main:has(.orders-heading) .updated { margin: 5px 0; font-size: 12px; }
+.orders-heading { margin: 8px 0; }
+.orders-tabs, .orders-widget, .ord-grid { margin-bottom: 7px; }
+.orders-tabs a { padding: 5px 11px; min-height: 34px; }
+.orders-filters, .orders-scope, .ord-grid { gap: 8px; }
+.ord-visuals { min-width: 0; }
+.ord-chart { margin-bottom: 8px; }
+.ord-grid .panel > p { margin: 5px 0; font-size: 12px; line-height: 1.35; }
+.ord-kpi .kv { margin: 5px 0; }
+.ord-kpi .kv li { font-size: 13px; padding: 3px 0; line-height: 1.32; gap: 5px; align-items: center; }
+.ord-kpi .kv .delta { font-size: 11px; padding: 1px 5px; }
+.ord-kpi .metric-help { width: 16px; height: 16px; font-size: 11px; }
+.orders-kpi-hint { display: inline; margin-left: 5px; font-size: 11px; }
+#order-list { margin-top: 12px; }
+#order-list > p { margin: 4px 0; font-size: 12px; }
+.order-list-tools { margin-top: 6px; gap: 7px; }
+.order-report { font-size: 13px; min-width: 960px; line-height: 1.3; }
+.order-report td, .order-report thead th:not(:first-child) { min-width: 80px; }
+.order-report th, .order-report td { padding: 5px 7px; }
+.order-report thead th { font-size: 12px; }
+.order-product-name .small { font-size: 11.5px; line-height: 1.25; }
+.order-product-name a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.order-product-name .thumb { width: 32px; height: 36px; }
+.order-list-scroll { max-height: 78vh; }
+@media (min-width: 861px) {
+  .ord-grid { grid-template-columns: minmax(390px, 36%) minmax(0, 1fr); gap: 12px; }
+  .ord-visuals { grid-area: 1 / 2; }
+  main:has(.orders-heading) :is(.btn, .seg button, .period-calendar summary, .order-list-tools input, .order-list-tools select) { min-height: 34px; font-size: 13px; padding-block: 5px; }
+  .order-report th:first-child { width: 310px; min-width: 240px; }
+  .order-report .order-product-name .small:last-child { display: inline; }
+  .order-product-name .small:nth-of-type(1) { display: inline; margin-right: 5px; }
+}
+@media (max-width: 860px) {
+  .ord-kpi { grid-row: 1; }
+  main:has(.orders-heading) { padding: 8px; }
+  .order-list-tools input { min-height: 42px; font-size: 16px; }
+  .order-list-scheme select { min-height: 42px; }
+  .order-product-name { gap: 2px; }
+  .order-report th:first-child { width: 150px; min-width: 150px; }
+  .order-report td, .order-report th { padding: 5px; }
+  .order-product-name .small { font-size: 11px; }
+  .order-product-name .small { display: inline; margin-right: 3px; }
+  .order-product-name .icon-btn { flex-basis: 27px; width: 27px; }
+  .order-report .order-column-head { gap: 3px; }
+  .order-report thead th { font-size: 11px; }
+  .order-report td { font-size: 12px; }
+  .order-report th:first-child { width: 146px; min-width: 146px; }
+  .order-list-tools { margin-top: 4px; gap: 5px; }
+  .order-phone-totals { display: none; }
+  #order-list .order-scroll-hint { display: block; float: right; margin-top: -20px; }
+  .order-list-scroll { box-shadow: inset -9px 0 9px -10px #586675; }
+}
+.order-ad-info { color: #825314; font-size: 12px; margin: 4px 0; }
+.order-ad-info summary { cursor: pointer; }
+.orders-section { margin-bottom: 6px; }
+.orders-section h1 { font-size: 20px; margin: 3px 0; }
+main:has(.orders-heading) .lite-check { padding: 1px 9px; margin: 5px 0; font-size: 13px; }
+@media (min-width: 1280px) {
+  .orders-filters { display: flex; flex-wrap: wrap; align-items: flex-start; }
+  .orders-filters .period-range { flex: 1 1 520px; }
+  .orders-scope { flex: 1 1 auto; }
+}
+@media (max-width: 720px) {
+  .orders-actions .btn { font-size: 12px; min-height: 40px; padding: 6px 9px; }
+  .orders-heading { gap: 5px; }
+  .orders-actions { gap: 4px; flex-wrap: wrap; }
+  .orders-heading .orders-actions [data-act="orders-refresh"] { font-size: 0; }
+  .orders-heading .orders-actions [data-act="orders-refresh"]::before { content: "Обновить"; font-size: 12px; }
+}
