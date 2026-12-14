@@ -1902,6 +1902,42 @@
       }
     });
   }
+  // Сопоставление по сумме, без переноса дат или повторного вычета из прибыли.
+  function wbAdWeeks(audit,dates,fees,spend){
+    if(!audit.adHistory || !audit.promotionDays)return "";
+    const balance=new Map(),used=new Set();
+    const cents=x=>Math.round(x*100);
+    const money=x=>rub2(x/100);
+    for(const [d,amount] of [...(audit.previousWeek||[]),...audit.adHistory])
+      if(d)balance.set(d,cents(amount));
+    let incoming=0, unmatched=0;
+    const checks=dates.filter(d=>fees.get(d)).map(d=>{
+      const start=addDays(d,-7),end=addDays(d,-1);
+      const days=Array.from({length:7},(_,i)=>addDays(start,i));
+      const available=start>=dates[0] || !!audit.previousWeek;
+      const sum=days.reduce((a,k)=>a+(balance.get(k)||0),0);
+      const match=available && sum===cents(fees.get(d)) && !days.some(k=>used.has(k));
+      if(match){
+        for(const k of days){
+          used.add(k);
+          if(k<dates[0])incoming+=balance.get(k)||0;
+        }
+      } else unmatched++;
+      return `<div><b>${dm(d)} · ${rub2(fees.get(d))}</b><br>${dm(start)}–${dm(end)} · ${!available?"нет предыдущей недели":match?"суммы совпали":"с баланса "+money(sum)+" · нужна сверка"}</div>`;
+    });
+    if(!checks.length)return "";
+    const rest=dates.filter(d=>!used.has(d) && balance.get(d));
+    const remaining=rest.reduce((n,d)=>n+balance.get(d),0);
+    const byCampaign=dates.reduce((n,d)=>n+cents(spend.get(d)||0),0);
+    const byBalance=dates.reduce((n,d)=>n+(balance.get(d)||0),0);
+    const complete=!unmatched && dates.every(d=>fees.has(d)) && !audit.adHistoryError && !audit.dailyError &&
+      ![...audit.adHistory,...(audit.previousWeek||[])].some(([d,v])=>!d && v);
+    return `<details class="services-list wb-weeks" open>
+      <summary>Удержания за предыдущие 7 дней · совпало ${checks.length-unmatched} из ${checks.length}</summary>
+      ${complete?`<p>Из прошлого месяца · ${money(incoming)}<br>Без пары в этом месяце · ${money(remaining)}${rest.length?" ("+rest.map(dm).join(", ")+")":""}<br>Расходы кампаний минус списания с баланса · ${money(byCampaign-byBalance)}</p>`:""}
+      ${checks.join("")}
+      <small>Сравниваем суммы по датам. Совпадение не подтверждает связь отдельных операций.</small></details>`;
+  }
   function wbAdCalendar(st,audit,from,to) {
     if(!audit.adHistory && !audit.promotionDays)return "";
     const fees=new Map(audit.promotionDays||[]), posted=new Map(), spend=new Map();
@@ -1930,6 +1966,7 @@
       ${undated?`<br>Без даты за месяц ${rub2(undated)} · в сравнение по дням не входят`:""}
       ${audit.adHistoryError||audit.dailyError?"<br>Часть данных из предыдущей проверки.":""}
       ${!missing.length && audit.adHistory?`<br>Удержания минус списания за период · ${rub2(gap)}`:""}
+      ${wbAdWeeks(audit,dates,fees,spend)}
       <details class="wb-days" open><summary>Реклама по дням · ₽</summary>
       <div class="wb-day"><b>Дата</b><b>В прибыли</b><b>Списано</b><b>Удержано</b></div>
       ${dates.map(d=>`<div class="wb-day"><a href="#/orders?tab=check&day=${d}">${dm(d)}</a><span>${show(spend.get(d))}</span><span>${show(audit.adHistory?posted.get(d)||0:null)}</span><span>${show(fees.get(d))}</span></div>`).join("")}
