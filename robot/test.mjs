@@ -9,6 +9,7 @@ import { ozonAdStats } from "./ozon-ads.mjs";
 import { collectRecentOrders } from "./recent-orders.mjs";
 import reports from "../rnp-data.js";
 import checks from "../order-check.js";
+import { realizationRows } from "./ozon.mjs";
 
 let n = 0;
 const t = async (name, fn) => { await fn(); n++; console.log("✓", name); };
@@ -223,6 +224,15 @@ await t("Ozon: ставка от цены заказа, возврат одно�
   assert.deepEqual(r.orderFinFbo[0].slice(2), [2,600,300,69,0,1,1,0,300,1]);
   assert.deepEqual(r.orderFinFbs[0].slice(2,6), [1,500,500,260]);
   assert.deepEqual(r.orderAverages, [["demo:1",260,null,1]]);
+});
+await t("Ozon: коэффициент по закрытому месяцу вычитает возвраты и не прибавляет баллы", () => {
+  const row = { item:{sku:11}, seller_price_per_instance:500, commission_ratio:0.23,
+    delivery_commission:{quantity:3,amount:900,bank_coinvestment:30,bonus:570},
+    return_commission:{quantity:1,amount:300,bank_coinvestment:10} };
+  const [[month,id,ratio,rates]] = realizationRows([row],"2026-10",s=>"a:"+s);
+  assert.deepEqual([month,id,ratio],["2026-10","a:11",0.62]);
+  assert.ok(Math.abs(rates[50000]-0.23)<1e-8);
+  assert.deepEqual(realizationRows([{...row,seller_price_per_instance:null}],"2026-10",String),[]);
 });
 await t("Ozon: ставка отправления при отсутствии ставки в начислениях", () => {
   const links = new OrderFinance();

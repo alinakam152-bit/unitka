@@ -168,6 +168,19 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
   Object.assign(out, orderRows);
   out.orderWarnings = orderWarnings;
 
+  // Закрытые месяцы. В зашифрованном файле остаются только итоги по SKU.
+  out.orderMonths = [];
+  const [year, month] = day(now).split("-").map(Number);
+  for (let offset = 1; offset <= 3; offset++) {
+    const first = new Date(Date.UTC(year, month - 1 - offset, 1));
+    const period = first.toISOString().slice(0, 7);
+    try {
+      const report = await post("/v2/finance/realization", { year: first.getUTCFullYear(), month: first.getUTCMonth() + 1 });
+      const rows = realizationRows(report?.result?.rows ?? report?.rows, period, sku => prod.get(sku)?.pid ?? pid(sku));
+      if (!rows.length) throw Error();
+      out.orderMonths.push(...rows);
+    } catch { warnings.push("Нет данных реализации Ozon за " + period + ". Для налога используется прогноз."); }
+  }
   // 4. Начисления по дням (финансы)
   log("  начисления");
   const fin = finAgg();
@@ -365,6 +378,35 @@ export async function ozonFunnel(post, resolve, now, pause, fields = OZON_FUNNEL
 
 // Суммы у Ozon приходят то числом/строкой, то объектом {amount, currency}.
 const amt = (v) => (v && typeof v === "object" ? num(v.amount) : num(v));
+
+export function realizationRows(rows, month, resolve) {
+  const byProduct = new Map(), invalid = new Set();
+  for (const row of rows || []) {
+    if (!row.item?.sku) continue;
+    const pid = resolve(String(row.item.sku));
+    const seller = amt(row.seller_price_per_instance);
+    const item = byProduct.get(pid) || { sales: 0, base: 0, fees: new Map() };
+    for (const [part, sign] of [[row.delivery_commission, 1], [row.return_commission, -1]]) {
+      if (!part || !amt(part.quantity)) continue;
+      const qty = Math.abs(amt(part.quantity));
+      if (!(seller > 0) || part.amount == null) { invalid.add(pid); continue; }
+      item.sales += sign * seller * qty;
+      item.base += sign * (Math.abs(amt(part.amount)) + Math.abs(amt(part.bank_coinvestment)) +
+        Math.abs(amt(part.pick_up_point_coinvestment)) + Math.abs(amt(part.stars)));
+      const rate = amt(row.commission_ratio);
+      if (sign > 0 && rate > 0 && rate < 1) {
+        const key = Math.round(seller * 100);
+        const fee = item.fees.get(key) || [0,0];
+        fee[0] += qty * rate;
+        fee[1] += qty;
+        item.fees.set(key, fee);
+      }
+    }
+    byProduct.set(pid,item);
+  }
+  return [...byProduct].filter(([pid,x]) => !invalid.has(pid) && x.sales > 0 && x.base > 0)
+    .map(([pid,x]) => [month,pid,x.base / x.sales,Object.fromEntries([...x.fees].map(([p,[s,n]]) => [p,s/n]))]);
+}
 
 // Одно начисление Ozon → суммы по статьям. Ozon отдаёт расходы со знаком «−», мы храним их положительными.
 export function addOzonAccrual(fin, a, pid, star = "*", orderFin, serviceTypes = new Set(), orderAds) {

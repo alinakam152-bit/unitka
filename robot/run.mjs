@@ -45,6 +45,11 @@ async function main() {
   }
 
   const http = makeHttp(fetchImpl, log);
+  function mergeMonths(data, rows) {
+    const history = new Map((data.orderMonths || []).map(r => [r[0] + "|" + r[1], r]));
+    for (const r of rows || []) history.set(r[0] + "|" + r[1], r);
+    data.orderMonths = [...history.values()].filter(r => r[0] >= daysAgo(125, now).slice(0,7));
+  }
   if (args.includes("--ozon-links")) {
     if (!prev) throw new Error("Сначала нужен полный сбор");
     for (const st of stores.filter(s => s.mp === "ozon")) {
@@ -56,6 +61,8 @@ async function main() {
         { http, log, now: snapshot, linkedOnly: true, finDays: 60 });
       if (part.orderWarnings.length || !part.orders.length || !(part.orderFinFbo.length + part.orderFinFbs.length))
         throw new Error("Не удалось пересчитать начисления Ozon полностью");
+      mergeMonths(prev, part.orderMonths);
+      if (!part.orderMonths.length) log("Нет итогов реализации за закрытые месяцы");
       for (const field of ["orderEvidence", "orderFinFbo", "orderFinFbs", "orderAverages"]) {
         const index = field === "orderAverages" ? 0 : 1;
         prev[field] = (prev[field] || []).filter(r => !r[index].startsWith(st.id + ":")).concat(part[field]);
@@ -75,6 +82,7 @@ async function main() {
   }
   const data = { v: 1, generatedAt: now.toISOString(), demo: DEMO, stores: [], products: [], stocks: {}, orders: [], ordersFbs: [], ordH: [], orderPrices: [], orderFinFbo: [], orderFinFbs: [], orderAverages: [], fin: [], ads: [], funnel: [], orderReport: [], stockHistory: [] };
   const oldest = daysAgo(90, now);
+  mergeMonths(data, prev?.orderMonths);
   const snapshotDate = day(now);
   const history = (rows) => indexRnpRows((rows || []).filter((row) => row[0] >= oldest));
   const stockHistory = history(prev?.stockHistory);
@@ -141,6 +149,7 @@ async function main() {
     data.stores.push(meta);
     if (part) {
       data.products.push(...part.products);
+      mergeMonths(data, part.orderMonths);
       Object.assign(data.stocks, part.stocks || {});
       data.fin.push(...part.fin); data.ads.push(...part.ads);
       for (const field of [...ORDER_FIELDS, "orderFinFbo", "orderFinFbs", "orderAverages", "orderEvidence"]) {
