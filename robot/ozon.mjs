@@ -71,7 +71,10 @@ export async function collectOzonOrders(store, clientId, apiKey, { http, log, no
       const sku = String(it.sku);
       const id = prod.get(sku)?.pid ?? (recent ? byOffer.get(it.offer_id)?.pid : undefined) ?? pid(sku);
       const price = postingUnitPrice(it, p, prices);
-      if (orderFin.order(p.posting_number, id, d, fbs, cancelled, price, q, cancelled && p.cancellation?.cancelled_after_ship === false)) continue;
+      const financial = prices.get(sku);
+      const percent = num(financial?.commission_percent ?? financial?.posting_commission?.percentage);
+      if (orderFin.order(p.posting_number, id, d, fbs, cancelled, price, q,
+        cancelled && p.cancellation?.cancelled_after_ship === false, percent / 100)) continue;
       if (!cancelled && price == null) unpriced += q;
       const stage = Object.hasOwn(ORDER_STAGES, p.status) ? ORDER_STAGES[p.status] : "other";
       ord.add(d, id, hour, fbs, cancelled, price, q, postingPricePair(it, prices.get(sku)), { stage });
@@ -402,7 +405,7 @@ export function addOzonAccrual(fin, a, pid, star = "*", orderFin, serviceTypes =
         const v = { [F.rev]: sale, [sale >= 0 ? F.sold : F.ret]: q, [F.comm]: -comm, [F.pay]: sale + comm };
         fin.add(d, id, v);
         if (c.commission == null && c.sale_commission == null) delete v[F.comm];
-        const ratio = Math.abs(amt(c.commission_ratio));
+        const ratio = Math.abs(amt(c.commission_ratio ?? c.commission_percent));
         const rate = ratio > 1 ? ratio / 100 : ratio;
         const payout = c.sale_price != null && c.sale_commission != null
           ? amt(c.sale_price) + amt(c.sale_commission) + amt(c.bonus) + amt(c.coinvestment)

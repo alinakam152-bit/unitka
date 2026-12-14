@@ -7,11 +7,11 @@ export class OrderFinance {
     this.orders = new Map();
     this.charges = new Map();
   }
-  order(ref, pid, date, fbs, cancelled, price, qty = 1, cancelledBeforeShipping = false) {
+  order(ref, pid, date, fbs, cancelled, price, qty = 1, cancelledBeforeShipping = false, postingRate = null) {
     if (!ref) return false;
     const id = JSON.stringify([String(ref).trim(), pid]);
     if (this.orders.has(id)) return true;
-    this.orders.set(id, { pid, date, fbs, cancelled, price, qty, cancelledBeforeShipping });
+    this.orders.set(id, { pid, date, fbs, cancelled, price, qty, cancelledBeforeShipping, postingRate });
     return false;
   }
   // В отчёте по заказам и возврат, и комиссия относятся к цене продавца.
@@ -26,6 +26,7 @@ export class OrderFinance {
     }
     const gross = r2(order.price * ((v[F.sold] || 0) - (v[F.ret] || 0)));
     const linked = { ...v, [F.rev]: gross };
+    if (!(rate > 0 && rate <= 1)) rate = order.postingRate;
     if (rate > 0 && rate <= 1) linked[F.comm] = r2(gross * rate);
     else if (Number.isFinite(netPayout)) linked[F.comm] = r2(gross - netPayout);
     this.charge(ref, pid, date, linked);

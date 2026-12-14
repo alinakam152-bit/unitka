@@ -224,6 +224,13 @@ await t("Ozon: ставка от цены заказа, возврат одно�
   assert.deepEqual(r.orderFinFbs[0].slice(2,6), [1,500,500,260]);
   assert.deepEqual(r.orderAverages, [["demo:1",260,null,1]]);
 });
+await t("Ozon: ставка отправления при отсутствии ставки в начислениях", () => {
+  const links = new OrderFinance();
+  links.order("a", "demo:2", "2026-10-10", false, false, 300, 2, false, 0.23);
+  links.ozonSale("a", "demo:2", "2026-10-11", { [F.sold]: 2, [F.rev]: 410, [F.comm]: 2 }, 0, 408);
+  assert.equal(links.result().orderFinFbo[0][5],138);
+  assert.equal(links.result().orderAverages[0][1],69);
+});
 await t("Ozon: эквайринг, оплата за клик, хранение по справочнику", async () => {
   assert.equal(bucketOf(1), F.acq); assert.equal(bucketOf(41), F.ads); assert.equal(bucketOf(46), F.stor); assert.equal(bucketOf(10), F.comp);
   assert.equal(bucketOf(9999), F.pen);
