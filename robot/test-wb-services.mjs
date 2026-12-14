@@ -51,3 +51,7 @@ await wbDailyFees(async(url,{body})=>body.rrdId?[]:[
 ],{},"2026-11",async()=>{},dates);
 assert.deepEqual(dates,[["2026-11-02",12]]);
 console.log("Сверка списаний WB пройдена");
+assert.deepEqual(await wbAdHistory(async url=>{
+  assert.ok(url.endsWith("from=2025-12-25&to=2025-12-31"));
+  return [{updTime:"2025-12-31T12:00:00+03:00",updSum:9,paymentType:"Баланс"}];
+},{},"2026-01",true),[["2025-12-31",9,0,0]]);

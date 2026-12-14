@@ -53,6 +53,12 @@ async function main() {
     for(const st of stores.filter(s=>s.mp==="wb")){
       const auth={Authorization:env[st.token]};
       const prior=prev.wbServices?.[st.id+"|"+month];
+      const addWeek=prior?.month===month && prior.adHistory && prior.daily && prior.promotionDays && !prior.previousWeek && !prior.dailyError && !prior.adHistoryError && !prior.storageError && !prior.acceptanceError;
+      if(addWeek){
+        prior.previousWeek=await wbAdHistory(http,auth,month,true);
+        log("Получены списания WB перед началом месяца");
+        continue;
+      }
       // При первом добавлении календаря не запрашиваем повторно успешные отчёты за закрытый месяц.
       const reuse=prior?.month===month && prior.storage && prior.acceptance && !prior.storageError && !prior.acceptanceError && !prior.promotionDays;
       const report=reuse?{month,storage:prior.storage,acceptance:prior.acceptance,servicesAt:prior.checked}:await wbServices(http,auth,month,undefined,prior);
@@ -60,6 +66,12 @@ async function main() {
         report.adHistory=await wbAdHistory(http,auth,month);
         log("История списаний WB получена");
       } catch(e) {log("Нет истории списаний WB "+(Number(e.status)||"проверить формат"));}
+      if(prior?.previousWeek)report.previousWeek=prior.previousWeek;
+      else {
+        await new Promise(resolve=>setTimeout(resolve,1100));
+        try { report.previousWeek=await wbAdHistory(http,auth,month,true); }
+        catch {log("Нет списаний перед началом месяца");}
+      }
       const dates=[];
       try {
         report.daily=await wbDailyFees(http,auth,month,undefined,dates);

@@ -1,4 +1,4 @@
-import {eachDay,sleep,r2} from "./lib.mjs";
+import {eachDay,sleep,r2,daysAgo} from "./lib.mjs";
 
 const root="https://seller-analytics-api.wildberries.ru/api/v1/";
 function money(raw){
@@ -91,9 +91,10 @@ export async function wbDailyFees(http,headers,month,wait=sleep,calendar=null){
 }
 
 // Контроль списаний. Суммы без даты нельзя относить к конкретному дню.
-export async function wbAdHistory(http,headers,month){
+export async function wbAdHistory(http,headers,month,previousWeek=false){
   if(!/^20\d\d-(0[1-9]|1[012])$/.test(month))throw Error("Проверьте месяц WB");
-  const from=month+"-01",to=new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).toISOString().slice(0,10);
+  const first=new Date(month+"-01T00:00:00Z");
+  const from=previousWeek?daysAgo(7,first):month+"-01",to=previousWeek?daysAgo(1,first):new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).toISOString().slice(0,10);
   const rows=await http("https://advert-api.wildberries.ru/adv/v1/upd?from="+from+"&to="+to,{headers,empty204:true});
   if(!Array.isArray(rows))throw Error("Нет истории списаний");
   const days=new Map();
