@@ -133,3 +133,6 @@ assert.equal(acq79("wb:1","2026-11-30",800,0,new Map([["other",1]])),0);
 assert.equal(acq79("wb:1","2026-11-24",800,0,moves79),0);
 assert.equal(acq79("wb:1","2026-12-30",800,0,moves79),0);
 assert.equal(acq79("wb:2","2026-11-30",800,0,moves79),0);
+const source80={...source78,stores:[{mp:"ozon",id:"wb"}],ozonTransfers:[move]};
+assert.deepEqual(acquiringMoves(source80,2),check78);
+assert.equal(acquiringMoves({...source80,fin:[["2026-12-01","wb:2",12.26]]},2).size,0);

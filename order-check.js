@@ -169,15 +169,15 @@
   // Обе стороны переноса проверяются до выбора периода. Суммы в копейках.
   function acquiringMoves(data,index) {
     const moves=new Map();
-    if(!data.wbTransfers?.length)return moves;
+    if(!data.wbTransfers?.length && !data.ozonTransfers?.length)return moves;
     const source=new Map(data.fin.map(row=>[row[0]+"|"+row[1],cents(row[index]||0)]));
     const orders=new Set(data.orders.filter(r=>r[2]>0).map(r=>r[0]+"|"+r[1]));
-    const wb=new Set(data.stores.filter(st=>st.mp==="wb").map(st=>st.id));
+    const stores=new Map(data.stores.map(st=>[st.id,st.mp]));
     const seen=new Set();
     function add(id,amount){moves.set(id,(moves.get(id)||0)+amount);}
-    for(const [date,pid,ordered,amount,expected] of data.wbTransfers) {
+    for(const [market,rows] of [["wb",data.wbTransfers],["ozon",data.ozonTransfers]]) for(const [date,pid,ordered,amount,expected] of rows||[]) {
       const from=date+"|"+pid,to=ordered+"|"+pid,key=from+"|"+ordered;
-      if(!wb.has(pid.split(":")[0]) || !orders.has(to) || date<=ordered ||
+      if(stores.get(pid.split(":")[0])!==market || !orders.has(to) || date<=ordered ||
          !Number.isFinite(amount) || source.get(from)!==cents(expected) || seen.has(key))continue;
       seen.add(key);
       add(from,-cents(amount)); add(to,cents(amount));

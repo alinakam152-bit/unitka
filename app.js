@@ -168,7 +168,7 @@
     const today = dayStr(new Date(D.generatedAt));
     const finTos = D.stores.filter((s) => s.finTo).map((s) => s.finTo).sort();
     const minOf = (rows) => rows.reduce((m, r) => (r[0] < m ? r[0] : m), today);
-    IX = { acquiring:window.UnitkaOrderCheck.acquiringMoves(D,F.acq), prod, stores, today, finTo: finTos[0] || addDays(today, -1), finToMax: finTos[finTos.length - 1] || addDays(today, -1), ordMin: minOf(D.orders), finMin: minOf(D.fin) };
+    IX = { acquiring:window.UnitkaOrderCheck.acquiringMoves(D,F.acq), wbLinked:new Set((D.wbTransfers||[]).map(r=>storeOf(r[1]))), prod, stores, today, finTo: finTos[0] || addDays(today, -1), finToMax: finTos[finTos.length - 1] || addDays(today, -1), ordMin: minOf(D.orders), finMin: minOf(D.fin) };
     if (!keepSelection) {
       RANGE.ord = null; RANGE.fin = null; RANGE.report = null; RANGE.finance = null; RANGE.analyticsSummary = null; RANGE.analyticsAds = null;
       DAY.home = null; DAY.fin = null; UNIT = null;
@@ -1285,7 +1285,7 @@
       rateFor:(n,total,kind)=>U.rateFor(pid,o.date,n,total,kind,ozon),
       average:estimate?.comm,storeRate:pick("commR")
     });
-    const acqForecast=ozon || o.unpriced || ret || !missingCommission ? 0 :
+    const acqForecast=ozon || !IX.wbLinked.has(storeOf(pid)) || o.unpriced || ret || !missingCommission ? 0 :
       U.rateFor.acquiring(pid,o.date,openAmount,commQty || factComm,IX.acquiring);
     const comm = factComm + projected.value + acqForecast;
     const openFbs=(fbs?.qty??0)-(fbs?.cq??0)-(fbsEvidence?.[3]??0);
@@ -1533,7 +1533,7 @@
     comm: "По связанным продажам берём начисления. Прогноз рассчитываем отдельно для FBO и FBS. На Ozon сначала смотрим закрытый месяц заказа и цену товара, затем ставки отправлений, начисления за тот же день по той же схеме и средней цене, затем прошлый месяц. Затем для WB и Ozon проверяем фактическую ставку за предыдущие 28 дней от 3 шт. На Ozon нужна та же средняя цена, на WB допускаем отклонение до 10%. Если точной цены нет, на Ozon проверяем устойчивую ставку по той же схеме за 14 дней при отличии цены до 5%, от двух дней и пяти штук. Дальше используем среднее по выкупам или долю комиссии из отчётов. До первых начислений WB прогноз комиссии включает оценку эквайринга по этому товару за предыдущие 28 дней от пяти продаж.",
     logi: "Доставка и возврат конкретных заказов. К начислениям добавляем прогноз только на оставшиеся штуки. Для товаров с обеими схемами считаем отдельно FBO и FBS по предыдущим 28 дням без отмен и возвратов, от 3 шт. на схему. Иначе используем среднее по последним выкупам или по финансовому отчёту.",
     ads: "Показатели включают весь подтверждённый расход. В таблице Ozon расход дня относится к заказам SKU. WB делит расход дня поровну между размерами карточки. Если известны размеры не всех заказов, используется оценка по штукам.",
-    internal: "Начисления из отчётов за выбранные даты. Сюда входят кросс-докинг, непредвиденная логистика, хранение, приёмка, утилизация, подписки, эквайринг, штрафы и другие услуги. Подтверждённый эквайринг WB по связанным заказам относится к дате заказа. Начисления без артикула входят в итог магазина.",
+    internal: "Начисления из отчётов за выбранные даты. Сюда входят кросс-докинг, непредвиденная логистика, хранение, приёмка, утилизация, подписки, эквайринг, штрафы и другие услуги. Подтверждённый эквайринг WB и Ozon по связанным заказам относится к дате заказа. Начисления без артикула входят в итог магазина.",
     comp: "Компенсации и прочие возмещения, полученные от маркетплейса по данным отчётов.",
     cogs: "Себестоимость одной штуки из настроек × количество штук с учётом известных возвратов.",
     ownCosts: "Ваши затраты на штуку из настроек, например упаковка или фулфилмент.",
@@ -2010,7 +2010,7 @@
     }
     return byProduct;
   }
-  function wbProductFees(cur,r,matched) {
+  function productFees(cur,r,matched) {
     const parts=cur.internalByProduct.get(r.pid);
     const names=["Хранение","Приёмка","Штрафы и удержания","Эквайринг","Прочая логистика"];
     const lines=(parts||[]).flatMap((v,i)=>Math.abs(v)>=.005?[names[i]+" "+rub2(v)]:[]);
@@ -2265,7 +2265,7 @@
               const total=amounts.reduce((a,b)=>a+b,0);
               return `<div><b>${esc(st.name)} · ${rub2(total)}</b><br>По заказам ${rub2(total-separate)} · отдельно ${rub2(separate)}${amounts.map((v,i)=>Math.abs(v)>=.005?`<br>${names[i]} · ${rub2(v)}`:"").join("")}</div>`;
             }).join("")}
-            <div><b>Всего эквайринг · ${rub2([...cur.internalByStore.values()].reduce((v,a)=>v+a[3],0))}</b><br>${cur.acquiringShift.size?`По WB подтверждённый эквайринг отнесён к дате заказа. Изменение за период · ${rub2([...cur.acquiringShift.values()].reduce((a,b)=>a+b,0))}. В финансах сохранена дата операции.`:"По дате начисления, включая расходы без артикула."} Эти суммы уже учтены в прибыли.</div></details>`:""}
+            <div><b>Всего эквайринг · ${rub2([...cur.internalByStore.values()].reduce((v,a)=>v+a[3],0))}</b><br>${cur.acquiringShift.size?`Связанный эквайринг WB и Ozon отнесён к дате заказа. Изменение за период · ${rub2([...cur.acquiringShift.values()].reduce((a,b)=>a+b,0))}. В финансах сохранена дата операции.`:"По дате начисления, включая расходы без артикула."} Эти суммы уже учтены в прибыли.</div></details>`:""}
           <details class="fees60"${checking?" open":""}><summary>Комиссии и отмены по артикулам</summary>
           ${[...rows].sort((a,b)=>b.commForecast-a.commForecast).map(r=>{
             const p=orderProduct(r.pid), open=r.sum-r.commSum, test=feeChecks[r.ozon?"ozon":"wb"].get(r.pid);
@@ -2277,7 +2277,7 @@
               ${r.acqForecast?`<br>В прогноз комиссии входит эквайринг WB · ${rub2(r.acqForecast)}`:""}
               <br>Логистика по отчёту ${rub2(r.factLogi)} · прогноз ${rub2(r.logi-r.factLogi)}${r.splitShipping?" · с учётом схемы":""}
               ${checking?`<br>Внутренние расходы ${rub2(r.internal)} · учтено в себестоимости ${rub2(r.cogs)}${r.noCost?" (неполная)":""}`:""}
-              ${checking&&!r.ozon&&scheme==="all"?wbProductFees(cur,r,byOrder.get(r.pid))+"<br>Реклама в заказах "+rub2(r.ads):""}
+              ${checking&&scheme==="all"?productFees(cur,r,r.ozon?null:byOrder.get(r.pid))+(r.ozon?"":"<br>Реклама в заказах "+rub2(r.ads)):""}
               ${checking && (taxRate() || vatShare())?`<br>До выделения НДС ${rub2(r.grossTaxBase)} · НДС и налог ${rub2(r.vat+r.tax)}`:""}
               ${checking && r.linkedBase?`<br>В прогнозе по выкупам ${int(r.linkedBase)} шт. · оплата ${rub2(r.buyerPaid)} + софинансирование ${rub2(r.coPaid)}`:""}
               ${r.feeSources.size?`<br>Прогноз комиссии · ${[...r.feeSources].join(", ")}`:""}
