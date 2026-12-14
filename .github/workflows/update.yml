@@ -7,6 +7,10 @@ on:
     - cron: "20 2-18/2 * * *"   # заказы каждые два часа, с 07:20 до 23:20 по Екатеринбургу
   workflow_dispatch:
     inputs:
+      realization_only:
+        description: "Обновить только закрытые месяцы Ozon"
+        type: boolean
+        default: false
       ozon_links:
         description: "Пересчитать только начисления по заказам Ozon"
         type: boolean
@@ -50,7 +54,9 @@ jobs:
           OZON_MANGUSTIN_PERFORMANCE_CLIENT_ID: ${{ secrets.OZON_MANGUSTIN_PERFORMANCE_CLIENT_ID }}
           OZON_MANGUSTIN_PERFORMANCE_CLIENT_SECRET: ${{ secrets.OZON_MANGUSTIN_PERFORMANCE_CLIENT_SECRET }}
         run: |
-          if [ "${{ inputs.ozon_links == true }}" = "true" ]; then
+          if [ "${{ inputs.realization_only == true }}" = "true" ]; then
+            node robot/run.mjs --realization-only
+          elif [ "${{ inputs.ozon_links == true }}" = "true" ]; then
             node robot/run.mjs --ozon-links
           elif [ "$ORDERS_ONLY" = "true" ]; then
             node robot/run.mjs --orders-only

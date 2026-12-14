@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { day, daysAgo, makeHttp } from "./lib.mjs";
 import reports from "../rnp-data.js";
 import { collectWB } from "./wb.mjs";
-import { collectOzon } from "./ozon.mjs";
+import { collectOzon, realizationMonth } from "./ozon.mjs";
 import { collectRecentOrders, isOrderError, ORDER_FIELDS } from "./recent-orders.mjs";
 import { encrypt, decrypt } from "./crypto.mjs";
 const { indexRnpRows } = reports;
@@ -49,6 +49,21 @@ async function main() {
     const history = new Map((data.orderMonths || []).map(r => [r[0] + "|" + r[1], r]));
     for (const r of rows || []) history.set(r[0] + "|" + r[1], r);
     data.orderMonths = [...history.values()].filter(r => r[0] >= daysAgo(125, now).slice(0,7));
+  }
+  if (args.includes("--realization-only")) {
+    if (!prev) throw Error("Сначала нужен полный сбор");
+    const month = day(new Date(Date.parse(day(now).slice(0,7) + "-01") - 86400000)).slice(0,7);
+    for (const st of stores.filter(s => s.mp === "ozon")) {
+      const headers = { "Client-Id": env[st.clientId], "Api-Key": env[st.apiKey] };
+      const post = (path, body) => http("https://api-seller.ozon.ru" + path, { method:"POST", headers, body });
+      const skus = new Map(prev.products.filter(p=>p.store===st.id).map(p=>[String(p.sku),p.pid]));
+      const rows = await realizationMonth(post, month, sku=>skus.get(sku) || st.id+":"+sku, fetchImpl, log);
+      if (!rows.length) throw Error("Нет подтверждённых строк за последний закрытый месяц");
+      mergeMonths(prev, rows);
+    }
+    prev.generatedAt = now.toISOString();
+    writeFileSync(encPath, await encrypt(prev, phrase));
+    return;
   }
   if (args.includes("--ozon-links")) {
     if (!prev) throw new Error("Сначала нужен полный сбор");

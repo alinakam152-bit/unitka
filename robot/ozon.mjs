@@ -175,8 +175,7 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
     const first = new Date(Date.UTC(year, month - 1 - offset, 1));
     const period = first.toISOString().slice(0, 7);
     try {
-      const report = await post("/v2/finance/realization", { year: first.getUTCFullYear(), month: first.getUTCMonth() + 1 });
-      const rows = realizationRows(report?.result?.rows ?? report?.rows, period, sku => prod.get(sku)?.pid ?? pid(sku));
+      const rows = await realizationMonth(post, period, sku => prod.get(sku)?.pid ?? pid(sku), fetchFile);
       if (!rows.length) throw Error();
       out.orderMonths.push(...rows);
     } catch { warnings.push("Нет данных реализации Ozon за " + period + ". Для налога используется прогноз."); }
@@ -378,6 +377,53 @@ export async function ozonFunnel(post, resolve, now, pause, fields = OZON_FUNNEL
 
 // Суммы у Ozon приходят то числом/строкой, то объектом {amount, currency}.
 const amt = (v) => (v && typeof v === "object" ? num(v.amount) : num(v));
+
+export async function realizationMonth(post, period, resolve, fetchFile, log = () => {}) {
+  const [year, month] = period.split("-").map(Number);
+  if (period < "2026-11") {
+    const report = await post("/v2/finance/realization", { year, month });
+    return realizationRows(report?.result?.rows ?? report?.rows, period, resolve);
+  }
+  const path = "/v1/report/finance/realization/";
+  // В журнал попадают только названия полей схемы, без значений и ссылок.
+  const keys = obj => Object.keys(obj || {}).filter(k=>/^[a-z_]{1,42}$/.test(k)).join(",");
+  const request = async (endpoint, body) => {
+    try { return await post(path + endpoint, body); }
+    catch(e) {
+      const fields = String(e.message).match(/(?:invalid |required field |field )([A-Za-z_]{1,45})/gi) || [];
+      throw Error("Отчёт Ozon " + endpoint + ": HTTP " + (e.status || "—") + " " + fields.join(","));
+    }
+  };
+  const result = await request("list", { year, month });
+  const list = result.result ?? result;
+  const docs = Array.isArray(list) ? list : list.reports ?? list.items ?? list.report_numbers ?? list.numbers;
+  log("Схема списка " + keys(list) + " / " + keys(docs?.[0]));
+  if (!Array.isArray(docs) || list.has_next || list.has_more) throw Error("Неполный список реализации");
+  const rows = [];
+  for (const doc of docs) {
+    const number = doc.report_number ?? doc.number ?? (typeof doc === "object" ? null : doc);
+    if (!number) throw Error("Отсутствует номер");
+    const created = await request("number/create",{report_number:number});
+    const code = created.result?.code ?? created.code;
+    if (!code) throw Error("Нет идентификатора отчёта " + keys(created.result || created));
+    for (let i=0; i<10; i++) {
+      await sleep(3000);
+      const res = await post("/v1/report/info", {code});
+      const info = res.result ?? res;
+      if (!info.file && i < 9 && ["waiting","processing"].includes(info.status)) continue;
+      if (!info.file) throw Error("Отчёт не готов");
+      const data = await readOzonReportFile(fetchFile, info.file);
+      if (data.startsWith("PK")) throw Error("Реализация в формате XLSX");
+      if (!/^[\s]*[\[{]/.test(data)) throw Error("Реализация в формате таблицы");
+      const parsed = JSON.parse(data);
+      const lines = parsed.result?.rows ?? parsed.rows ?? parsed;
+      if (!Array.isArray(lines)) throw Error("Нет строк реализации " + keys(parsed));
+      rows.push(...lines);
+      break;
+    }
+  }
+  return realizationRows(rows,period,resolve);
+}
 
 export function realizationRows(rows, month, resolve) {
   const byProduct = new Map(), invalid = new Set();
