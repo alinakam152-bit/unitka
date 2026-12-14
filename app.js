@@ -414,7 +414,7 @@
     try {
       const data = await decrypt(await fetchEnc(), phrase);
       if (D !== current || page!==location.hash || (!button && !canAutoUpdate())) return;
-      const latest=s=>Math.max(Date.parse(s.ordersGeneratedAt)||0,Date.parse(s.generatedAt)||0);
+      const latest=s=>Math.max(Date.parse(s.servicesGeneratedAt)||0,Date.parse(s.ordersGeneratedAt)||0,Date.parse(s.generatedAt)||0);
       if (latest(data) > latest(current)) {
         setData(data, true);
         render();
@@ -1868,6 +1868,40 @@
       }
     });
   }
+  function wbServicesPanel(cur,shops,from,to) {
+    const month=from.slice(0,7);
+    if(from!==month+"-01" || addDays(to,1)!==window.UnitkaPeriods.shift(month,1)+"-01")return "";
+    return shops.filter(st=>st.mp==="wb").map(st=>{
+      const audit=D.wbServices?.[st.id+"|"+month];
+      if(!audit)return "";
+      const totals=cur.internalByStore.get(st.id)||[];
+      const items=new Map();
+      const lines=[["storage","Хранение"],["acceptance","Приёмка"]].map(([key,title],i)=>{
+        const rows=audit[key];
+        if(!Array.isArray(rows))return `<div>${title} · отчёт не получен</div>`;
+        let sum=0;
+        for(const [sku,value] of rows){
+          sum+=value;
+          const values=items.get(sku)||[null,null];
+          values[i]=value;
+          items.set(sku,values);
+        }
+        const charged=totals[i]||0;
+        const diff=(Math.round(sum*100)-Math.round(charged*100))/100;
+        return `<div><b>${title} · ${rub2(sum)}</b>${audit[key+"Error"]?" · предыдущая выгрузка":""}<br>В реализации ${rub2(charged)} · разница ${rub2(diff)}</div>`;
+      });
+      const entries=[...items].sort((a,b)=>Math.max(...b[1].map(Math.abs))-Math.max(...a[1].map(Math.abs)));
+      return `<section class="services72"><b>Услуги WB · ${esc(st.name)}</b>
+        ${lines.join("")}
+        <div class="muted small">Сравнение за месяц. В прибыли учтён отчёт о реализации. Отдельные отчёты WB показаны для сверки, даты начислений могут отличаться.</div>
+        ${entries.length?`<details class="services-list" open><summary>По артикулам WB · ${int(entries.length)}</summary>
+        ${entries.map(([sku,[storage,acceptance]])=>{
+          const p=orderProduct(st.id+":"+sku);
+          return `<div><b>${sku==="0"?"Без артикула":esc(sku)+(p.offerId?" · "+esc(p.offerId):"")}</b>
+            <br>Хранение ${storage==null?"—":rub2(storage)} · приёмка ${acceptance==null?"—":rub2(acceptance)}</div>`;
+        }).join("")}</details>`:""}</section>`;
+    }).join("");
+  }
   function gapReport(gaps) {
     if(!gaps.size)return "";
     const items=[...gaps].map(([pid,dates])=>{
@@ -2035,6 +2069,7 @@
             База налога ${rub2(T.taxBase)} · налог ${rub2(T.tax)}
             ${T.linkedBase?`<br>Ozon · по начислениям за ${int(T.linkedBase)} шт. · оплата ${rub2(T.buyerPaid)} + софинансирование ${rub2(T.coPaid)}`:""}
             ${T.pendingBase>0?`<br>Ozon · прогноз 80% от ${rub2(T.pendingBase)} = ${rub2(.8*T.pendingBase)} до выделения НДС`:""}</p>`:""}
+          ${checking && scheme==="all"?wbServicesPanel(cur,shops,from,to):""}
           ${checking && scheme==="all" ? `<details class="cost-breakdown"><summary>Внутренние расходы · ${rub2(T.internal)}</summary>
             <div>По заказам · ${rub2(cur.rows.reduce((a,r)=>a+r.internal,0))}<br>По магазинам отдельно · ${rub2([...cur.storeAdjustments.values()].reduce((a,r)=>a+r.internal,0))}</div>
             ${shops.map(st=>{

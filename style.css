@@ -1079,3 +1079,7 @@ main:has(.orders-heading) .lite-check { padding: 1px 9px; margin: 5px 0; font-si
 .gap70[open] {max-height:300px; overflow:auto}
 .gap70 div {padding:6px 0; border-top:1px solid #efd398}
 @media(max-width:700px){.dates52 .date-grid button{height:34px}.dates52 .date-head{margin-bottom:4px}.dates52 .date-layout{margin:6px 0}}
+.services72 {padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin:10px 0;overflow-wrap:anywhere}
+.services72>div {margin-top:7px}
+.services-list[open] {max-height:220px;overflow:auto}
+.services-list>div {padding:5px 0;border-top:1px solid var(--line);font-size:12px}
