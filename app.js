@@ -442,6 +442,7 @@
   ];
   const FINANCE_LINKS = [
     ["summary", "#/finance/summary", "Сводка"],
+    ["history", "#/finance/history", "История"],
     ["report", "#/report", "Отчёт маркетплейса"],
     ["journal", "#/finance/operations", "Расходы и доходы"],
     ["finance", "#/finance", "PnL · Прибыли и убытки"],
@@ -489,16 +490,10 @@
     return `<form class="period-range" data-period-range="${kind}" aria-label="Выбор периода">
       ${quickDays(from, to)}
       ${presets ? `<div class="orders-presets">${presets}</div>` : ""}
-      <details class="period-calendar">
-        <summary>Период <span class="muted small">${from === to ? dmy(from) : `${dmy(from)} — ${dmy(to)}`}</span></summary>
-        ${presets ? `<div class="orders-presets-mobile">${presets}</div>` : ""}
-        <div class="period-fields">
-          <label class="field">Начало периода<input name="from" type="date" value="${from}" min="${earliest}" max="${today}" required></label>
-          <label class="field">Конец периода<input name="to" type="date" value="${to}" min="${earliest}" max="${today}" required></label>
-          <button type="submit" class="btn primary">Применить</button>
-          <p class="rnp-range-error small" role="alert" hidden>Начало периода должно быть раньше конца или совпадать с ним.</p>
-        </div>
-      </details>
+      <button type="button" class="period-calendar btn" data-calendar aria-haspopup="dialog">Период · ${from === to ? dmy(from) : dmy(from)+" → "+dmy(to)} ▾</button>
+      <input type="hidden" name="from" min="${earliest}" max="${today}" value="${from}">
+      <input type="hidden" name="to" value="${to}">
+      <span role="alert" hidden>Проверьте границы периода</span>
     </form>`;
   }
   function customPeriod(kind) {
@@ -2025,7 +2020,49 @@
     const net = (m) => operating(m) - m.t.vat - m.t.tax;
     return { cols, total, months, totals, gross, operating, net };
   }
+  async function renderArchive() {
+    app.innerHTML = sectionHeading("finance","history")+demoNote()+
+      '<section class="panel history52"><div id="archive-body">Открываю историю…</div></section>';
+    const el = app.querySelector("#archive-body");
+    if (D.demo) {
+      el.textContent = "Архив доступен после открытия данных магазинов.";
+      return;
+    }
+    const initial = route().q.get("period")?.split(",");
+    const show = data => window.UnitkaHistory.history(el,data,initial);
+    try {
+      const res = await fetch("history.enc", {cache:"no-store"});
+      if (!res.ok) throw Error();
+      show(await decrypt(await res.text(), sessionPhrase));
+      return;
+    } catch {
+      el.textContent = "Не удалось открыть архив. Проверьте подключение или откройте локальную копию.";
+    }
+    const file = document.createElement("input");
+    file.type="file"; file.accept=".json,.enc"; file.setAttribute("aria-label","Открыть архив");
+    el.append(file);
+    file.onchange = async () => {
+      const f=file.files[0];
+      if (!f || !sessionPhrase) return;
+      try {
+        const text=await f.text();
+        if (f.name.endsWith(".enc")) return show(await decrypt(text,sessionPhrase));
+        const data=window.UnitkaHistory.validate(JSON.parse(text));
+        const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12)), iter=310000;
+        const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(sessionPhrase.normalize("NFC")),"PBKDF2",false,["deriveKey"]);
+        const key=await crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:iter,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["encrypt"]);
+        const packed=await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
+        const encode=bytes=>btoa(Array.from(bytes,c=>String.fromCharCode(c)).join(""));
+        const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,packed);
+        const archive=JSON.stringify({v:1,iter,salt:encode(salt),iv:encode(iv),data:encode(new Uint8Array(cipher))});
+        if (!el.isConnected || await decrypt(archive,sessionPhrase).then(obj=>JSON.stringify(obj)!==JSON.stringify(data))) throw Error();
+        show(data);
+        download("unitka-history.enc",archive,"application/octet-stream");
+      } catch {toast("Не удалось прочитать архив");}
+    };
+  }
   function renderFinance(parts) {
+    if (parts[1] === "history") return renderArchive();
     const ledgerField = D.demo ? "demoLedger" : "ledger";
     const ledger = state[ledgerField];
     const visible = ledger.filter((op) => state.view.stores === "all" || state.view.stores === op.store);

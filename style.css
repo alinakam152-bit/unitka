@@ -958,3 +958,68 @@ main:has(.orders-heading) .lite-check { padding: 1px 9px; margin: 5px 0; font-si
   .orders-heading .orders-actions [data-act="orders-refresh"] { font-size: 0; }
   .orders-heading .orders-actions [data-act="orders-refresh"]::before { content: "Обновить"; font-size: 12px; }
 }
+
+/* Периоды и архив */
+.period-range button.period-calendar {white-space:normal; font-size:13px; padding:7px; min-height:36px}
+.dates52 {border:0; border-radius:18px; padding:16px; background:white; color:var(--ink); width:min(780px,96vw); max-height:94dvh; box-shadow:0 12px 64px #16263738; font:14px var(--text)}
+.dates52::backdrop {background:#142c4055}
+.dates52 header,.dates52 footer,.date-head,.history-top,.history-filter,.history-tools,.history-years {display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+.dates52 header,.history-top {justify-content:space-between}
+.dates52 :is(button,select),.history52 :is(button,select) {border:0; color:var(--ink); padding:7px 10px; font:inherit; font-weight:500; cursor:pointer; border-radius:8px; background:var(--sheet); min-height:34px}
+.dates52 header button {font-size:23px; line-height:1; min-width:38px}
+.dates52 :disabled,.history52 :disabled {opacity:.35; cursor:default}
+.date-layout {display:grid; grid-template-columns:145px 1fr 1fr; gap:14px; margin:14px 0}
+.date-layout aside {display:grid; gap:2px; font-size:13px}
+.date-layout aside button {text-align:left; background:white}
+.date-head {justify-content:center; margin-bottom:8px}
+.date-grid {display:grid; grid-template-columns:repeat(7,1fr); gap:3px 0; text-align:center}
+.date-grid b,.dates52 footer span,.history-top span {font-size:12px; color:var(--ink-2); padding:5px 0}
+.date-grid button {background:white; padding:0; height:36px; font-variant-numeric:tabular-nums}
+.date-grid .today {box-shadow:inset 0 0 0 1px var(--accent)}
+.date-grid .between,.dates52 button:enabled:hover,.history52 button:enabled:hover {background:var(--accent-soft); color:var(--accent)}
+.date-grid .between {border-radius:0}
+.dates52 button[aria-pressed=true],.dates52 button[data-apply],.history52 button[aria-pressed=true] {background:var(--accent); color:white}
+.dates52 footer {border-top:1px solid var(--line); padding-top:10px; justify-content:end}
+.dates52 footer span {margin-right:auto}
+.dates52 a {font-size:13px; display:inline-block; margin-top:10px; color:var(--accent)}
+.history52 {font-size:14px; min-width:0}
+.history-top h2 {margin:0}
+.history-years,.history-tools {margin:12px 0}
+.history52 :is(button,select) {border:1px solid var(--line); background:white; font-size:13px}
+.history52 fieldset {border:1px solid var(--line); border-radius:12px; display:flex; gap:8px; min-width:0; padding:9px; margin:0; flex:1 1 330px}
+.history52 legend {font-weight:600; padding:0 6px}
+.history52 label {min-width:0; flex:1; font-size:12px; color:var(--ink-2)}
+.history52 select {display:block; width:100%; margin-top:3px; padding:6px 2px}
+.history-warn {background:var(--warn-soft); padding:8px 12px; border-radius:8px; margin:6px 0; font-size:13px}
+.history-table {overflow:auto; margin:12px 0; border:1px solid var(--line); border-radius:12px}
+.history-table table {width:100%; border-collapse:separate; border-spacing:0; font-size:13px; font-variant-numeric:tabular-nums}
+.history-table :is(td,th) {text-align:right; padding:9px 12px; white-space:nowrap; border-bottom:1px solid var(--line)}
+.history-table th:first-child {text-align:left; position:sticky; left:0; background:var(--sheet); max-width:180px; white-space:normal}
+.history-table thead th,.history-table thead th:first-child {background:var(--accent-soft); color:var(--accent)}
+.history-table td:nth-child(2) {font-weight:600}
+.history-table button[data-one] {border:none; padding:0; min-height:25px; background:none; color:var(--accent)}
+@media(max-width:700px) {
+  .dates52 {padding:12px; font-size:13px; width:min(96vw,420px)}
+  .date-layout {display:block; margin:10px 0}
+  .date-layout aside {grid-template-columns:repeat(3,1fr); margin-bottom:10px; font-size:11px}
+  .date-layout aside button {text-align:center; padding:4px 1px; background:var(--sheet)}
+  .dates52 footer span {width:100%; padding:0}
+  .dates52 footer button {flex:1}
+  .history52.panel {padding:10px}
+  .history-table :is(th,td) {padding:8px 6px; font-size:12px}
+  .history-table th:first-child {max-width:102px; min-width:89px}
+  .history-years {gap:4px}
+  .history52 button {padding:6px}
+}
+.dates52 .date-head select {width:auto; min-width:0}
+.dates52 .to-archive {color:var(--accent)}
+@media(max-width:600px) {
+  .comparison table,.comparison tbody {display:block}
+  .comparison thead {display:none}
+  .comparison tr {display:grid; grid-template-columns:1fr 1fr; border-bottom:1px solid var(--line); padding:7px; gap:4px}
+  .comparison tr th:first-child {grid-column:span 2; max-width:none; padding:0; border:0}
+  .comparison td {border:0; padding:2px 0; text-align:left; font-size:13px}
+  .comparison td:before {display:block; content:attr(data-label); font-size:11px; font-weight:400; color:var(--ink-2)}
+  .comparison td:last-child {grid-column:span 2; color:var(--accent)}
+  .comparison td:last-child:before {display:inline; margin-right:8px}
+}

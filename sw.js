@@ -1,18 +1,20 @@
 /* Юнитка — service worker: приложение открывается без интернета.
    ВАЖНО: при КАЖДОЙ выкладке повышай VERSION (v1 → v2 → v3 ...),
    иначе телефон будет показывать старую версию. */
-const VERSION = "v51";
+const VERSION = "v52";
 const CACHE = "unitka-" + VERSION;
 
 // Файлы приложения — ровно так, как они подключены в index.html
 const APP_FILES = [
   "./",
   "index.html",
-  "style.css?v=32",
+  "style.css?v=33",
   "demo-data.js?v=17",
   "orders-xlsx.js?v=1",
   "order-check.js?v=1",
-  "app.js?v=38",
+  "periods.js?v=1",
+  "history.js?v=1",
+  "app.js?v=39",
   "finance-data.js?v=1",
   "rnp-data.js?v=17",
   "manifest.webmanifest",
@@ -50,7 +52,7 @@ self.addEventListener("fetch", (e) => {
   }
 
   // 2) Данные data.enc и открытые data.json: сначала интернет, без сети — последние сохранённые
-  const dataFile = ["data.enc", "data.json"].find((n) => url.pathname.endsWith("/" + n));
+  const dataFile = ["data.enc", "data.json", "history.enc"].find((n) => url.pathname.endsWith("/" + n));
   if (same && dataFile) {
     e.respondWith(
       fetch(req).then((res) => { if (res.ok) putCopy(dataFile, res); return res; })
