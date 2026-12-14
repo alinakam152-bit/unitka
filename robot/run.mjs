@@ -1,3 +1,4 @@
+import {syncCancellations} from "./ozon-review.mjs";
 // Ночной робот Юнитки.
 //   node robot/run.mjs            — настоящие данные: ключи берутся из переменных окружения (GitHub Secrets)
 //   node robot/run.mjs --demo     — выдуманный магазин (подменный API), пишет demo-data.js
@@ -165,12 +166,16 @@ async function main() {
     for (const st of stores.filter(s => s.mp === "ozon")) {
       const meta = prev.stores.find(s => s.id === st.id);
       if (!meta?.ordersUpdatedAt || !env[st.clientId] || !env[st.apiKey]) throw new Error("Нет исходных данных Ozon");
-      // Повторяем окно последнего сбора, не меняя заказы и начисления по дате операции.
+      // Проверяем отмены в том же окне, что и начисления.
       const snapshot = new Date(meta.ordersUpdatedAt);
       const part = await collectOzon(st, env[st.clientId], env[st.apiKey],
         { http, log, now: snapshot, linkedOnly: true, finDays: 60 });
       if (part.orderWarnings.length || !part.orders.length || !(part.orderFinFbo.length + part.orderFinFbs.length))
         throw new Error("Не удалось пересчитать начисления Ozon полностью");
+      const changed=syncCancellations(prev,part,st.id,ORDER_FIELDS,day(snapshot));
+      log(changed?"Уточнены отмены Ozon":"Без изменений отмен Ozon");
+      prev.ozonReview=(prev.ozonReview||[]).filter(r=>!(r[1].startsWith(st.id+":") || r[1]==="*"+st.id) || r[0]<part.finFrom).concat(part.ozonReview||[]);
+      meta.ozonReviewAt=now.toISOString();
       prev.ozonTransfers=(prev.ozonTransfers||[]).filter(r=>!r[1].startsWith(st.id+":") || r[0]<part.finFrom).concat(part.ozonTransfers||[]);
       log(part.ozonTransfers?.length?"Эквайринг связан с отправлениями Ozon":"Нет переносов эквайринга Ozon");
       prev.orderOffsets=(prev.orderOffsets || []).filter(r=>r[1]!=="*"+st.id || r[0]<part.finFrom).concat(part.orderOffsets || []);
@@ -264,7 +269,7 @@ async function main() {
       mergeMonths(data, part.orderMonths);
       Object.assign(data.stocks, part.stocks || {});
       data.fin.push(...part.fin); data.ads.push(...part.ads);
-      for (const field of [...ORDER_FIELDS, "orderFinFbo", "orderFinFbs", "orderAverages", "orderEvidence", "orderOffsets","wbTransfers","ozonTransfers"]) {
+      for (const field of [...ORDER_FIELDS, "orderFinFbo", "orderFinFbs", "orderAverages", "orderEvidence", "orderOffsets","wbTransfers","ozonTransfers","ozonReview"]) {
         (data[field] ||= []).push(...(part[field] || []));
       }
       for (const [date, id, values] of part.funnel || []) {
@@ -314,7 +319,7 @@ function takeStore(prev, id) {
     orderFinFbo: (prev.orderFinFbo || []).filter((r) => mine(r[1])),
     orderFinFbs: (prev.orderFinFbs || []).filter((r) => mine(r[1])),
     orderAverages: (prev.orderAverages || []).filter((r) => mine(r[0])),
-    ...Object.fromEntries([...ORDER_FIELDS, "orderEvidence","orderOffsets","wbTransfers","ozonTransfers"].map((field) => [field, (prev[field] || []).filter((r) => mine(r[1]))])),
+    ...Object.fromEntries([...ORDER_FIELDS, "orderEvidence","orderOffsets","wbTransfers","ozonTransfers","ozonReview"].map((field) => [field, (prev[field] || []).filter((r) => mine(r[1]))])),
     products: (prev.products || []).filter((p) => p.store === id), stocks,
     fin: (prev.fin || []).filter((r) => mine(r[1])), ads: (prev.ads || []).filter((r) => mine(r[1]))
   } };

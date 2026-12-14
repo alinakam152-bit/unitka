@@ -1,3 +1,4 @@
+import {OzonReview} from "./ozon-review.mjs";
 import { OrderFinance } from "./order-fin.mjs";
 // Сбор данных одного магазина Ozon. Только чтение.
 import { F, finAgg, Agg, OrdAgg, mskParts, num, day, daysAgo, eachDay, sleep } from "./lib.mjs";
@@ -182,10 +183,11 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
   }
   // 4. Начисления по дням (финансы)
   log("  начисления");
-  const {fin,offsets,orderAdSpend}=await readOzonCharges(post,store,sku=>prod.get(sku)?.pid??pid(sku),
+  const {fin,offsets,orderAdSpend,review}=await readOzonCharges(post,store,sku=>prod.get(sku)?.pid??pid(sku),
     orderFin,out.finFrom,daysAgo(1,now),warnings);
   out.finTo=daysAgo(1,now);
   Object.assign(out, orderFin.result());
+  out.ozonReview=review.rows();
   out.ozonTransfers=orderFin.acquiringTransfers(fin.rows());
   const starFees = new Map(fin.rows().filter(r=>r[1]==="*"+store.id).map(r=>[r[0],r[F.pen]]));
   out.orderOffsets=offsets.rows().map(([d,id,delta])=>[d,id,delta,starFees.get(d)??0]);
@@ -464,7 +466,7 @@ export function realizationRows(rows, month, resolve) {
 }
 
 // Одно начисление Ozon → суммы по статьям. Ozon отдаёт расходы со знаком «−», мы храним их положительными.
-export function addOzonAccrual(fin, a, pid, star = "*", orderFin, serviceTypes = new Set(), orderAds, offsets) {
+export function addOzonAccrual(fin, a, pid, star = "*", orderFin, serviceTypes = new Set(), orderAds, offsets, review) {
   const d = String(a.date).slice(0, 10);
   const total = amt(a.total_amount);
   let mapped = 0;
@@ -491,7 +493,10 @@ export function addOzonAccrual(fin, a, pid, star = "*", orderFin, serviceTypes =
       return;
     }
     const bucket = bucketOf(type);
-    put(id, serviceTypes.has(type) || (!posting && bucket === F.logi) ? F.serviceLogi : bucket, amount);
+    const field=serviceTypes.has(type) || (!posting && bucket === F.logi) ? F.serviceLogi : bucket;
+    if([F.acq,F.stor,F.acc,F.pen,F.serviceLogi].includes(field))
+      review?.service(d,id,type,-amount,a.accrued_category,ref,orderFin,field);
+    put(id,field,amount);
   };
   if (a.accrued_category === "POSTING" && a.posting) {
     for (const p of a.posting.products || []) {
@@ -540,6 +545,7 @@ export function addOzonAccrual(fin, a, pid, star = "*", orderFin, serviceTypes =
 
 export async function readOzonCharges(post,store,resolve,orderFin,from,to,warnings) {
   const fin = finAgg();
+  const review=new OzonReview();
   const serviceTypes = new Set();
   const orderAdTypes = new Set();
   const orderAdSpend = new Agg(1);
@@ -551,6 +557,7 @@ export async function readOzonCharges(post,store,resolve,orderFin,from,to,warnin
     for (const type of Array.isArray(types) ? types : []) {
       const name = type.name ?? type.type_name ?? "";
       const id = Number(type.id ?? type.type_id);
+      review.names.set(id,String(name).slice(0,120));
       if (/кросс|непредвид|между склад|вывоз|cross.?dock/i.test(name)) serviceTypes.add(id);
       if (/оплата за заказ|продвижение за заказ|pay.?per.?order/i.test(name)) orderAdTypes.add(id);
     }
@@ -562,7 +569,7 @@ export async function readOzonCharges(post,store,resolve,orderFin,from,to,warnin
       const res = await post("/v1/finance/accrual/by-day", { date: d, last_id: last });
       const page = res?.result ?? res;
       if (!Array.isArray(page?.accruals)) throw new Error("Не удалось прочитать начисления Ozon за " + d);
-      for (const a of page.accruals) addOzonAccrual(fin, a, resolve, "*" + store.id, orderFin, serviceTypes, orderAds, offsets);
+      for (const a of page.accruals) addOzonAccrual(fin, a, resolve, "*" + store.id, orderFin, serviceTypes, orderAds, offsets, review);
       const next = page.last_id || "";
       if (next && (next === last || guard === 499)) throw new Error("Неполная загрузка начислений Ozon за " + d);
       last = next;
@@ -570,5 +577,5 @@ export async function readOzonCharges(post,store,resolve,orderFin,from,to,warnin
     }
 
   }
-  return {fin,offsets,orderAdSpend};
+  return {fin,offsets,orderAdSpend,review};
 }
