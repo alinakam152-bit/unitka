@@ -1195,17 +1195,26 @@
     }
     for (const [date, pid, qty, seller, buyer] of D.orderPrices || []) {
       const id = date + "|" + pid, full = all.get(id);
-      if (full && qty > 0 && full.qty - full.cq === qty && Math.abs(full.sum - full.cs - seller) < 0.01 && buyer > 0)
-        buyerSums.set(id, buyer);
+      if (!full || !(qty > 0 && buyer > 0 && seller >= buyer)) continue;
+      const count = full.qty - full.cq, remaining = full.sum - full.cs - seller;
+      if (count === qty && Math.abs(remaining) < 0.01) buyerSums.set(id, buyer);
+      // Дополнения из ленты WB дают цену продавца. Не теряем известную оплату
+      // остальных покупателей, если по нескольким штукам пары цен ещё нет.
+      else if (count > qty && remaining > 0 && !full.unpriced) buyerSums.set(id, buyer + remaining);
     }
     const expenses = () => ({ ads: 0, internal: 0, comp: 0 });
     const fields = ["ads", "internal", "comp"];
+    const offsets = new Map((D.orderOffsets || []).filter(([date,pid])=>inPeriod(date,pid))
+      .map(([date,pid,amount,pen])=>[date+"|"+pid,{amount,pen}]));
     for (const r of D.fin) {
       if (!inPeriod(r[0], r[1])) continue;
       const id = r[0] + "|" + r[1];
       const entry = costs.get(id) || expenses();
       entry.ads += r[F.ads] || 0;
       entry.internal += (r[F.stor] || 0) + (r[F.acc] || 0) + (r[F.pen] || 0) + (r[F.acq] || 0) + (r[F.serviceLogi] || 0);
+      const offset=offsets.get(id);
+      if (offset && Number.isFinite(offset.amount) && Math.abs(r[F.pen] - offset.pen) < 0.005)
+        entry.internal += offset.amount;
       entry.comp += r[F.comp] || 0;
       costs.set(id, entry);
     }
@@ -1832,7 +1841,7 @@
           ${incomplete ? `<p class="banner small">Нет цены у ${int(T.unpriced)} заказанных шт. Сумма заказов и общий прогноз прибыли появятся после загрузки цен.</p>` : ""}
           ${rows.some((r) => r.ozon) && (taxRate() || vatShare()) ? `<p class="muted small">Оценка налога Ozon по прошлому месяцу — ${int(T.withMonth)} шт.${rows.some((r) => r.useOzonForecast) ? " Без истории применяется коэффициент 0,8." : ""}</p>` : ""}
           ${cur.pending.size ? `<p class="banner small">Расходы на рекламу Ozon могут быть неполными (${[...cur.pending].map(id => esc(storeName(id))).join(", ")}). ${cur.adEstimate ? "До поступления начислений учтены доступные расходы Performance." : "Прибыль может быть завышена."}</p>` : ""}
-          ${rows.some(r => !r.ozon) ? '<p class="muted small">База налога WB оценена по цене покупателя при наличии всех пар цен за день. Иначе используется цена продавца.</p>' : ""}
+          ${rows.some(r => !r.ozon) ? '<p class="muted small">Для налога WB учитываем цену покупателя. Где её пока нет, берём цену продавца.</p>' : ""}
           ${noReportNote(to, true)}
           ${rows.some((r) => r.fallback) ? `<p class="muted small">При отсутствии истории по выкупам используем средние из отчётов за 28 дней по товару или магазину.${noHist ? ` У ${noHist} товаров нет данных для оценки комиссии или логистики.` : ""}</p>` : ""}
         </section>
