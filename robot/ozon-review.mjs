@@ -27,9 +27,16 @@ export function syncCancellations(data,part,store,fields,through){
 export class OzonReview {
   names=new Map();
   totals=new Map();
+  directAcquiring=new Map();
   service(date,pid,type,amount,category,ref,orderFin,bucket){
     const order=ref && orderFin?.orders?.get(JSON.stringify([String(ref).trim(),pid]));
     const state=order?(order.date===date?"same":order.date<date?"prior":"later"):ref?"unknown":"none";
+    if(category==="ITEM" && bucket===10 && type===1 && state==="prior"){
+      const k=date+"|"+pid+"|"+type;
+      if(!this.directAcquiring.has(k))this.directAcquiring.set(k,new Map());
+      const days=this.directAcquiring.get(k);
+      days.set(order.date,(days.get(order.date)||0)+Math.round(amount*100));
+    }
     const key=JSON.stringify([date,pid,type,bucket,category,state]);
     this.totals.set(key,(this.totals.get(key)||0)+Math.round(amount*100));
   }
@@ -86,9 +93,16 @@ export async function postingFees(post,orders,resolve,review,fin,log){
     if(i>=800 && !actual.size)break;
   }
   const source=new Map(fin.map(r=>[r[0]+"|"+r[1],r]));
+  // Эквайринг бывает только в дневной детализации. Берём исключительно
+  // строки с точным совпадением номера отправления и SKU. Если в отчёте
+  // по отправлениям есть та же услуга, два источника не складываем.
+  for(const [k,to] of review.directAcquiring){
+    if(actual.has(k))continue;
+    linked.set(k,to);
+  }
   const moves=[];
   for(const [k,to] of linked){
-    if(wanted.get(k)!==actual.get(k))continue;
+    if(actual.has(k) && wanted.get(k)!==actual.get(k))continue;
     const [day,pid,type]=k.split("|"), field=buckets.get(k);
     const expected=source.get(day+"|"+pid)?.[field];
     if(!Number.isFinite(expected))continue;
