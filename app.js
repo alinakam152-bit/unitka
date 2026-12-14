@@ -1302,14 +1302,14 @@
     const pre = estimatedPay - ownCosts - cogs;
     const base=ozon ? window.UnitkaEstimate.orderBase(sum,refund,coveredSum,units,netSold,
       state.orderTaxHistory[currentMonth]?.[pid] ?? state.orderTaxHistory[priorMonth]?.[pid],
-      U.closed.get(currentMonth+"|"+pid)?.factor,month?.factor,fact.slice(10)) : null;
+      U.closed.get(currentMonth+"|"+pid)?.factor,month?.factor,fact.slice(10,14)) : null;
     const useOzonForecast = !!base?.pending;
     const grossTaxBase = ozon ? base.gross : Math.max(0, (expenses.buyerSum ?? income) + comp);
     const vat = grossTaxBase * vatShare();
     const taxBase = state.tax.base === "profit" ? Math.max(0, pre - vat) : Math.max(0, grossTaxBase - vat);
     const t = taxRate();
     const tax = taxBase * t;
-    return { pid, qty, sum, feeSources, splitShipping:shipping!=null, orders: o.qty, cq: o.cq, cs: o.cs, unpriced: o.unpriced, covered, ret, refund, refundQty,
+    return { pid, qty, sum, pendingRefund:fact[14]||0, feeSources, splitShipping:shipping!=null, orders: o.qty, cq: o.cq, cs: o.cs, unpriced: o.unpriced, covered, ret, refund, refundQty,
       coveredSum, revenue, factComm, factLogi, commQty, commSum, logiQty, acqForecast, commForecast: comm - factComm,
       linkedBase:base?.linked??0, buyerPaid:base?.paid??0, coPaid:base?.co??0, withMonth: base?.monthly??0, pendingBase:base?.pending??0, grossTaxBase,
       fullFact: both + cancelledWithFact + cancelledWithoutCharges, partialFact: Math.max(0, commQty + logiQty - 2 * both),
@@ -1331,10 +1331,21 @@
       values.forEach((value, idx) => { row[idx] = (row[idx] ?? 0) + (value ?? 0); });
       map.set(key, row);
     }
-    const factRows = [...(scheme === "fbs" ? [] : D.orderFinFbo || []), ...(scheme === "fbo" ? [] : D.orderFinFbs || [])];
-    for (const [date, pid, ...stats] of factRows) {
-      const id = date + "|" + pid;
-      if (orders.has(id)) addFacts(fact, id, stats);
+    const pendingReturns=new Map();
+    for(const [date,pid,,,,,,extras] of D.ozonReturns||[]){
+      if(!extras || !orders.has(date+"|"+pid))continue;
+      for(const row of extras)pendingReturns.set(date+"|"+pid+"|"+row[0],row);
+    }
+    for(const [kind,lines] of [D.orderFinFbo,D.orderFinFbs].entries()){
+      if(scheme!=="all" && Number(scheme==="fbs")!==kind)continue;
+      for(const [date,pid,...stats] of lines||[]){
+        const id=date+"|"+pid, order=orders.get(id);
+        if(!order)continue;
+        const pending=pendingReturns.get(id+"|"+kind);
+        const value=pending?window.UnitkaEstimate.pendingReturn(stats,pending,order.qty-order.cq,order.sum-order.cs):stats;
+        if(value.length>14)for(let i=10;i<14;i++)value[i]??=0;
+        addFacts(fact,id,value);
+      }
     }
     for (const [date, pid, fbs, ...stats] of D.orderEvidence || []) {
       const id = date + "|" + pid;
@@ -1432,7 +1443,7 @@
       coveredSum: 0, revenue: 0, factComm: 0, factLogi: 0, commQty: 0, commSum: 0, logiQty: 0, acqForecast: 0, commForecast: 0,
       linkedBase:0, buyerPaid:0, coPaid:0, withMonth: 0, pendingBase:0, grossTaxBase:0,
       netSold: 0, comm: 0, logi: 0, ads: 0, internal: 0, comp: 0, estimatedPay: 0, ownCosts: 0, cogs: 0, vat: 0, taxBase: 0, tax: 0,
-      profit: 0, ret: 0, refund: 0, refundQty: 0 };
+      profit: 0, ret: 0, refund: 0, pendingRefund:0, refundQty: 0 };
     const numberFields = Object.keys(T);
     const grouped = new Map(), storeAdjustments = new Map();
     function addAdjustment(pid, amounts, sign = 1) {
@@ -2209,7 +2220,7 @@
     if(checking && scheme==="all")for(const [date,pid,...v] of D.ozonReturns||[]){
       if(date<from || date>to || !storeOk(pid))continue;
       const totals=returnsByProduct.get(pid)||[0,0,0,0,0];
-      v.forEach((value,i)=>totals[i]+=value);
+      v.slice(0,5).forEach((value,i)=>totals[i]+=value);
       returnsByProduct.set(pid,totals);
     }
     const wbDetails=checking && scheme==="all"?wbUnlinked(from,to):null;
@@ -2324,6 +2335,7 @@
             База налога ${rub2(T.taxBase)} · налог ${rub2(T.tax)}
             ${T.linkedBase?`<br>Ozon · по начислениям за ${int(T.linkedBase)} шт. · оплата ${rub2(T.buyerPaid)} + софинансирование ${rub2(T.coPaid)}`:""}
             ${T.pendingBase>0?`<br>Ozon · прогноз 80% от ${rub2(T.pendingBase)} = ${rub2(.8*T.pendingBase)} до выделения НДС`:""}</p>`:""}
+          ${T.pendingRefund?`<p class="muted small">В сумме возвратов Ozon учтено ${rub2(T.pendingRefund)} по данным отправлений. Ждём финансовое начисление.</p>`:""}
           ${checking && cur.defectFees.size?`<details class="cost-breakdown" open><summary>Возврат брака продавцу WB · ${rub2([...cur.defectFees.values()].reduce((s,v)=>s+v,0))}</summary>
           <div>Учтено во внутренних расходах по дате списания, включая товары без заказов.</div>
           ${[...cur.defectFees].map(([pid,v])=>`<div>${esc(pid.split(":")[1])} · ${rub2(v)}</div>`).join("")}</details>`:""}
@@ -2350,6 +2362,7 @@
               <br>После отмен ${int(r.qty)} шт. · ${r.unpriced?"цена уточняется":rub2(r.sum)}
               <br>Комиссия по отчёту ${rub2(r.factComm)} · прогноз ${rub2(r.commForecast)}${rate}
               ${checking && r.ozon?`<br>Комиссия Ozon · начислено за ${int(r.commQty)} из ${int(r.qty)} шт.${r.commQty<r.qty?" · прогноз на "+int(r.qty-r.commQty)+" шт.":""}`:""}
+              ${r.pendingRefund?`<br>В прогнозе учтён возврат ${rub2(r.pendingRefund)}. Ждём проводку Ozon.`:""}
               ${returns?`<br>Возвраты Ozon по отправлениям · ${int(returns[0])} шт. на ${rub2(returns[4])} · совпало с начислениями ${int(returns[1])} шт.${returns[2]?"<br>Требуют сверки с выплатой · "+rub2(returns[3])+" · повторно не вычитаем.":""}`:""}
               ${r.acqForecast?`<br>В прогноз комиссии входит эквайринг WB · ${rub2(r.acqForecast)}`:""}
               <br>Логистика по отчёту ${rub2(r.factLogi)} · прогноз ${rub2(r.logi-r.factLogi)}${r.splitShipping?" · с учётом схемы":""}

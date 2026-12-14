@@ -142,3 +142,15 @@ assert.equal(orderBase(1500,0,1000,3,2,.75,.7,.6,paidPart).gross,1125);
 assert.equal(orderBase(500,0,500,1,1,null,.7,.6,[1,400,240,30]).gross,350);
 assert.equal(orderBase(1500,500,1000,2,1,null,.7,.6,paidPart).gross,670);
 assert.equal(orderBase(500,500,500,0,0,null,.7,.6,paidPart).gross,0);
+{
+ const {pendingReturn}=createRequire(import.meta.url)("../estimate.js");
+ const orig=[2,600,600,140,50,0,2,0,0,0,2,600,500,6];
+ const entry=[0,1,300,1,250,3,orig.slice()];
+ const projected=pendingReturn(orig,entry,2,600);
+ assert.deepEqual(projected,[2,600,600,140,50,1,1,0,300,1,1,300,250,3,300]);
+ assert.equal(pendingReturn(projected,entry,2,600),projected);
+ assert.equal(pendingReturn(orig,entry,1,300),orig);
+ const fresh=orig.slice();fresh[5]=1;fresh[8]=300;
+ assert.equal(pendingReturn(fresh,entry,2,600),fresh);
+ assert.equal(orig[8],0);
+}

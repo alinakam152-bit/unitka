@@ -182,6 +182,26 @@
     if(manual!=null)return ozonBase(sum,refund,covered,units,sold,manual,prior);
     return ozonBase(sum,refund,covered,units,sold,null,current??prior,payment);
   }
+  // Возврат меняет только прогноз по заказам. Сверяем исходное начисление
+  // целиком, чтобы после его обновления не вычесть ту же сумму повторно.
+  function pendingReturn(stats,entry,qty,sum) {
+    if(!entry)return stats;
+    const [,n,amount,priced,paid,co,snapshot]=entry;
+    if(!Array.isArray(snapshot) || snapshot.length!==stats.length ||
+       snapshot.some((v,i)=>v!==stats[i]) || !Number.isInteger(n) || n<=0 ||
+       ![amount,priced,paid,co,qty,sum].every(Number.isFinite) || amount<=0 ||
+       n>stats[6] || stats[0]>qty || stats[1]>sum+.005 ||
+       amount>stats[1]-stats[8]+.005 || priced<0 || priced>n ||
+       (priced && (!(stats[10]>=priced) || !(stats[11]>=amount-.005) ||
+          !(stats[12]>=paid-.005) || !(stats[13]>=co-.005))))return stats;
+    const updated=stats.slice();
+    updated[5]+=n;updated[6]-=n;updated[8]+=amount;updated[9]+=n;
+    if(priced){
+      updated[10]-=priced;updated[11]-=amount;updated[12]-=paid;updated[13]-=co;
+    }
+    updated[14]=amount;
+    return updated;
+  }
   function wbPayment(count,total,qty,seller,buyer,unpriced) {
     if(!(seller>=buyer && buyer>0 && qty>0))return null;
     const gap=total-seller;
@@ -191,6 +211,6 @@
     const similar=Math.abs(gap/(count-qty)-seller/qty)<=seller/qty*.01;
     return buyer+gap*(qty>=3 && similar?buyer/seller:1);
   }
-  if(typeof module!=="undefined") module.exports={rates,forecast,ozonBase,orderBase,wbPayment};
-  else root.UnitkaEstimate={rates,forecast,ozonBase,orderBase,wbPayment};
+  if(typeof module!=="undefined") module.exports={rates,forecast,ozonBase,orderBase,pendingReturn,wbPayment};
+  else root.UnitkaEstimate={rates,forecast,ozonBase,orderBase,pendingReturn,wbPayment};
 })(globalThis);
