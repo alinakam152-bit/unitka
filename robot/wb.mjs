@@ -95,7 +95,7 @@ export async function collectWbOrders(store, token, { http, log, orderFrom, thro
       orderFin.order(o.srid, pid(o.nmId), d, fbs, cancelled, num(o.priceWithDisc));
       const seller = num(o.priceWithDisc);
       const size = String(o.techSize ?? "").trim();
-      ord.add(d, pid(o.nmId), hour, fbs, cancelled, seller, 1, { seller, buyer: num(o.finishedPrice) }, { size: size || null });
+      ord.add(d, pid(o.nmId), hour, fbs, cancelled, seller, 1, { seller, buyer: num(o.finishedPrice) }, { size: size || null, stage: cancelled ? (o.isCancel?"wbStatsCancel":"wbFeedCancel") : null });
       if (!prod.has(o.nmId)) prod.set(o.nmId, { pid: pid(o.nmId), store: store.id, mp: "wb", sku: String(o.nmId), offerId: o.supplierArticle || "", name: [o.brand, o.subject].filter(Boolean).join(" "), category: o.subject || "", photo: "", price: null });
 
   }
@@ -114,7 +114,7 @@ export async function collectWbOrders(store, token, { http, log, orderFrom, thro
         if (!(price>0) || typeof r.isMp!=="boolean") continue;
         const cancelled=status==="cancel", id=pid(r.nmId);
         orderFin.order(ref,id,d,r.isMp,cancelled,price);
-        ord.add(d,id,hour,r.isMp,cancelled,price);
+        ord.add(d,id,hour,r.isMp,cancelled,price,1,null,{stage:cancelled?"wbFeedCancel":null});
         added=true;
       }
       log("Лента WB: совпадение номеров "+overlap+", дополнение "+added+", статусы "+[...statuses].join(","));

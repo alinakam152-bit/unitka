@@ -24,6 +24,7 @@ await t("Лента WB: один заказ не удваивается, нов�
   const r=await collectWbOrders({id:"w"},"",{http,log:()=>{},orderFrom:date,through:date,pause:0,prod:new Map(),feed:true});
   assert.deepEqual(r.orders,[[date,"w:1",3,600,1,200,0]]);
   assert.deepEqual(r.ordersFbs,[[date,"w:1",2,400,1,200,0]]);
+  assert.deepEqual(r.orderStages,[[date,"w:1","wbFeedCancel",1,1]]);
 });
 await t("дневной сбор: заменяет выбранные дни, сохраняет финансы и не стирает заказы при сбое", async () => {
   const wb = { id: "wb", name: "WB", mp: "wb", updatedAt: "2026-12-08T01:00:00Z", finTo: "2026-12-07" };
