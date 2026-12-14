@@ -1278,7 +1278,7 @@
     const pre = estimatedPay - ownCosts - cogs;
     const base=ozon ? window.UnitkaEstimate.ozonBase(sum,refund,coveredSum,units,netSold,
       state.orderTaxHistory[currentMonth]?.[pid] ?? U.closed.get(currentMonth+"|"+pid)?.factor ??
-      state.orderTaxHistory[priorMonth]?.[pid],month?.factor) : null;
+      state.orderTaxHistory[priorMonth]?.[pid],month?.factor,fact.slice(10)) : null;
     const useOzonForecast = !!base?.pending;
     const grossTaxBase = ozon ? base.gross : Math.max(0, (expenses.buyerSum ?? income) + comp);
     const vat = grossTaxBase * vatShare();
@@ -1287,7 +1287,7 @@
     const tax = taxBase * t;
     return { pid, qty, sum, feeSources, splitShipping:shipping!=null, orders: o.qty, cq: o.cq, cs: o.cs, unpriced: o.unpriced, covered, ret, refund, refundQty,
       coveredSum, revenue, factComm, factLogi, commQty, commSum, logiQty, commForecast: comm - factComm,
-      withMonth: base?.monthly??0, pendingBase:base?.pending??0, grossTaxBase,
+      linkedBase:base?.linked??0, buyerPaid:base?.paid??0, coPaid:base?.co??0, withMonth: base?.monthly??0, pendingBase:base?.pending??0, grossTaxBase,
       fullFact: both + cancelledWithFact + cancelledWithoutCharges, partialFact: Math.max(0, commQty + logiQty - 2 * both),
       netSold, comm, logi, ads, internal, comp, estimatedPay, ownCosts, cogs, vat, taxBase, tax, useOzonForecast, ozon, adsEstimated: expenses.adsEstimated,
       profit: pre - vat - tax, noCost: typeof cost !== "number" && units > 0,
@@ -1362,7 +1362,7 @@
     const allocation=window.UnitkaOrderCheck.allocateAds(reportStores(),costs,D.funnel,all,from,to);
     const T = { orders: 0, cq: 0, cs: 0, unpriced: 0, covered: 0, fullFact: 0, partialFact: 0, qty: 0, sum: 0,
       coveredSum: 0, revenue: 0, factComm: 0, factLogi: 0, commQty: 0, commSum: 0, logiQty: 0, commForecast: 0,
-      withMonth: 0, pendingBase:0, grossTaxBase:0,
+      linkedBase:0, buyerPaid:0, coPaid:0, withMonth: 0, pendingBase:0, grossTaxBase:0,
       netSold: 0, comm: 0, logi: 0, ads: 0, internal: 0, comp: 0, estimatedPay: 0, ownCosts: 0, cogs: 0, vat: 0, taxBase: 0, tax: 0,
       profit: 0, ret: 0, refund: 0, refundQty: 0 };
     const numberFields = Object.keys(T);
@@ -1483,7 +1483,7 @@
     cogs: "Себестоимость одной штуки из настроек × количество штук с учётом известных возвратов.",
     ownCosts: "Ваши затраты на штуку из настроек, например упаковка или фулфилмент.",
     vat: "НДС по ставке из настроек. Доля НДС в сумме равна ставке, делённой на 100 плюс ставка.",
-    taxBase: "Для Ozon приоритет у отчёта месяца заказа и ручных уточнений. До закрытия месяца для выкупов используем коэффициент прошлого месяца, для остатка и при нехватке истории — прогноз 80%. Для WB берём оплату покупателя или оценку по тому же артикулу и дню, иначе цену продавца. Учитываем возвраты и компенсации. Из базы УСН «Доходы» вычитается выделенный НДС.",
+    taxBase: "Для Ozon приоритет у отчёта месяца заказа и ручных уточнений. До закрытия месяца оцениваем выкупы по оплате и софинансированию из начислений. При отсутствии пары сумм берём коэффициент прошлого месяца. Для остатка без данных используем 80%. Для WB берём оплату покупателя или оценку по тому же артикулу и дню, иначе цену продавца. Учитываем возвраты и компенсации. Из базы УСН «Доходы» вычитается выделенный НДС.",
     tax: "Налог по ставке и базе из настроек. При расчёте базы из доходов вычитается НДС.",
     forecast: "Из суммы после отмен вычитаем возвраты, комиссию, логистику, рекламу, внутренние и свои расходы, себестоимость, НДС и налог. Прибавляем компенсации. Недостающие комиссию и доставку оцениваем по истории выкупов.",
     profit: "Выручка и компенсации по отчётам за период за вычетом фактических начислений площадки, рекламы, себестоимости, своих расходов, НДС и налога.",
@@ -1997,6 +1997,7 @@
           ${checking && (taxRate() || vatShare()) ? `<p><b>Расчёт налога по заказам</b><br>
             Сумма до выделения НДС ${rub2(T.grossTaxBase)} · НДС ${rub2(T.vat)}<br>
             База налога ${rub2(T.taxBase)} · налог ${rub2(T.tax)}
+            ${T.linkedBase?`<br>Ozon · по начислениям за ${int(T.linkedBase)} шт. · оплата ${rub2(T.buyerPaid)} + софинансирование ${rub2(T.coPaid)}`:""}
             ${T.pendingBase>0?`<br>Ozon · прогноз 80% от ${rub2(T.pendingBase)} = ${rub2(.8*T.pendingBase)} до выделения НДС`:""}</p>`:""}
           ${checking && scheme==="all" ? `<details class="cost-breakdown"><summary>Внутренние расходы · ${rub2(T.internal)}</summary>
             ${shops.map(st=>{
@@ -2005,7 +2006,7 @@
               const names=["Хранение","Приёмка","Удержания и корректировки","Эквайринг","Прочая логистика"];
               return `<div><b>${esc(st.name)} · ${rub2(amounts.reduce((a,b)=>a+b,0))}</b>${amounts.map((v,i)=>Math.abs(v)>=.005?`<br>${names[i]} · ${rub2(v)}`:"").join("")}</div>`;
             }).join("")}
-            <div>По дате начисления, включая расходы без артикула. Эти суммы уже учтены в прибыли.</div></details>`:""}
+            <div><b>Всего эквайринг · ${rub2([...cur.internalByStore.values()].reduce((v,a)=>v+a[3],0))}</b><br>По дате начисления, включая расходы без артикула. Эти суммы уже учтены в прибыли.</div></details>`:""}
           <details class="fees60"${checking?" open":""}><summary>Комиссии и отмены по артикулам</summary>
           ${[...rows].sort((a,b)=>b.commForecast-a.commForecast).map(r=>{
             const p=orderProduct(r.pid), open=r.sum-r.commSum, test=feeChecks[r.ozon?"ozon":"wb"].get(r.pid);
@@ -2016,6 +2017,7 @@
               <br>Комиссия по отчёту ${rub2(r.factComm)} · прогноз ${rub2(r.commForecast)}${rate}
               <br>Логистика по отчёту ${rub2(r.factLogi)} · прогноз ${rub2(r.logi-r.factLogi)}${r.splitShipping?" · с учётом схемы":""}
               ${checking && (taxRate() || vatShare())?`<br>До выделения НДС ${rub2(r.grossTaxBase)} · НДС и налог ${rub2(r.vat+r.tax)}`:""}
+              ${checking && r.linkedBase?`<br>В прогнозе по выкупам ${int(r.linkedBase)} шт. · оплата ${rub2(r.buyerPaid)} + софинансирование ${rub2(r.coPaid)}`:""}
               ${r.feeSources.size?`<br>Прогноз комиссии · ${[...r.feeSources].join(", ")}`:""}
               ${!r.noCost&&!r.unpriced&&r.qty>0&&!r.ret&&r.cogs>r.sum?`<br><b class="neg">Цена ниже себестоимости на ${rub2((r.cogs-r.sum)/r.qty)} за штуку</b>`:""}
               ${test?`<br>Проверка ${r.ozon?"Ozon":"WB"} · ${int(test.units)} шт. · по прежним ставкам ${rub2(test.expected)} · начислено ${rub2(test.actual)}`:""}
@@ -2049,7 +2051,7 @@
           </ul>
           ${noCost ? `<p class="banner small">Нет себестоимости у ${noCost} ${plural(noCost, "товара", "товаров", "товаров")} — их прибыль завышена. <a href="#/settings?filter=nocost">Указать</a></p>` : ""}
           ${incomplete ? `<p class="banner small">Нет цены у ${int(T.unpriced)} заказанных шт. Сумма заказов и общий прогноз прибыли появятся после загрузки цен.</p>` : ""}
-          ${rows.some((r) => r.ozon) && (taxRate() || vatShare()) ? `<p class="muted small">Оценка налога Ozon по месячным отчётам — ${int(T.withMonth)} шт.${rows.some((r) => r.useOzonForecast) ? " Прогноз 80% применён к сумме " + rub2(T.pendingBase) + "." : ""}</p>` : ""}
+          ${rows.some((r) => r.ozon) && (taxRate() || vatShare()) ? `<p class="muted small">Ozon · по начислениям — ${int(T.linkedBase)} шт. По месячным отчётам — ${int(T.withMonth)} шт.${rows.some((r) => r.useOzonForecast) ? " Прогноз 80% применён к сумме " + rub2(T.pendingBase) + "." : ""}</p>` : ""}
           ${cur.pending.size ? `<p class="banner small">Расходы на рекламу Ozon могут быть неполными (${[...cur.pending].map(id => esc(storeName(id))).join(", ")}). ${cur.adEstimate ? "До поступления начислений учтены доступные расходы Performance." : "Прибыль может быть завышена."}</p>` : ""}
           ${rows.some(r => !r.ozon) ? '<p class="muted small">Для налога WB учитываем цену покупателя. При пропусках оцениваем скидку по тому же товару за день от 3 шт. при разнице цен до 1%. Иначе берём цену продавца.</p>' : ""}
           ${noReportNote(to, true)}
@@ -3316,7 +3318,7 @@
           </div>
           ${D.stores.some((st) => st.mp === "ozon") ? `<details class="orders-tax-source">
             <summary>База для прогноза налога по заказам Ozon</summary>
-            <p class="muted small">Юнитка получает отчёты о реализации Ozon автоматически. Для ручного уточнения можно выбрать один магазин и закрытый месяц. Коэффициенты из файла имеют приоритет для заказов следующего месяца. До закрытия месяца без ручного уточнения для выкупов берём коэффициент прошлого месяца, для остальных заказов и при нехватке истории — 0,8.</p>
+            <p class="muted small">Юнитка получает отчёты о реализации Ozon автоматически. Для ручного уточнения можно выбрать один магазин и закрытый месяц. Коэффициенты из файла имеют приоритет для заказов следующего месяца. До закрытия месяца без ручного уточнения для выкупов используем оплату и софинансирование из начислений, при их отсутствии — коэффициент прошлого месяца, для остальных заказов и при нехватке истории — 0,8.</p>
             <form id="order-tax-import" class="finance-form">
               <label class="field">Магазин<select name="store" required>${D.stores.filter((st) => st.mp === "ozon").map((st) =>
                 `<option value="${esc(st.id)}">${esc(st.name)}</option>`).join("")}</select></label>

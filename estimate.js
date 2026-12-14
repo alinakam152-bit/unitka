@@ -114,9 +114,20 @@
     return {value,fallback,posting};
   }
   // Прогноз для отчёта о заказах. Закрытый месяц и ручные уточнения имеют приоритет.
-  function ozonBase(sum,refund,coveredSum,units,netSold,current,previous) {
+  function ozonBase(sum,refund,coveredSum,units,netSold,current,previous,payment) {
     const net=Math.max(0,sum-refund);
     const sold=Math.max(0,Math.min(units,netSold));
+    if(current==null && payment) {
+      const [n,seller,paid,co]=payment;
+      // При неполном совпадении после обновления не заменяем прежний прогноз.
+      if(n>0 && n<=sold && seller>0 && seller<=Math.min(net,coveredSum-refund)+.005 &&
+         paid>0 && co>=0 && paid+co<=seller+.005 &&
+         (n<sold || Math.abs(seller-(coveredSum-refund))<.005)) {
+        const rest=ozonBase(Math.max(0,net-seller),0,Math.max(0,coveredSum-refund-seller),
+          units-n,sold-n,null,previous);
+        return {...rest,gross:rest.gross+paid+co,linked:n,paid,co};
+      }
+    }
     const measured=current!=null?net:previous!=null && sold>0?
       Math.min(net,Math.max(0,coveredSum-refund)):0;
     const pending=net-measured;
