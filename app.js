@@ -1300,7 +1300,7 @@
     const { ads, internal, comp } = expenses;
     const estimatedPay = income + comp - comm - logi - ads - internal;
     const pre = estimatedPay - ownCosts - cogs;
-    const base=ozon ? window.UnitkaEstimate.orderBase(sum,refund,coveredSum,units,netSold,
+    const base=ozon ? window.UnitkaEstimate.orderBase(sum,refund,coveredSum+(fact[15]||0),units,netSold,
       state.orderTaxHistory[currentMonth]?.[pid] ?? state.orderTaxHistory[priorMonth]?.[pid],
       U.closed.get(currentMonth+"|"+pid)?.factor,month?.factor,fact.slice(10,14)) : null;
     const useOzonForecast = !!base?.pending;
@@ -2216,12 +2216,17 @@
     else cols.forEach((c, i) => prevMap.set(c, (unit === "qty" ? tp.qty : tp.sum).get(addDays(pFrom, i)) || 0));
     const rows = cur.rows.filter((r) => r.orders > 0).sort((a, b) => b.sum - a.sum);
     const ozonDetails=checking && scheme==="all"?ozonServices(from,to):null;
-    const returnsByProduct=new Map();
+    const returnsByProduct=new Map(), returnStatus=new Map();
+    const reasons={technical:"технический возврат",date:"нет подтверждённой даты",cancel:"отмена или отклонение",partial:"частичный возврат",unconfirmed:"продажа не подтверждена",sold:"продажа подтверждена",delivered:"заказ доставлен"};
     if(checking && scheme==="all")for(const [date,pid,...v] of D.ozonReturns||[]){
       if(date<from || date>to || !storeOk(pid))continue;
       const totals=returnsByProduct.get(pid)||[0,0,0,0,0];
       v.slice(0,5).forEach((value,i)=>totals[i]+=value);
       returnsByProduct.set(pid,totals);
+      for(const [code,status,count] of v[6]||[]){
+        if(!returnStatus.has(pid))returnStatus.set(pid,new Set());
+        returnStatus.get(pid).add((reasons[code]||"статус уточняется")+" · "+int(count)+" шт."+(status?" · "+esc(status):""));
+      }
     }
     const wbDetails=checking && scheme==="all"?wbUnlinked(from,to):null;
     const byOrder=checking && scheme==="all"?wbFeesByOrder(from,to):null;
@@ -2362,6 +2367,7 @@
               <br>После отмен ${int(r.qty)} шт. · ${r.unpriced?"цена уточняется":rub2(r.sum)}
               <br>Комиссия по отчёту ${rub2(r.factComm)} · прогноз ${rub2(r.commForecast)}${rate}
               ${checking && r.ozon?`<br>Комиссия Ozon · начислено за ${int(r.commQty)} из ${int(r.qty)} шт.${r.commQty<r.qty?" · прогноз на "+int(r.qty-r.commQty)+" шт.":""}`:""}
+              ${returnStatus.has(r.pid)?`<br>Без проводки Ozon · ${[...returnStatus.get(r.pid)].join(" / ")}`:""}
               ${r.pendingRefund?`<br>В прогнозе учтён возврат ${rub2(r.pendingRefund)}. Ждём проводку Ozon.`:""}
               ${returns?`<br>Возвраты Ozon по отправлениям · ${int(returns[0])} шт. на ${rub2(returns[4])} · совпало с начислениями ${int(returns[1])} шт.${returns[2]?"<br>Требуют сверки с выплатой · "+rub2(returns[3])+" · повторно не вычитаем.":""}`:""}
               ${r.acqForecast?`<br>В прогноз комиссии входит эквайринг WB · ${rub2(r.acqForecast)}`:""}

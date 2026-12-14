@@ -147,10 +147,19 @@ assert.equal(orderBase(500,500,500,0,0,null,.7,.6,paidPart).gross,0);
  const orig=[2,600,600,140,50,0,2,0,0,0,2,600,500,6];
  const entry=[0,1,300,1,250,3,orig.slice()];
  const projected=pendingReturn(orig,entry,2,600);
- assert.deepEqual(projected,[2,600,600,140,50,1,1,0,300,1,1,300,250,3,300]);
+ assert.deepEqual(projected,[2,600,600,140,50,1,1,0,300,1,1,300,250,3,300,0]);
  assert.equal(pendingReturn(projected,entry,2,600),projected);
  assert.equal(pendingReturn(orig,entry,1,300),orig);
  const fresh=orig.slice();fresh[5]=1;fresh[8]=300;
  assert.equal(pendingReturn(fresh,entry,2,600),fresh);
  assert.equal(orig[8],0);
+}
+{
+ const {pendingReturn}=createRequire(import.meta.url)("../estimate.js");
+ const a=[1,300,300,70,30,0,1,0,0,0,1,300,250,3];
+ const p=[0,1,300,0,0,0,a.slice(),1,300];
+ assert.equal(pendingReturn(a,p,1,300),a);
+ const b=pendingReturn(a,p,2,600);
+ assert.deepEqual(b.slice(5,10),[1,1,0,300,1]);
+ assert.equal(orderBase(600,b[8],b[1]+b[15],1,b[6],null,.7,.6,b.slice(10,14)).gross,253);
 }

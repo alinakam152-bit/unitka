@@ -131,9 +131,13 @@ export async function reviewReturns(post,orders,resolve,from,until,details){
       if(!o || o.cancelled || !(o.price>0) || !Number.isSafeInteger(n) || n<=0)continue;
       const item=byOrder.get(id)||{n:0,cleared:0};
       item.n+=n;
-      const date=Date.parse(r.logistic?.return_date);
-      if(!Number.isFinite(date) || date>until.getTime() || r.logistic?.technical_return_moment ||
-        r.logistic?.cancelled_with_compensation_moment || /cancel|reject/i.test(r.visual?.status?.sys_name||""))item.excluded=true;
+      const moment=v=>Date.parse(v)>Date.UTC(2000,0,1);
+      const status=String(r.visual?.status?.sys_name||"");
+      const date=Date.parse(r.logistic?.return_date||r.logistic?.final_moment);
+      if(!Number.isFinite(date) || date>until.getTime() || date<Date.parse(o.date+"T00:00:00+03:00"))item.excluded="date";
+      if(moment(r.logistic?.technical_return_moment))item.excluded="technical";
+      if(moment(r.logistic?.cancelled_with_compensation_moment) || /cancel|reject/i.test(status))item.excluded="cancel";
+      item.status=/^[a-zA-Z_]{1,60}$/.test(status)?status:"";
       if(Number(r.return_clearing_id)>0)item.cleared+=n;
       byOrder.set(id,item);
     }
@@ -142,17 +146,25 @@ export async function reviewReturns(post,orders,resolve,from,until,details){
     if(!Number.isSafeInteger(next)||next<=0||next===last_id||page===99)throw Error("Курсор возвратов");
     last_id=next;
   }
-  const pending=new Map();
+  const pending=new Map(), reasons=new Map();
   for(const [id,r] of byOrder){
     const o=orders.orders.get(id),charge=orders.charges.get(id);
     const key=o.date+"|"+o.pid;
     const v=totals.get(key)||[0,0,0,0,0];
     // Отдельный прогноз на время между физическим возвратом и проводкой.
     // Только полностью возвращённая позиция с подтверждённой продажей.
-    if(!r.excluded && r.n===o.qty && charge?.sold===o.qty && !charge.ret){
-      const k=key+"|"+Number(o.fbs), a=pending.get(k)||[0,0,0,0,0];
+    const sold=charge?.sold===o.qty, delivered=o.delivered && !charge?.sold;
+    if(!charge?.ret){
+      const reason=r.excluded || (r.n!==o.qty?"partial":sold?"sold":delivered?"delivered":"unconfirmed");
+      const list=reasons.get(key)||[];
+      list.push([reason,r.status||"",r.n]);
+      reasons.set(key,list);
+    }
+    if(!r.excluded && r.n===o.qty && (sold || delivered) && !charge?.ret){
+      const k=key+"|"+Number(o.fbs), a=pending.get(k)||[0,0,0,0,0,0,0];
+      if(delivered){a[5]+=r.n;a[6]+=Math.round(o.price*r.n*100);}
       a[0]+=r.n; a[1]+=Math.round(o.price*r.n*100);
-      if(charge.priced===o.qty){
+      if(charge?.priced===o.qty){
         a[2]+=r.n;a[3]+=Math.round(charge.paid*100);a[4]+=Math.round(charge.co*100);
       }
       pending.set(k,a);
@@ -165,13 +177,14 @@ export async function reviewReturns(post,orders,resolve,from,until,details){
   const rows=Array.from(totals,([k,[n,booked,extra,amount,total]])=>[...k.split("|"),n,booked,extra,amount/100,total/100]);
   if(details){
     const refs=new Map(rows.map(r=>[r[0]+"|"+r[1],r]));
+    for(const [k,list] of reasons)refs.get(k)[8]=list;
     for(const [scheme,lines] of [details.orderFinFbo,details.orderFinFbs].entries()){
       for(const [day,pid,...stats] of lines){
         const key=day+"|"+pid, a=pending.get(key+"|"+scheme);
         if(!a)continue;
         const row=refs.get(key);
         row[7]??=[];
-        row[7].push([scheme,a[0],a[1]/100,a[2],a[3]/100,a[4]/100,stats]);
+        row[7].push([scheme,a[0],a[1]/100,a[2],a[3]/100,a[4]/100,stats,a[5],a[6]/100]);
       }
     }
   }

@@ -57,3 +57,9 @@ assert.deepEqual((await pending(returned))[0][7][0].slice(0,6),[0,1,100,1,50,5])
 assert.equal((await pending({...returned,visual:{status:{sys_name:"Cancelled"}}}))[0][7],undefined);
 record.ret=1;
 assert.equal((await pending(returned))[0][7],undefined);
+record.ret=0;
+record.sold=0;
+links.orders.get(JSON.stringify(["x",p])).delivered=true;
+record.priced=0;
+assert.deepEqual((await pending(returned))[0][7][0].slice(7),[1,100]);
+assert.equal((await pending({...returned,logistic:{...returned.logistic,technical_return_moment:"2026-11-30T00:01:00Z"}}))[0][7],undefined);

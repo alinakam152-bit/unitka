@@ -76,6 +76,8 @@ export async function collectOzonOrders(store, clientId, apiKey, { http, log, no
       const percent = num(financial?.commission_percent ?? financial?.posting_commission?.percentage);
       if (orderFin.order(p.posting_number, id, d, fbs, cancelled, price, q,
         cancelled && p.cancellation?.cancelled_after_ship === false, percent / 100)) continue;
+      const linked=orderFin.orders.get(JSON.stringify([String(p.posting_number||"").trim(),id]));
+      if(linked)linked.delivered=p.status==="delivered";
       if (!cancelled && price == null) unpriced += q;
       const stage = Object.hasOwn(ORDER_STAGES, p.status) ? ORDER_STAGES[p.status] : "other";
       ord.add(d, id, hour, fbs, cancelled, price, q, postingPricePair(it, prices.get(sku)), { stage });
