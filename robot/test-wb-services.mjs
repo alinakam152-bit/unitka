@@ -55,3 +55,8 @@ assert.deepEqual(await wbAdHistory(async url=>{
   assert.ok(url.endsWith("from=2025-12-25&to=2025-12-31"));
   return [{updTime:"2025-12-31T12:00:00+03:00",updSum:9,paymentType:"Баланс"}];
 },{},"2026-01",true),[["2025-12-31",9,0,0]]);
+assert.deepEqual(await wbAdHistory(async()=>[
+  {updTime:"2026-10-24T11:00:00+03:00",updSum:10},
+  {updTime:"2026-10-25T10:00:00+03:00",updSum:20,paymentType:"Баланс"},
+  {updTime:"2026-11-01T00:00:00+03:00",updSum:30}
+],{},"2026-11",true),[["2026-10-25",20,0,0]]);

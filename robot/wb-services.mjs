@@ -102,11 +102,13 @@ export async function wbAdHistory(http,headers,month,previousWeek=false){
     const stamp=row.updTime==null?null:Date.parse(row.updTime);
     if(stamp!==null&&!Number.isFinite(stamp))throw Error("Дата списания");
     const date=stamp===null?"":new Date(stamp+10800000).toISOString().slice(0,10);
-    if(date && (date<from||date>to))throw Error("Списание вне месяца");
+    // WB может вернуть операции за соседние даты. Не дублируем их между периодами.
+    if(date && (date<from||date>to))continue;
     const values=days.get(date)||[0,0,0];
     const type=String(row.paymentType||"").trim().toLowerCase().replace("ё","е");
     values[type==="баланс"?0:type==="счет"?1:2]+=money(row.updSum);
     days.set(date,values);
   }
+  if(rows.length && !days.size)throw Error("Нет списаний в заданных границах");
   return Array.from(days,([d,v])=>[d,...v.map(r2)]).sort();
 }
