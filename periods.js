@@ -33,6 +33,7 @@
       return `<section><div class="date-head">
         <select data-month="${i}" aria-label="Месяц ${i+1}">${options(opts,m)}</select>
         <select data-year="${i}" aria-label="Год ${i+1}">${options(years(lo,hi).map(y=>[y,y]),m.slice(0,4))}</select></div>
+        <button class="month70" data-whole="${m}">${first<min?"С "+human(min):m===hi && day(shift(m,1)+"-01",-1)>max?"С начала месяца":"Весь месяц"}</button>
         <div class="date-grid">${"Пн Вт Ср Чт Пт Сб Вс".split(" ").map(x=>"<b>"+x+"</b>").join("")}
         ${Array.from({length},(_,j)=>{
           const d=m+"-"+pad(j+1);
@@ -69,6 +70,11 @@
       const t=btn.dataset;
       if("close" in t) return dialog.close();
       if("apply" in t) return apply();
+      if(t.whole) {
+        const first=t.whole+"-01",last=day(shift(t.whole,1)+"-01",-1);
+        a=first<min?min:first;b=last>max?max:last;
+        return apply();
+      }
       if(t.move) cursor=shift(cursor,+t.move);
       if(t.pick!=null) {
         const [,start,end=max]=presets[t.pick];

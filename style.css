@@ -1073,3 +1073,9 @@ main:has(.orders-heading) .lite-check { padding: 1px 9px; margin: 5px 0; font-si
 .fees60 { font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
 .fees60[open] { max-height:340px; overflow:auto; }
 .fees60>div { padding:7px 0; border-top:1px solid #d5e0e9; }
+.dates52 button.month70 {width:100%; min-height:32px; color:var(--accent); background:var(--accent-soft); font-size:13px; font-weight:600}
+.gap70 {margin:8px 0; padding:9px 12px; background:#fff4da; border:1px solid #efd398; border-radius:10px; font-size:13px; color:#684619; overflow-wrap:anywhere}
+.gap70 summary {cursor:pointer; font-weight:700}
+.gap70[open] {max-height:300px; overflow:auto}
+.gap70 div {padding:6px 0; border-top:1px solid #efd398}
+@media(max-width:700px){.dates52 .date-grid button{height:34px}.dates52 .date-head{margin-bottom:4px}.dates52 .date-layout{margin:6px 0}}

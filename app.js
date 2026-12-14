@@ -1334,7 +1334,7 @@
       const paid=window.UnitkaEstimate.wbPayment(full.qty-full.cq,full.sum-full.cs,qty,seller,buyer,full.unpriced);
       if(paid!=null)buyerSums.set(id,paid);
     }
-    const internalByStore=new Map();
+    const internalByStore=new Map(), costGaps=new Map();
     const expenses = () => ({ ads: 0, internal: 0, comp: 0 });
     const fields = ["ads", "internal", "comp"];
     const offsets = new Map((D.orderOffsets || []).filter(([date,pid])=>inPeriod(date,pid))
@@ -1394,6 +1394,10 @@
       accounting.fbs=byFbs?.get(id); accounting.fbsEvidence=fbsCharges.get(id);
       const row = ordCalc(pid, order, fact.get(id) || Array(10).fill(0), accounting,
         exact || (Array.isArray(D.orderEvidence) ? Array(6).fill(0) : null), scheme);
+      if(detail && row.noCost){
+        if(!costGaps.has(pid))costGaps.set(pid,[]);
+        costGaps.get(pid).push([order.date,row.qty-row.ret]);
+      }
       const fbs = byFbs?.get(id);
       row.fbsOrders = scheme === "fbs" ? row.qty : scheme === "fbo" ? 0 : (fbs?.qty ?? 0) - (fbs?.cq ?? 0);
       const product = grouped.get(pid);
@@ -1425,7 +1429,7 @@
     T.rent = T.sum > 0 ? T.profit / T.sum : null;
     T.roi = T.cogs > 0 ? T.profit / T.cogs : null;
     T.drr = T.sum > 0 ? T.ads / T.sum : null;
-    return { rows, T, internalByStore, storeAdjustments, allocation, pending, adEstimate: fallback.size > 0, evidenceAvailable: Array.isArray(D.orderEvidence) };
+    return { rows, T, costGaps, internalByStore, storeAdjustments, allocation, pending, adEstimate: fallback.size > 0, evidenceAvailable: Array.isArray(D.orderEvidence) };
   }
   function ordByTime(from, to, scheme, hourly, scope = state.view.stores) {
     const qty = new Map(), sum = new Map();
@@ -1572,7 +1576,8 @@
     let columns = [];
     const cells = (values) => columns.map(([field, , format]) => {
       const value = field === "cogs" && values.noCost || values.unpriced && ["estimatedPay", "taxBase", "vat", "tax"].includes(field) ? null : values[field];
-      const forecast = field === "profit" && value != null && values.qty > 0 && (values.fullFact == null || values.fullFact < values.orders || values.adsEstimated || values.useOzonForecast || !fullAds)
+      const forecast = field==="profit" && values.noCost ? '<span class="neg small order-value-note">неполная себестоимость</span>' :
+        field === "profit" && value != null && values.qty > 0 && (values.fullFact == null || values.fullFact < values.orders || values.adsEstimated || values.useOzonForecast || !fullAds)
         ? '<span class="muted small order-value-note">с прогнозом</span>' : "";
       return `<td class="${field === "profit" && value != null ? signCls(value) : ""}">${value == null ? "—" :
         field === "coverage" ? `<span class="order-coverage"><progress max="1" value="${Math.min(1, value)}" aria-label="Доля фактических данных"></progress>${pct(value)}</span>` : format(value)}${field==="ads"&&values.ozon&&values.adsEstimated?'<span class="muted small order-value-note">оценка</span>':""}${forecast}</td>`;
@@ -1863,6 +1868,23 @@
       }
     });
   }
+  function gapReport(gaps) {
+    if(!gaps.size)return "";
+    const items=[...gaps].map(([pid,dates])=>{
+      const product=orderProduct(pid), periods=[];
+      for(const [d] of dates.sort(([a],[b])=>a.localeCompare(b))){
+        const prior=periods.at(-1);
+        if(prior && addDays(prior[1],1)===d)prior[1]=d;
+        else periods.push([d,d]);
+      }
+      return {product,pid,count:dates.reduce((s,x)=>s+x[1],0),
+        days:periods.map(([a,b])=>a===b?dmy(a):dmy(a)+"–"+dmy(b)).join(", ")};
+    }).sort((a,b)=>b.count-a.count);
+    return `<details class="gap70"><summary>Без себестоимости · ${int(items.reduce((s,x)=>s+x.count,0))} шт. · ${items.length} арт.</summary>
+      <p>Прибыль завышена. Показаны дни без цены после отмен и возвратов. Сохранённые цены применяются с даты их действия. <a href="#/settings?filter=nocost">Проверить цены</a></p>
+      ${items.map(({product:p,pid,count,days})=>`<div><b>${esc(storeName(storeOf(pid)))} · ${esc(p.offerId||p.sku||pid)} · ${int(count)} шт.</b>
+        <br>${esc(String(p.sku||pid))} · ${days}</div>`).join("")}</details>`;
+  }
   function renderOrders(parts, q) {
     const v = state.view;
     const returnsTab = q.get("tab") === "returns";
@@ -1870,6 +1892,13 @@
     if(checking && /^20\d\d-\d\d-\d\d$/.test(requested) && requested>=IX.ordMin && requested<=calendarToday() &&
        Number.isFinite(Date.parse(requested)) && new Date(requested).toISOString().slice(0,10)===requested){
       RANGE.ord={from:requested,to:requested};
+      history.replaceState(null,"","#/orders?tab=check");
+    }
+    const month=q.get("month");
+    if(checking && /^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(month)){
+      const start=month+"-01",end=addDays(window.UnitkaPeriods.shift(month,1)+"-01",-1);
+      if(start>=IX.ordMin && start<=calendarToday())RANGE.ord={from:start,to:end>calendarToday()?calendarToday():end};
+      else {location.replace("#/finance/history?period="+month+","+month);return;}
       history.replaceState(null,"","#/orders?tab=check");
     }
     const preset = Number(v.ord) || 1, scheme = v.ordScheme || "all", unit = v.ordUnit === "qty" ? "qty" : "rub";
@@ -1948,6 +1977,7 @@
         return `${esc(store.name)} · ${timestamp ? ekbTime.format(new Date(timestamp)) : "нет выгрузки"}`;
       }).join(" / ")}</span></p>` : ""}
       ${stale.length && !D.demo ? `<p class="banner small" role="status">Заказы за выбранный период ещё не полностью загружены: ${stale.map((store) => esc(store.name)).join(", ")}.</p>` : ""}
+      ${!returnsTab?gapReport(cur.costGaps):""}
       ${noOrdersYet ? '<div class="panel" role="status">За этот период заказы пока не загружены. Проверьте обновление позже или выберите «Вчера».</div>' : returnsTab ? orderReturns(cur.rows, T, from, to) : `
       <div class="ord-grid">
         <div class="ord-visuals">
@@ -2049,7 +2079,7 @@
             ${L("buy", "Выкупаемость", pct(T.buy), "", "по завершённым заказам")}
             ${L("buy", "Выкупаемость с отменами", pct(T.buyWithCancels))}
           </ul>
-          ${noCost ? `<p class="banner small">Нет себестоимости у ${noCost} ${plural(noCost, "товара", "товаров", "товаров")} — их прибыль завышена. <a href="#/settings?filter=nocost">Указать</a></p>` : ""}
+
           ${incomplete ? `<p class="banner small">Нет цены у ${int(T.unpriced)} заказанных шт. Сумма заказов и общий прогноз прибыли появятся после загрузки цен.</p>` : ""}
           ${rows.some((r) => r.ozon) && (taxRate() || vatShare()) ? `<p class="muted small">Ozon · по начислениям — ${int(T.linkedBase)} шт. По месячным отчётам — ${int(T.withMonth)} шт.${rows.some((r) => r.useOzonForecast) ? " Прогноз 80% применён к сумме " + rub2(T.pendingBase) + "." : ""}</p>` : ""}
           ${cur.pending.size ? `<p class="banner small">Расходы на рекламу Ozon могут быть неполными (${[...cur.pending].map(id => esc(storeName(id))).join(", ")}). ${cur.adEstimate ? "До поступления начислений учтены доступные расходы Performance." : "Прибыль может быть завышена."}</p>` : ""}
