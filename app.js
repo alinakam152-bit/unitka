@@ -1,6 +1,6 @@
 /* Юнитка — этап 1.
    Данные приходят из зашифрованного файла data.enc (его ночью делает робот robot/run.mjs).
-   Расшифровка — только здесь, в браузере, по фразе. Себестоимость и налог хранятся в этом браузере. */
+   Расшифровка — только здесь, в браузере, по фразе. Цены устройства приоритетнее общей зашифрованной копии. */
 (function () {
   "use strict";
   const { parseCsv, parseOzonReport, bestPriceRows, indexRnpRows, reportDay, RNP_METRICS, parseRnpMetrics, parseRnpInputs } = window.UnitkaReports;
@@ -178,8 +178,31 @@
   const addDays = (s, n) => new Date(Date.parse(s + "T00:00:00Z") + n * 86400e3).toISOString().slice(0, 10);
   const storeOf = (pid) => (pid[0] === "*" ? pid.slice(1) : pid.slice(0, pid.indexOf(":")));
   const storeOk = (pid) => state.view.stores === "all" || storeOf(pid) === state.view.stores;
-  function costFor(pid, date = IX.today) {
-    return datedCost(state.costHistory, pid, date) ?? state.costs[IX.prod.get(pid)?.offerId] ?? null;
+  // Общая копия доступна только для чтения. Не записываем её в настройки устройства.
+  let sharedCosts = null;
+  async function openShop(phrase) {
+    const data = await decrypt(await fetchEnc(), phrase);
+    let copy = null;
+    try {
+      const res = await fetch("costs.enc", {cache:"no-store", signal:AbortSignal.timeout(8000)});
+      if (res.ok) {
+        const enc = await res.text();
+        if (JSON.parse(enc).iter !== 310000) throw Error();
+        const obj = await decrypt(enc, phrase);
+        if (obj.kind === "unitka-cost-v1" && isoDate(obj.at?.slice(0,10)) && obj.data?.costs && obj.data.costHistory)
+          copy = {at:obj.at, costs:cleanCosts(obj.data.costs), costHistory:cleanCostHistory(obj.data.costHistory)};
+      }
+    } catch { /* Без копии доступны локальные цены. */ }
+    sharedCosts = copy;
+    setData(data);
+    sessionPhrase = phrase;
+  }
+  function copyCost(pid, date, offer) {
+    if (!sharedCosts || D.demo) return null;
+    return datedCost(sharedCosts.costHistory,pid,date) ?? sharedCosts.costs[offer] ?? null;
+  }
+  function costFor(pid, date = IX.today, offer = IX.prod.get(pid)?.offerId) {
+    return datedCost(state.costHistory, pid, date) ?? state.costs[offer] ?? copyCost(pid,date,offer);
   }
 
   // Заказы за период: по товарам и по дням
@@ -373,11 +396,9 @@
       const btn = e.target.querySelector("button[type=submit]");
       btn.disabled = true; btn.textContent = "Открываю…";
       try {
-        const enc = await fetchEnc();
-        setData(await decrypt(enc, phrase));
-        sessionPhrase = phrase;
+        await openShop(phrase);
         if (remember) ls.set(PHRASE_KEY, phrase); else ls.del(PHRASE_KEY);
-        lockMsg = ""; location.hash = "#/"; render();
+        lockMsg = ""; if (!location.hash) location.hash = "#/"; render();
       } catch (err) {
         lockMsg = err.code === "nofile" || err instanceof TypeError ? "Файл с данными не найден. Робот ещё не запускался или страница открыта без интернета." : "Не подходит";
         render();
@@ -1335,6 +1356,7 @@
       if(paid!=null)buyerSums.set(id,paid);
     }
     const internalByStore=new Map(), costGaps=new Map();
+    const copyCheck={missing:0,total:0,different:0};
     const expenses = () => ({ ads: 0, internal: 0, comp: 0 });
     const fields = ["ads", "internal", "comp"];
     const offsets = new Map((D.orderOffsets || []).filter(([date,pid])=>inPeriod(date,pid))
@@ -1394,6 +1416,15 @@
       accounting.fbs=byFbs?.get(id); accounting.fbsEvidence=fbsCharges.get(id);
       const row = ordCalc(pid, order, fact.get(id) || Array(10).fill(0), accounting,
         exact || (Array.isArray(D.orderEvidence) ? Array(6).fill(0) : null), scheme);
+      if(detail && row.qty>row.ret){
+        const units=row.qty-row.ret;
+        if(sharedCosts && !D.demo){
+          const price=copyCost(pid,order.date,card?.offerId);
+          if(price==null)copyCheck.missing+=units;
+          else copyCheck.total+=price*units;
+          if(price!==costFor(pid,order.date))copyCheck.different+=units;
+        }
+      }
       if(detail && row.noCost){
         if(!costGaps.has(pid))costGaps.set(pid,[]);
         costGaps.get(pid).push([order.date,row.qty-row.ret]);
@@ -1429,7 +1460,7 @@
     T.rent = T.sum > 0 ? T.profit / T.sum : null;
     T.roi = T.cogs > 0 ? T.profit / T.cogs : null;
     T.drr = T.sum > 0 ? T.ads / T.sum : null;
-    return { rows, T, costGaps, internalByStore, storeAdjustments, allocation, pending, adEstimate: fallback.size > 0, evidenceAvailable: Array.isArray(D.orderEvidence) };
+    return { rows, T, copyCheck, costGaps, internalByStore, storeAdjustments, allocation, pending, adEstimate: fallback.size > 0, evidenceAvailable: Array.isArray(D.orderEvidence) };
   }
   function ordByTime(from, to, scheme, hourly, scope = state.view.stores) {
     const qty = new Map(), sum = new Map();
@@ -1821,7 +1852,7 @@
           if (results.some(r => r.date === date)) throw Error("Выберите один отчёт на каждую дату.");
           const table = await parseXlsx(await file.arrayBuffer());
           const readCost = (p, day, offer, store, sku) => p ? costFor(p.pid, day)
-            : datedCost(state.costHistory, store + ":" + sku, day) ?? state.costs[offer] ?? null;
+            : costFor(store + ":" + sku, day, offer);
           results.push(window.UnitkaOrderCheck.reconcile(table, date, D.stores, D.products, readCost, cleanMoney(state.internal)));
         }
         const money = n => n == null ? "—" : rub2(n);
@@ -1890,6 +1921,8 @@
         const diff=(Math.round(sum*100)-Math.round(charged*100))/100;
         return `<div><b>${title} · ${rub2(sum)}</b>${audit[key+"Error"]?" · предыдущая выгрузка":""}<br>В реализации ${rub2(charged)} · разница ${rub2(diff)}</div>`;
       });
+      const assigned=cur.rows.reduce((sum,r)=>storeOf(r.pid)===st.id?sum+r.ads:sum,0);
+      const separate=cur.storeAdjustments.get(st.id)?.ads||0;
       const daily=new Map((audit.daily||[]).map(([id,...v])=>[id,v]));
       const labels=["Хранение","Приёмка","Штрафы","Прочие удержания","Удержания за продвижение","Эквайринг","Возмещение логистики","График выплат","Кешбэк","Изменение комиссии за кешбэк","Доплаты"];
       const sums=labels.map((_,i)=>[...daily.values()].reduce((v,r)=>v+(r[i]||0),0));
@@ -1900,6 +1933,7 @@
       return `<section class="services72"><b>Услуги WB · ${esc(st.name)}</b>
         ${lines.join("")}
         ${daily.size?`<div><b>Дневные отчёты реализации</b><br>${detail(sums)}<br>Без продвижения штрафы и удержания составили ${rub2(sums[2]+sums[3])}. В прибыли учтено ${rub2(totals[2]||0)}.</div>`:""}
+        ${daily.size?`<div><b>Реклама в прибыли · ${rub2(assigned+separate)}</b><br>По заказам ${rub2(assigned)} · отдельно по магазину ${rub2(separate)}<br>В реализации удержано за продвижение ${rub2(sums[4])}. Разница с расходами в прибыли ${rub2(sums[4]-assigned-separate)}. Даты списаний и показов могут различаться. Повторно рекламу не вычитаем.</div>`:""}
         <div class="muted small">Сравнение за месяц. В прибыли учтён отчёт о реализации. Отдельные отчёты WB показаны для сверки, даты начислений могут отличаться.</div>
         ${entries.length?`<details class="services-list" open><summary>По артикулам WB · ${int(entries.length)}</summary>
         ${entries.map(([sku,[storage,acceptance]])=>{
@@ -1909,6 +1943,22 @@
             ${daily.has(sku)&&detail(daily.get(sku))?`<br>По дням · ${detail(daily.get(sku))}`:""}</div>`;
         }).join("")}</details>`:""}</section>`;
     }).join("");
+  }
+  function orderCostPanel({T,rows,copyCheck:c,costGaps},from,to) {
+    const partial=costGaps.size>0;
+    const source=D.demo ? "Демонстрационные цены" : !sharedCosts ? "Общая копия недоступна. Используются только цены устройства." :
+      "Копия от "+dmy(sharedCosts.at.slice(0,10))+" · "+(c.different ?
+        "на устройстве отличаются цены для "+int(c.different)+" шт. В копии "+rub2(c.total)+(c.missing?" (неполная сумма)":"") :
+        "цены за период совпадают с копией");
+    return `<details class="panel order-cost">
+      <summary>Себестоимость <strong>${partial && !T.cogs?"Нет цен":rub2(T.cogs)+(partial?" · частично":"")}</strong></summary>
+      <p class="small ${partial?"neg":"muted"}">${partial?"Сумма неполная. Прибыль может быть завышена. ":""}${source}</p>
+      ${rows.filter(r=>r.qty>0).sort((a,b)=>b.cogs-a.cogs).map(r=>{
+        const p=IX.prod.get(r.pid);
+        const price=from===to?costFor(r.pid,from):null;
+        return `<div><span>${esc(p?.offerId||r.pid)} · ${esc(storeName(storeOf(r.pid)))}${price!=null && r.qty>r.ret?" · "+int(r.qty-r.ret)+" × "+rub2(price):""}</span><b>${r.noCost&&!r.cogs?"Нет цены":rub2(r.cogs)+(r.noCost?"*":"")}</b></div>`;
+      }).join("")}
+    </details>`;
   }
   function gapReport(gaps) {
     if(!gaps.size)return "";
@@ -2019,6 +2069,7 @@
           ${seg("ord-scheme", [["all", "Все схемы"], ["fbo", "FBO"], ["fbs", "FBS"]], scheme, "Схема")}
         </div>
       </div>
+      ${!returnsTab && !noOrdersYet ? orderCostPanel(cur,from,to) : ""}
       <p class="updated">${n === 1 ? `За ${dmy(to)}${to === today ? " · День ещё идёт" : ""}` : `За ${dm(from)}–${dm(to)}`} · % — к ${n === 1 ? dm(pTo) : `${dm(pFrom)}–${dm(pTo)}`} · Даты заказов по Москве</p>
       ${!D.demo ? `<p class="updated orders-freshness">Сбор заказов (Екб)<span>${shops.map((store) => {
         const timestamp = orderSnapshot(store);
@@ -3352,6 +3403,7 @@
       <div class="set-grid">
         <section class="panel wide">
           <h2>Себестоимость за 1 шт</h2>
+          ${sharedCosts&&!D.demo?`<p class="small">Общая копия от ${dmy(sharedCosts.at.slice(0,10))} · ручных цен ${Object.keys(sharedCosts.costs).length} · записей истории ${Object.values(sharedCosts.costHistory).reduce((n,h)=>n+Object.keys(h).length,0)}. Если на этом устройстве нет цены на дату заказа, используем копию. Правки сохраняются только на этом устройстве.</p>`:""}
           <p class="muted small">По артикулу продавца — одна цифра для всех магазинов. Сохраняется сразу.
             Быстрее всего: скачайте таблицу, заполните колонку «себестоимость» в Excel и загрузите обратно (CSV или XLSX).</p>
           <div class="btn-row">
@@ -3365,8 +3417,9 @@
           <div class="search"><input type="search" id="cost-search" placeholder="Артикул или название" value="${esc(q.get("s") || "")}" aria-label="Поиск артикула"></div>
           <ul class="cost-list">${shown.map((a) => {
             const v = state.costs[a.offerId];
-            return `<li data-art="${esc(a.offerId)}"><div><div class="nm">${esc(a.name || a.offerId)}</div><div class="sku">${esc(a.offerId)}${a.stores.size ? " · " + [...a.stores].map(storeName).map(esc).join(", ") : ""}${a.orders ? ` · ${int(a.orders)} заказов за 28 дн.` : ""}</div></div>
-              <input type="number" inputmode="decimal" min="0" step="any" aria-label="Себестоимость ${esc(a.offerId)}" data-cost value="${v == null ? "" : v}" placeholder="нет">
+            const effective = D.products.filter(p=>p.offerId===a.offerId).map(p=>[storeName(p.store||storeOf(p.pid)),costFor(p.pid)]).filter(([,price])=>price!=null);
+            return `<li data-art="${esc(a.offerId)}"><div><div class="nm">${esc(a.name || a.offerId)}</div><div class="sku">${esc(a.offerId)}${a.stores.size ? " · " + [...a.stores].map(storeName).map(esc).join(", ") : ""}${a.orders ? ` · ${int(a.orders)} заказов за 28 дн.` : ""}</div>${effective.length?`<div class="small">На ${dm(IX.today)} · ${effective.map(([shop,price])=>esc(shop)+" "+rub2(price)).join(" · ")}</div>`:""}</div>
+              <input type="number" inputmode="decimal" min="0" step="any" aria-label="Себестоимость ${esc(a.offerId)}" data-cost value="${v == null ? "" : v}" placeholder="${effective.length?"—":"нет"}">
               <button class="icon-btn" data-act="cost-del" aria-label="Удалить себестоимость ${esc(a.offerId)}" ${v == null ? "disabled" : ""}>×</button></li>`;
           }).join("") || `<li class="muted">Ничего не нашлось</li>`}</ul>
           ${list.length > shown.length ? `<div class="more"><button class="btn" data-act="more">Показать ещё (${list.length - shown.length})</button></div>` : ""}
@@ -3722,7 +3775,7 @@
         return;
       }
       if (act === "demo") return openDemo();
-      if (act === "lock") { D = null; IX = null; sessionPhrase = null; location.hash = "#/"; return render(); }
+      if (act === "lock") { D = null; IX = null; sharedCosts = null; sessionPhrase = null; location.hash = "#/"; return render(); }
       if (act === "orders-refresh") return refreshOrders(b);
       if (act === "orders-list-jump") {
         const heading = document.getElementById("order-list-heading");
@@ -3813,7 +3866,7 @@
     const phrase = ls.get(PHRASE_KEY);
     if (phrase && location.protocol !== "file:") {
       app.innerHTML = `<p class="loading">Открываю данные…</p>`;
-      try { setData(await decrypt(await fetchEnc(), phrase)); sessionPhrase = phrase; }
+      try { await openShop(phrase); }
       catch (e) { lockMsg = e.code === "nofile" ? "" : "Запомненная фраза больше не подходит — введите её заново"; }
     }
     render();

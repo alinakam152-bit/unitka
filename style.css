@@ -1083,3 +1083,11 @@ main:has(.orders-heading) .lite-check { padding: 1px 9px; margin: 5px 0; font-si
 .services72>div {margin-top:7px}
 .services-list[open] {max-height:220px;overflow:auto}
 .services-list>div {padding:5px 0;border-top:1px solid var(--line);font-size:12px}
+
+.order-cost.panel { margin: 8px 0; padding: 10px 12px; font-size: 14px; }
+.order-cost summary { cursor:pointer; font-weight:600; }
+.order-cost summary strong { float:right; font-variant-numeric:tabular-nums; }
+.order-cost summary::after { content:""; display:block; clear:both; }
+.order-cost > div { display:flex; gap:10px; justify-content:space-between; padding:6px 0; border-top:1px solid var(--line); font-size:12px; }
+.order-cost > div span { overflow-wrap:anywhere; }
+.order-cost > div b { white-space:nowrap; }
