@@ -1285,7 +1285,9 @@
       rateFor:(n,total,kind)=>U.rateFor(pid,o.date,n,total,kind,ozon),
       average:estimate?.comm,storeRate:pick("commR")
     });
-    const comm = factComm + projected.value;
+    const acqForecast=ozon || o.unpriced || ret || !missingCommission ? 0 :
+      U.rateFor.acquiring(pid,o.date,openAmount,commQty || factComm,IX.acquiring);
+    const comm = factComm + projected.value + acqForecast;
     const openFbs=(fbs?.qty??0)-(fbs?.cq??0)-(fbsEvidence?.[3]??0);
     const shipping=evidence ? U.rateFor.shipping(pid,o.date,scheme,missingLogistics,openFbs) : null;
     const logi = factLogi + (shipping ?? missingLogistics * (estimate?.logi ?? pick("logiU")));
@@ -1308,7 +1310,7 @@
     const t = taxRate();
     const tax = taxBase * t;
     return { pid, qty, sum, feeSources, splitShipping:shipping!=null, orders: o.qty, cq: o.cq, cs: o.cs, unpriced: o.unpriced, covered, ret, refund, refundQty,
-      coveredSum, revenue, factComm, factLogi, commQty, commSum, logiQty, commForecast: comm - factComm,
+      coveredSum, revenue, factComm, factLogi, commQty, commSum, logiQty, acqForecast, commForecast: comm - factComm,
       linkedBase:base?.linked??0, buyerPaid:base?.paid??0, coPaid:base?.co??0, withMonth: base?.monthly??0, pendingBase:base?.pending??0, grossTaxBase,
       fullFact: both + cancelledWithFact + cancelledWithoutCharges, partialFact: Math.max(0, commQty + logiQty - 2 * both),
       netSold, comm, logi, ads, internal, comp, estimatedPay, ownCosts, cogs, vat, taxBase, tax, useOzonForecast, ozon, adsEstimated: expenses.adsEstimated,
@@ -1401,7 +1403,7 @@
     }
     const allocation=window.UnitkaOrderCheck.allocateAds(reportStores(),costs,D.funnel,all,from,to);
     const T = { orders: 0, cq: 0, cs: 0, unpriced: 0, covered: 0, fullFact: 0, partialFact: 0, qty: 0, sum: 0,
-      coveredSum: 0, revenue: 0, factComm: 0, factLogi: 0, commQty: 0, commSum: 0, logiQty: 0, commForecast: 0,
+      coveredSum: 0, revenue: 0, factComm: 0, factLogi: 0, commQty: 0, commSum: 0, logiQty: 0, acqForecast: 0, commForecast: 0,
       linkedBase:0, buyerPaid:0, coPaid:0, withMonth: 0, pendingBase:0, grossTaxBase:0,
       netSold: 0, comm: 0, logi: 0, ads: 0, internal: 0, comp: 0, estimatedPay: 0, ownCosts: 0, cogs: 0, vat: 0, taxBase: 0, tax: 0,
       profit: 0, ret: 0, refund: 0, refundQty: 0 };
@@ -1528,10 +1530,10 @@
     ret: "Возвращённые штуки из отчётов, привязанные к дате оформления исходного заказа.",
     units: "Штуки из отчётов о продажах за вычетом возвращённых штук.",
     rev: "Выручка по отчётам маркетплейса за вычетом возвратов.",
-    comm: "По связанным продажам берём начисления. Прогноз рассчитываем отдельно для FBO и FBS. На Ozon сначала смотрим закрытый месяц заказа и цену товара, затем ставки отправлений, начисления за тот же день по той же схеме и средней цене, затем прошлый месяц. Затем для WB и Ozon проверяем фактическую ставку за предыдущие 28 дней от 3 шт. На Ozon нужна та же средняя цена, на WB допускаем отклонение до 10%. Дальше используем среднее по выкупам или долю комиссии из отчётов.",
+    comm: "По связанным продажам берём начисления. Прогноз рассчитываем отдельно для FBO и FBS. На Ozon сначала смотрим закрытый месяц заказа и цену товара, затем ставки отправлений, начисления за тот же день по той же схеме и средней цене, затем прошлый месяц. Затем для WB и Ozon проверяем фактическую ставку за предыдущие 28 дней от 3 шт. На Ozon нужна та же средняя цена, на WB допускаем отклонение до 10%. Если точной цены нет, на Ozon проверяем устойчивую ставку по той же схеме за 14 дней при отличии цены до 5%, от двух дней и пяти штук. Дальше используем среднее по выкупам или долю комиссии из отчётов. До первых начислений WB прогноз комиссии включает оценку эквайринга по этому товару за предыдущие 28 дней от пяти продаж.",
     logi: "Доставка и возврат конкретных заказов. К начислениям добавляем прогноз только на оставшиеся штуки. Для товаров с обеими схемами считаем отдельно FBO и FBS по предыдущим 28 дням без отмен и возвратов, от 3 шт. на схему. Иначе используем среднее по последним выкупам или по финансовому отчёту.",
     ads: "Показатели включают весь подтверждённый расход. В таблице Ozon расход дня относится к заказам SKU. WB делит расход дня поровну между размерами карточки. Если известны размеры не всех заказов, используется оценка по штукам.",
-    internal: "Начисления из отчётов за выбранные даты. Сюда входят кросс-докинг, непредвиденная логистика, хранение, приёмка, утилизация, подписки, эквайринг, штрафы и другие услуги. Начисления без артикула входят в итог магазина.",
+    internal: "Начисления из отчётов за выбранные даты. Сюда входят кросс-докинг, непредвиденная логистика, хранение, приёмка, утилизация, подписки, эквайринг, штрафы и другие услуги. Подтверждённый эквайринг WB по связанным заказам относится к дате заказа. Начисления без артикула входят в итог магазина.",
     comp: "Компенсации и прочие возмещения, полученные от маркетплейса по данным отчётов.",
     cogs: "Себестоимость одной штуки из настроек × количество штук с учётом известных возвратов.",
     ownCosts: "Ваши затраты на штуку из настроек, например упаковка или фулфилмент.",
@@ -2200,7 +2202,7 @@
       }).join(" / ")}</span></p>` : ""}
       ${stale.length && !D.demo ? `<p class="banner small" role="status">Заказы за выбранный период ещё не полностью загружены: ${stale.map((store) => esc(store.name)).join(", ")}.</p>` : ""}
       ${!returnsTab?gapReport(cur.costGaps):""}
-      ${!returnsTab && cur.acquiringShift.size && rows.some(r=>!r.ozon && r.commQty<r.qty)?'<p class="updated">Эквайринг WB учтён по поступившим начислениям. Пока есть невыкупленные заказы, прибыль предварительная.</p>':""}
+      ${!returnsTab && cur.acquiringShift.size && rows.some(r=>!r.ozon && r.commQty<r.qty)?'<p class="updated">Прибыль WB предварительная. Начисленный эквайринг входит во внутренние расходы.</p>':""}
       ${noOrdersYet ? '<div class="panel" role="status">За этот период заказы пока не загружены. Проверьте обновление позже или выберите «Вчера».</div>' : returnsTab ? orderReturns(cur.rows, T, from, to) : `
       <div class="ord-grid">
         <div class="ord-visuals">
@@ -2272,6 +2274,7 @@
               <br>Заказано ${int(r.orders)} шт. · отменено ${int(r.cq)} шт. на ${rub2(r.cs)}
               <br>После отмен ${int(r.qty)} шт. · ${r.unpriced?"цена уточняется":rub2(r.sum)}
               <br>Комиссия по отчёту ${rub2(r.factComm)} · прогноз ${rub2(r.commForecast)}${rate}
+              ${r.acqForecast?`<br>В прогноз комиссии входит эквайринг WB · ${rub2(r.acqForecast)}`:""}
               <br>Логистика по отчёту ${rub2(r.factLogi)} · прогноз ${rub2(r.logi-r.factLogi)}${r.splitShipping?" · с учётом схемы":""}
               ${checking?`<br>Внутренние расходы ${rub2(r.internal)} · учтено в себестоимости ${rub2(r.cogs)}${r.noCost?" (неполная)":""}`:""}
               ${checking&&!r.ozon&&scheme==="all"?wbProductFees(cur,r,byOrder.get(r.pid))+"<br>Реклама в заказах "+rub2(r.ads):""}
@@ -2289,7 +2292,7 @@
             ${L("sum", "Итого заказов", `<b>${incomplete ? "—" : rub(T.sum)} / ${int(T.qty)} шт</b>`, incomplete || P.unpriced ? "" : delta(T.sum, P.sum))}
             ${L("covered", "Фактические данные", pct(cur.evidenceAvailable && T.orders ? Math.min(1, T.fullFact / T.orders) : null), "", cur.evidenceAvailable && T.orders ? `${int(T.fullFact)} из ${int(T.orders)} шт.` : "")}
             ${L("ret", "Возвраты", int(T.ret) + " шт", deltaN(T.ret, P.ret))}
-            ${L("comm", "Комиссия", neg(T.comm), deltaN(T.comm, P.comm), status)}
+            ${L("comm", "Комиссия", neg(T.comm), deltaN(T.comm, P.comm), T.acqForecast?status+" · в том числе прогноз эквайринга WB "+rub2(T.acqForecast):status)}
             ${L("logi", "Логистика", neg(T.logi), deltaN(T.logi, P.logi), status)}
             ${L("ads", "Реклама", adsComplete || T.ads ? neg(T.ads) : "—", adsComplete && previousAdsComplete ? deltaN(T.ads, P.ads) : "",
               adsComplete ? "" : "есть пропуски")}

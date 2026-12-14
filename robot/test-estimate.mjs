@@ -121,3 +121,15 @@ assert.equal([...check78.values()].reduce((a,b)=>a+b,0),0);
 assert.equal(acquiringMoves({...source78,orders:[]},2).size,0);
 assert.equal(acquiringMoves({...source78,fin:[]},2).size,0);
 assert.equal(acquiringMoves({...source78,stores:[{mp:"ozon",id:"wb"}]},2).size,0);
+const acq79=rates({fin:[
+ ["2026-11-25","wb:1",5000,5,0,0,0,0,0,0,125],
+ ["2026-11-26","wb:1",1000,1,1,0,0,0,0,0,80],
+ ["2026-11-30","wb:1",2000,2,0,0,0,0,0,0,60]
+]}).acquiring;
+const moves79=new Map([["2026-11-30|wb:1",-6000]]);
+assert.equal(acq79("wb:1","2026-11-30",800,0,moves79),20);
+assert.equal(acq79("wb:1","2026-11-30",800,1,moves79),0);
+assert.equal(acq79("wb:1","2026-11-30",800,0,new Map([["other",1]])),0);
+assert.equal(acq79("wb:1","2026-11-24",800,0,moves79),0);
+assert.equal(acq79("wb:1","2026-12-30",800,0,moves79),0);
+assert.equal(acq79("wb:2","2026-11-30",800,0,moves79),0);

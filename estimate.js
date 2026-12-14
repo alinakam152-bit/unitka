@@ -93,6 +93,25 @@
       });
       return prices.includes(null)?null:(n-units)*prices[0]+units*prices[1];
     };
+    // В комиссии WB из реализации эквайринг уже исключён. Оценка нужна
+    // только до первого начисления по этому товару за дату заказа.
+    const sales=new Map(), booked=new Map();
+    for(const [d,p,rev,sold,ret,,,,,,acq] of data.fin||[]){
+      if(acq)booked.set(d+"|"+p,Math.round(acq*100));
+      if(!(rev>0 && sold>0 && !ret && acq>0 && acq<rev))continue;
+      if(!sales.has(p))sales.set(p,[]);
+      sales.get(p).push({d,rev,sold,acq});
+    }
+    rate.acquiring=(pid,date,amount,confirmed,moves)=>{
+      const key=date+"|"+pid;
+      if(!(amount>0) || confirmed || !moves?.size || (booked.get(key)||0)+(moves.get(key)||0)!==0)return 0;
+      let gross=0,paid=0,count=0;
+      for(const row of sales.get(pid)||[]){
+        if(row.d>=date || Date.parse(date)-Date.parse(row.d)>28*86400000)continue;
+        gross+=row.rev;paid+=row.acq;count+=row.sold;
+      }
+      return count>=5 ? Math.round(amount*paid/gross*100)/100 : 0;
+    };
     return rate;
   }
   // Возвращаем только прогноз. Из открытого остатка по каждой схеме
