@@ -50,7 +50,7 @@ export class OrderFinance {
   result() {
     const byDate = [new Agg(10), new Agg(10)];
     const evidence = [new Agg(9), new Agg(9)];
-    const recent = new Map();
+    const recent = new Map(), pending = [new Agg(2), new Agg(2)];
     for (const [id, a] of this.charges) {
       const o = this.orders.get(id);
       if (a.sold > 0 && a.ret === 0 && !o?.cancelled) {
@@ -79,9 +79,10 @@ export class OrderFinance {
       // Ставка из отправления относится только к части без начисления.
       // Она не входит в счётчик факта и пропадает при получении комиссии.
       const charge=this.charges.get(id);
-      if (!o.cancelled && o.price>0 && o.postingRate>0 && o.postingRate<1) {
+      if (!o.cancelled && o.price>0) {
         const open=o.qty-(charge?.hasComm ? Math.min(o.qty,charge.sold||charge.ret) : 0);
-        if(open>0) evidence[Number(o.fbs)].add(o.date,o.pid,{
+        if(open>0) pending[Number(o.fbs)].add(o.date,o.pid,{2:open,3:open*o.price});
+        if(open>0 && o.postingRate>0 && o.postingRate<1) evidence[Number(o.fbs)].add(o.date,o.pid,{
           8:open,9:open*o.price,10:open*r2(o.price*o.postingRate)
         });
       }
@@ -97,6 +98,12 @@ export class OrderFinance {
       return [pid, average("comm", "hasComm"), average("logi", "hasLogi"), sample.length];
     });
     const orderEvidence = evidence.flatMap((rows, scheme) => rows.rows().map(([date, pid, ...stats]) => [date, pid, scheme, ...(stats[6] ? stats : stats.slice(0,6))]));
+    // Для частичных ставок храним количество и сумму оставшихся отправлений без ставки.
+    for(const row of orderEvidence) {
+      if(!row[9])continue;
+      const total=pending[row[2]].map.get(row[0]+"|"+row[1]);
+      if(total && total[2]>row[9]) row.push(total[2]-row[9],r2(total[3]-row[10]));
+    }
     return { orderFinFbo: byDate[0].rows(), orderFinFbs: byDate[1].rows(), orderAverages: averages, orderEvidence };
   }
 }

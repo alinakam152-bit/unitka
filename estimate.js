@@ -2,9 +2,16 @@
 (function(root) {
   function rates(data) {
     const evidence = new Map((data.orderEvidence||[]).map(([d,p,s,,n,sum])=>[d+"|"+p+"|"+s,{n,sum}]));
-    const samples = new Map();
+    const samples = new Map(), delivery=new Map();
+    const cancelled=new Set((data.orders||[]).filter(r=>r[4]>0).map(r=>r[0]+"|"+r[1]));
+    const linked=new Map((data.orderEvidence||[]).map(([d,p,s,both,,,n])=>[d+"|"+p+"|"+s,both===n?n:0]));
     for (const [scheme,rows] of [data.orderFinFbo,data.orderFinFbs].entries()) {
-      for (const [d,p,n,sum,,fee,,returns] of rows||[]) {
+      for (const [d,p,n,sum,,fee,cost,returns] of rows||[]) {
+        if(n>0 && !returns && cost>0 && linked.get(d+"|"+p+"|"+scheme)===n &&
+           !cancelled.has(d+"|"+p)) {
+          if(!delivery.has(p))delivery.set(p,[[],[]]);
+          delivery.get(p)[scheme].push({d,n,cost});
+        }
         const measured=evidence.get(d+"|"+p+"|"+scheme);
         if (!measured || returns || n!==measured.n || Math.abs(sum-measured.sum)>.01 ||
           !(n>0 && fee>0 && fee<sum)) continue;
@@ -49,6 +56,24 @@
       const match=samples.get(pid)?.find(r=>r.d===date && r.scheme===Number(kind==="fbs") && Math.abs(r.price-sum/n)<.005);
       return match ? match.fee/match.sum : null;
     };
+    // Меняем смешанное среднее только при достаточной истории по обеим схемам.
+    for(const groups of delivery.values())for(const rows of groups)rows.sort((a,b)=>b.d.localeCompare(a.d));
+    rate.shipping=(pid,date,scheme,n,fbs)=>{
+      const groups=delivery.get(pid);
+      if(!groups || !n || (scheme==="all" && !(fbs>=0 && fbs<=n)))return null;
+      const units=scheme==="all"?fbs:scheme==="fbs"?n:0;
+      const prices=groups.map(rows=>{
+        let count=0,total=0;
+        for(const r of rows){
+          if(r.d>=date)continue;
+          if(Date.parse(date)-Date.parse(r.d)>28*86400000)break;
+          count+=r.n;total+=r.cost;
+          if(count>=10)break;
+        }
+        return count>=3?total/count:null;
+      });
+      return prices.includes(null)?null:(n-units)*prices[0]+units*prices[1];
+    };
     return rate;
   }
   // Возвращаем только прогноз. Из открытого остатка по каждой схеме
@@ -57,15 +82,24 @@
     const parts=scheme==="all" && evidence && fbsQty>=0 && fbsQty<=qty && fbsSum>=0 && fbsSum<=amount ?
       [["fbo",qty-fbsQty,amount-fbsSum],["fbs",fbsQty,fbsSum]] : [[scheme,qty,amount]];
     let value=0, fallback=false, posting=0;
-    for(const [kind,n,sum] of parts) {
+    for(const [kind,count,gross] of parts) {
+      let n=count, sum=gross;
       if(!n)continue;
       const at=i=>parts.length===1 ? evidence?.[i]??0 :
         kind==="fbs" ? fbsEvidence?.[i]??0 : (evidence[i]??0)-(fbsEvidence?.[i]??0);
+      // Независимая сверка остатка с отправлениями без ставки.
+      if(at(6)>0 && at(6)<n && at(9)===n-at(6) && at(10)>0 &&
+         Math.abs(at(7)+at(10)-sum)<.005 && at(8)>0 && at(8)<at(7)) {
+        const closed=fees?.[Math.round(100*at(7)/at(6))];
+        if(closed>0 && closed<1) {source?.("отчёт месяца");value+=at(7)*closed;}
+        else {source?.("ставка части отправлений");value+=at(8); posting+=at(6);}
+        n-=at(6);sum=at(10);
+      }
       const price=Math.round(100*sum/n);
       const actual=fees?.[price];
       if(actual>0 && actual<1) {source?.("отчёт месяца");value+=sum*actual;continue;}
       // Ранние данные могут устареть после отмен. Проверяем сумму и количество.
-      if(at(6)===n && Math.abs(at(7)-sum)<.005 && at(8)>0 && at(8)<sum) {
+      if(!at(9) && n===count && at(6)===n && Math.abs(at(7)-sum)<.005 && at(8)>0 && at(8)<sum) {
         source?.("ставка отправления");value+=at(8); posting+=n;continue;
       }
       const matched=sameDay?.(n,sum,kind);
