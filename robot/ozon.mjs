@@ -399,14 +399,7 @@ export async function realizationMonth(post, period, resolve, fetchFile, log = (
   };
   const start = period + "-01";
   const end = new Date(Date.UTC(year,month,0)).toISOString().slice(0,10);
-  const from = start + "T00:00:00Z", to = end + "T23:59:59Z";
-  let result;
-  for (const range of [{from:start,to:end},{from:period,to:period},{from,to: end+"T00:00:00Z"},
-    {from:{month,year,day:1},to:{month,year,day:Number(end.slice(-2))}}]) {
-    try { result = await request("list", { ...range, limit:100, offset:0 }); break; }
-    catch(e) { if (e.status !== 400) throw e; log("Схема списка " + e.message); }
-  }
-  if (!result) throw Error("Не удалось получить список реализации");
+  const result = await request("list", { from:start,to:end,limit:100,offset:0 });
   const list = result.result ?? result;
   const docs = Array.isArray(list) ? list : list.reports ?? list.items ?? list.report_numbers ?? list.numbers;
   log("Схема списка " + keys(list) + " / " + keys(docs?.[0]));
@@ -426,7 +419,10 @@ export async function realizationMonth(post, period, resolve, fetchFile, log = (
       if (!info.file) throw Error("Отчёт не готов");
       const data = await readOzonReportFile(fetchFile, info.file);
       if (data.startsWith("PK")) throw Error("Реализация в формате XLSX");
-      if (!/^[\s]*[\[{]/.test(data)) throw Error("Реализация в формате таблицы");
+      if (!/^[\s]*[\[{]/.test(data)) {
+        rows.push(...realizationCsv(data,log));
+        break;
+      }
       const parsed = JSON.parse(data);
       const lines = parsed.result?.rows ?? parsed.rows ?? parsed;
       if (!Array.isArray(lines)) throw Error("Нет строк реализации " + keys(parsed));
@@ -435,6 +431,30 @@ export async function realizationMonth(post, period, resolve, fetchFile, log = (
     }
   }
   return realizationRows(rows,period,resolve);
+}
+
+export function realizationCsv(data,log=()=>{}) {
+  const lines = data.replace(/^\uFEFF/,"").split(/\r?\n/);
+  const at = lines.findIndex(l=>/\bsku\b|артикул ozon|код товара/i.test(l) && /цен|колич|price|quantity/i.test(l));
+  const tags = /sku|артикул|товар|цен[аы]|цена|продавц|прода[жн]|реализ|сумм|колич|ставк|процент|вознагражд|возвр|балл|компенсац|комисси|партн|лояльност|бонус|экземпляр|шт|выплат|банка|достав|amount|price|quantity|ratio|return|seller|delivery|commission|bonus|coinvestment/gi;
+  for (const l of lines.slice(0,10)) if ((l.match(tags)||[]).length>=4)
+    log("Схема файла " + l.split(/[;\t]/).map((s,i)=>i+"="+(s.match(tags)||[]).join(".")).join(" "));
+  if(at<0) throw Error("Нет заголовка реализации");
+  const [header,...body] = parseCsv(lines.slice(at).join("\n"));
+  const find = re=>header.findIndex(k=>re.test(k));
+  const sku=find(/\bsku\b|артикул ozon|код товара/i), price=find(/цена продавца|seller_price/i);
+  const many = re=>header.map((k,i)=>re.test(k)?i:-1).filter(i=>i>=0);
+  const qty=many(/колич|quantity/i), amounts=many(/сумма реализации|реализовано на сумму|стоимость реализованных|сумма возврата|возвращено на сумму|_amount$/i);
+  if (sku<0 || price<0 || qty.length!==2 || amounts.length!==2) throw Error("Не определены колонки реализации");
+  const rows=[];
+  for(const row of body){
+    if(!/^\d+$/.test(row[sku]?.trim())) continue;
+    const n=i=>num(row[i]?.replace(/\s/g,""));
+    const part=i=>({quantity:n(qty[i]),amount:n(amounts[i])});
+    rows.push({item:{sku:row[sku].trim()},seller_price_per_instance:n(price),delivery_commission:part(0),return_commission:part(1)});
+  }
+  if(!rows.length) throw Error("Нет товаров в отчёте");
+  return rows;
 }
 
 export function realizationRows(rows, month, resolve) {
