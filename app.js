@@ -98,12 +98,38 @@
   }
   const num = (v, d = 0) => { const n = Number(v); return isFinite(n) ? n : d; };
   let state = loadState();
+  // При смене магазина старая вкладка не должна вернуть устаревшие цены.
+  const pricesOf = s => JSON.stringify([s.costs,s.costHistory]);
+  let priceRevision=pricesOf(state);
+  window.addEventListener("storage",e=>{
+    if(e.key!==KEY || !e.newValue)return;
+    const fresh=loadState();
+    if(pricesOf(fresh)===priceRevision)return;
+    state.costs=fresh.costs;
+    state.costHistory=fresh.costHistory;
+    priceRevision=pricesOf(fresh);
+    if(D && !D.demo) {render();toast("Цены обновлены из другой вкладки");}
+  });
   function protectCosts() {
     if (D && !D.demo && sessionPhrase) return window.UnitkaVault.snapshot(state.costs,state.costHistory,sessionPhrase,decrypt);
   }
   document.addEventListener("unitka-backup-error",()=>toast("Копия цен не сохранена. Проверьте место в браузере."));
   const save = () => {
+    const stored=ls.get(KEY);
+    if(stored) {
+      const current=loadState();
+      if(pricesOf(current)!==priceRevision) {
+        const conflict=pricesOf(state)!==priceRevision;
+        state.costs=current.costs; state.costHistory=current.costHistory;
+        priceRevision=pricesOf(current);
+        if(conflict) {
+          queueMicrotask(()=>{ render();toast("Цены изменились в другой вкладке. Проверьте последнее значение."); });
+          return false;
+        }
+      }
+    }
     const saved = ls.set(KEY, JSON.stringify(state));
+    if(saved) priceRevision=pricesOf(state);
     if (!saved) toast("Не получилось сохранить в браузере");
     if(saved) protectCosts();
     return saved;
@@ -3220,7 +3246,7 @@
       if(!await protectCosts()) return toast("Не удалось сохранить текущую копию. Восстановление отменено.");
       const before={costs:state.costs,costHistory:state.costHistory};
       state.costs=cleanCosts(data.costs);state.costHistory=cleanCostHistory(data.costHistory);
-      if(!save()){Object.assign(state,before);return;}
+      if(!save()){if(priceRevision===pricesOf(before)) Object.assign(state,before);return;}
       render();toast("Себестоимость восстановлена");
     });
     const num = (id) => { const v = document.getElementById(id).value; return v === "" ? null : Number(v); };
