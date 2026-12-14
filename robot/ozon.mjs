@@ -47,10 +47,16 @@ export function postingUnitPrice(product, posting, financialBySku) {
 }
 
 // В актуальной форме FBO процент вложен в commission.
-export function postingCommissionRate(line) {
+export function postingCommissionRate(line,price,qty) {
   for(const raw of [line?.commission?.percent,line?.commission_percent,line?.posting_commission?.percentage]){
-    const percent=num(raw);
+    const percent=num(raw?.value ?? raw);
     if(percent>0 && percent<100)return percent/100;
+  }
+  // Сумма комиссии допустима только при однозначной базе за одну штуку.
+  if(qty===1 && price>0 && (line?.quantity==null || num(line.quantity)===1) &&
+     Math.abs(priceInRubles(line?.price,line)-price)<.005) {
+    const fee=priceInRubles(line?.commission?.amount ?? line?.commission_amount,{...line,...line?.commission});
+    if(fee>0 && fee<price)return fee/price;
   }
   return null;
 }
@@ -82,7 +88,7 @@ export async function collectOzonOrders(store, clientId, apiKey, { http, log, no
       const id = prod.get(sku)?.pid ?? (recent ? byOffer.get(it.offer_id)?.pid : undefined) ?? pid(sku);
       const price = postingUnitPrice(it, p, prices);
       const financial = prices.get(sku);
-      const postingRate = postingCommissionRate(financial);
+      const postingRate = postingCommissionRate(financial,price,q);
       if (orderFin.order(p.posting_number, id, d, fbs, cancelled, price, q,
         cancelled && p.cancellation?.cancelled_after_ship === false, postingRate)) continue;
       const linked=orderFin.orders.get(JSON.stringify([String(p.posting_number||"").trim(),id]));
@@ -503,7 +509,7 @@ export function addOzonAccrual(fin, a, pid, star = "*", orderFin, serviceTypes =
     if (bucket === F.acq && ref) orderFin?.recordAcquiring?.(ref,id,d,-amount);
     if (bucket === F.logi) orderFin?.charge(ref, id, d, v);
   };
-  const putService = (id, s, posting = false) => {
+  const putService = (id, s, posting = false, item) => {
     const type = Number(s.type_id);
     const amount = amt(s.accrued);
     if (orderAds?.types.has(type)) {
@@ -513,8 +519,17 @@ export function addOzonAccrual(fin, a, pid, star = "*", orderFin, serviceTypes =
     }
     const bucket = bucketOf(type);
     const field=serviceTypes.has(type) || (!posting && bucket === F.logi) ? F.serviceLogi : bucket;
-    if([F.acq,F.stor,F.acc,F.pen,F.serviceLogi].includes(field))
-      review?.service(d,id,type,-amount,a.accrued_category,ref || (a.accrued_category==="ITEM" && orderFin?.orders?.has(JSON.stringify([String(a.unit_number||"").trim(),id])) ? String(a.unit_number).trim() : null),orderFin,field);
+    if(review && [F.acq,F.stor,F.acc,F.pen,F.serviceLogi].includes(field)){
+      let linked=ref;
+      if(a.accrued_category==="ITEM"){
+        const refs=new Set([s.posting_number,item?.posting_number,a.item_fees?.posting_number,
+          a.posting_number,a.posting?.posting_number].map(v=>String(v??"").trim()).filter(Boolean));
+        const unit=String(a.unit_number??"").trim();
+        if(orderFin?.orders?.has(JSON.stringify([unit,id])))refs.add(unit);
+        linked=refs.size===1?[...refs][0]:null;
+      }
+      review.service(d,id,type,-amount,a.accrued_category,linked,orderFin,field);
+    }
     put(id,field,amount);
   };
   if (a.accrued_category === "POSTING" && a.posting) {
@@ -547,7 +562,7 @@ export function addOzonAccrual(fin, a, pid, star = "*", orderFin, serviceTypes =
   } else if (a.accrued_category === "ITEM" && a.item_fees) {
     for (const it of a.item_fees.fees || []) {
       const id = it.sku ? pid(String(it.sku)) : star;
-      for (const f of it.fees || []) putService(id, f);
+      for (const f of it.fees || []) putService(id, f, false, it);
     }
   } else if (a.non_item_fee) {
     putService(star, a.non_item_fee);

@@ -27,14 +27,14 @@ export function syncCancellations(data,part,store,fields,through){
 export class OzonReview {
   names=new Map();
   totals=new Map();
-  directAcquiring=new Map();
+  directServices=new Map();
   service(date,pid,type,amount,category,ref,orderFin,bucket){
     const order=ref && orderFin?.orders?.get(JSON.stringify([String(ref).trim(),pid]));
     const state=order?(order.date===date?"same":order.date<date?"prior":"later"):ref?"unknown":"none";
-    if(category==="ITEM" && bucket===10 && type===1 && state==="prior"){
+    if(category==="ITEM" && [9,10,14].includes(bucket) && state==="prior"){
       const k=date+"|"+pid+"|"+type;
-      if(!this.directAcquiring.has(k))this.directAcquiring.set(k,new Map());
-      const days=this.directAcquiring.get(k);
+      if(!this.directServices.has(k))this.directServices.set(k,new Map());
+      const days=this.directServices.get(k);
       days.set(order.date,(days.get(order.date)||0)+Math.round(amount*100));
     }
     const key=JSON.stringify([date,pid,type,bucket,category,state]);
@@ -96,7 +96,7 @@ export async function postingFees(post,orders,resolve,review,fin,log){
   // Эквайринг бывает только в дневной детализации. Берём исключительно
   // строки с точным совпадением номера отправления и SKU. Если в отчёте
   // по отправлениям есть та же услуга, два источника не складываем.
-  for(const [k,to] of review.directAcquiring){
+  for(const [k,to] of review.directServices){
     if(actual.has(k))continue;
     linked.set(k,to);
   }

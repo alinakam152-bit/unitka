@@ -79,3 +79,20 @@ assert.equal(postingCommissionRate(),null);
  v.fin[0][10]=-39.94;
  assert.equal(unlinkedCredits(v,10).size,0);
 }
+assert.equal(postingCommissionRate({price:200,commission:{amount:26}},200,1),.13);
+assert.equal(postingCommissionRate({price:200,commission:{amount:26}},200,2),null);
+assert.equal(postingCommissionRate({price:200,commission:{amount:26}},199,1),null);
+assert.equal(postingCommissionRate({price:200,commission:{amount:26,currency:"USD"}},200,1),null);
+{
+ const {addOzonAccrual}=await import("./ozon.mjs");
+ const {finAgg}=await import("./lib.mjs");
+ const check=async ref=>{
+   const r=new OzonReview(),fin=finAgg();
+   addOzonAccrual(fin,{date:d,accrued_category:"ITEM",total_amount:-7,
+     item_fees:{fees:[{sku:1,posting_number:"x",fees:[{posting_number:ref,type_id:142,accrued:-7}]}]}},
+     ()=>p,"*",links,new Set(),null,null,r);
+   return postingFees(async()=>({posting_accruals:[]}),links,()=>p,r,fin.rows(),()=>{});
+ };
+ assert.deepEqual(await check("x"),[[d,p,"2026-11-25",7,7,9,142]]);
+ assert.deepEqual(await check("y"),[]);
+}
