@@ -45,6 +45,25 @@ async function main() {
   }
 
   const http = makeHttp(fetchImpl, log);
+  if(args.includes("--wb-services")){
+    if(!prev)throw Error("Нет предыдущего снимка");
+    const {wbServices}=await import("./wb-services.mjs");
+    const month=env.WB_SERVICES;
+    if(!month || month>=day(now).slice(0,7))throw Error("Нужен завершённый месяц");
+    for(const st of stores.filter(s=>s.mp==="wb")){
+      const report=await wbServices(http,{Authorization:env[st.token]},month);
+      for(const name of ["storage","acceptance"]) log(name+(report[name]?" получено":" недоступно "+report[name+"Error"]));
+      if(!report.storage && !report.acceptance)throw Error("Нет отчётов WB");
+      prev.wbServices??={};
+      const key=st.id+"|"+month;
+      const old=prev.wbServices[key];
+      for(const name of ["storage","acceptance"])if(!report[name] && old?.[name])report[name]=old[name];
+      prev.wbServices[key]={...report,checked:now.toISOString()};
+    }
+    prev.servicesGeneratedAt=now.toISOString();
+    writeFileSync(encPath,await encrypt(prev,phrase));
+    return;
+  }
   if (args.includes("--check-orders")) {
     if (!prev) throw Error("Нет снимка для сверки");
     const { compareReports } = await import("./compare-reports.mjs");
@@ -120,6 +139,7 @@ async function main() {
     return;
   }
   const data = { v: 1, generatedAt: now.toISOString(), demo: DEMO, stores: [], products: [], stocks: {}, orders: [], ordersFbs: [], ordH: [], orderPrices: [], orderFinFbo: [], orderFinFbs: [], orderAverages: [], fin: [], ads: [], funnel: [], orderReport: [], stockHistory: [] };
+  if(prev?.wbServices)data.wbServices=prev.wbServices;
   const oldest = daysAgo(90, now);
   mergeMonths(data, prev?.orderMonths);
   const snapshotDate = day(now);

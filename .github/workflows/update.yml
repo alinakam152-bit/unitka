@@ -7,6 +7,10 @@ on:
     - cron: "20 2-18/2 * * *"   # заказы каждые два часа, с 07:20 до 23:20 по Екатеринбургу
   workflow_dispatch:
     inputs:
+      wb_services:
+        description: "Сверить хранение и приёмку WB за закрытый месяц (ГГГГ-ММ)"
+        type: string
+        default: ""
       wb_links:
         description: "Сверить заказы и начисления WB с лентой"
         type: boolean
@@ -50,6 +54,7 @@ jobs:
       - name: Забрать данные и зашифровать
         env:
           ORDERS_ONLY: ${{ github.event.schedule == '20 2-18/2 * * *' || inputs.orders_only == true }}
+          WB_SERVICES: ${{ inputs.wb_services }}
           CHECK_DATES: ${{ inputs.check_dates }}
           UNITKA_PHRASE: ${{ secrets.UNITKA_PHRASE }}
           WB_KOMILFO_TOKEN: ${{ secrets.WB_KOMILFO_TOKEN }}
@@ -66,7 +71,9 @@ jobs:
           OZON_MANGUSTIN_PERFORMANCE_CLIENT_ID: ${{ secrets.OZON_MANGUSTIN_PERFORMANCE_CLIENT_ID }}
           OZON_MANGUSTIN_PERFORMANCE_CLIENT_SECRET: ${{ secrets.OZON_MANGUSTIN_PERFORMANCE_CLIENT_SECRET }}
         run: |
-          if [ -n "$CHECK_DATES" ]; then
+          if [ -n "$WB_SERVICES" ]; then
+            node robot/run.mjs --wb-services
+          elif [ -n "$CHECK_DATES" ]; then
             node robot/run.mjs --check-orders
           elif [ "${{ inputs.wb_links == true }}" = "true" ]; then
             node robot/run.mjs --wb-links
