@@ -52,9 +52,9 @@ export async function wbServices(http,headers,month,wait=sleep,cache=null){
 }
 
 // Контрольные суммы по дням реализации. Не изменяют финансы.
-export async function wbDailyFees(http,headers,month,wait=sleep){
+export async function wbDailyFees(http,headers,month,wait=sleep,calendar=null){
   const dateFrom=month+"-01",dateTo=new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).toISOString().slice(0,10);
-  const bySku=new Map();
+  const bySku=new Map(), byDate=new Map();
   let rrdId=0;
   for(let page=0;page<50;page++){
     const rows=await http("https://finance-api.wildberries.ru/api/finance/v1/sales-reports/detailed",{
@@ -62,6 +62,7 @@ export async function wbDailyFees(http,headers,month,wait=sleep){
     if(!Array.isArray(rows))throw Error("Формат детализации");
     if(!rows.length){
       if(!bySku.size)throw Error("Нет строк за месяц");
+      if(calendar)calendar.push(...Array.from(byDate,([d,v])=>[d,r2(v)]).sort());
       return Array.from(bySku,([id,values])=>[id,...values.map(r2)]);
     }
     for(const row of rows){
@@ -76,6 +77,7 @@ export async function wbDailyFees(http,headers,month,wait=sleep){
       const values=[n("paidStorage"),n("paidAcceptance"),n("penalty"),ads?0:n("deduction"),
         ads?n("deduction"):0,n("acquiringFee")*sign,n("rebillLogisticCost"),n("paymentSchedule"),
         n("cashbackAmount"),n("cashbackCommissionChange"),n("additionalPayment")];
+      byDate.set(d,(byDate.get(d)||0)+values[4]);
       const amounts=bySku.get(sku)||values.map(()=>0);
       values.forEach((v,i)=>amounts[i]+=v);
       bySku.set(sku,amounts);
@@ -86,4 +88,24 @@ export async function wbDailyFees(http,headers,month,wait=sleep){
     await wait(61000);
   }
   throw Error("Неполная детализация");
+}
+
+// Контроль списаний. Суммы без даты нельзя относить к конкретному дню.
+export async function wbAdHistory(http,headers,month){
+  if(!/^20\d\d-(0[1-9]|1[012])$/.test(month))throw Error("Проверьте месяц WB");
+  const from=month+"-01",to=new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).toISOString().slice(0,10);
+  const rows=await http("https://advert-api.wildberries.ru/adv/v1/upd?from="+from+"&to="+to,{headers,empty204:true});
+  if(!Array.isArray(rows))throw Error("Нет истории списаний");
+  const days=new Map();
+  for(const row of rows){
+    const stamp=row.updTime==null?null:Date.parse(row.updTime);
+    if(stamp!==null&&!Number.isFinite(stamp))throw Error("Дата списания");
+    const date=stamp===null?"":new Date(stamp+10800000).toISOString().slice(0,10);
+    if(date && (date<from||date>to))throw Error("Списание вне месяца");
+    const values=days.get(date)||[0,0,0];
+    const type=String(row.paymentType||"").trim().toLowerCase().replace("ё","е");
+    values[type==="баланс"?0:type==="счет"?1:2]+=money(row.updSum);
+    days.set(date,values);
+  }
+  return Array.from(days,([d,v])=>[d,...v.map(r2)]).sort();
 }

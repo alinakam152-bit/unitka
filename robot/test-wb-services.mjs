@@ -34,3 +34,20 @@ const daily=await wbDailyFees(async(url,{body})=>body.rrdId?[]:[
 ],{},"2026-11",async()=>{});
 assert.deepEqual(daily,[["12",2,0,0,4,15,10,0,0,0,0,0]]);
 console.log("4 проверки повторной сверки пройдены");
+const {wbAdHistory}=await import("./wb-services.mjs");
+const hist=await wbAdHistory(async url=>{
+  assert.ok(url.endsWith("from=2026-11-01&to=2026-11-30"));
+  return [{updTime:"2026-11-01T22:30:00Z",paymentType:"Баланс",updSum:"10,21"},
+    {updTime:"2026-11-02T03:00:00+03:00",paymentType:"Счёт",updSum:3},
+    {updTime:null,paymentType:"Бонусы",updSum:5}];
+},{},"2026-11");
+assert.deepEqual(hist,[["",0,0,5],["2026-11-02",10.21,3,0]]);
+await assert.rejects(wbAdHistory(async()=>[{updTime:"bad",updSum:5}],{},"2026-11"));
+await assert.rejects(wbAdHistory(async()=>[{updTime:null}],{},"2026-11"));
+const dates=[];
+await wbDailyFees(async(url,{body})=>body.rrdId?[]:[
+ {rrDate:"2026-11-02",rrdId:1,deduction:12,bonusTypeName:"Продвижение"},
+ {rrDate:"2026-11-02",rrdId:2,deduction:8,bonusTypeName:"Прочее"}
+],{},"2026-11",async()=>{},dates);
+assert.deepEqual(dates,[["2026-11-02",12]]);
+console.log("Сверка списаний WB пройдена");

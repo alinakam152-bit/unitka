@@ -47,15 +47,23 @@ async function main() {
   const http = makeHttp(fetchImpl, log);
   if(args.includes("--wb-services")){
     if(!prev)throw Error("Нет предыдущего снимка");
-    const {wbServices,wbDailyFees}=await import("./wb-services.mjs");
+    const {wbServices,wbDailyFees,wbAdHistory}=await import("./wb-services.mjs");
     const month=env.WB_SERVICES;
     if(!month || month>=day(now).slice(0,7))throw Error("Нужен завершённый месяц");
     for(const st of stores.filter(s=>s.mp==="wb")){
       const auth={Authorization:env[st.token]};
       const prior=prev.wbServices?.[st.id+"|"+month];
-      const report=await wbServices(http,auth,month,undefined,prior);
+      // При первом добавлении календаря не запрашиваем повторно успешные отчёты за закрытый месяц.
+      const reuse=prior?.month===month && prior.storage && prior.acceptance && !prior.storageError && !prior.acceptanceError && !prior.promotionDays;
+      const report=reuse?{month,storage:prior.storage,acceptance:prior.acceptance,servicesAt:prior.checked}:await wbServices(http,auth,month,undefined,prior);
       try {
-        report.daily=await wbDailyFees(http,auth,month);
+        report.adHistory=await wbAdHistory(http,auth,month);
+        log("История списаний WB получена");
+      } catch(e) {log("Нет истории списаний WB "+(Number(e.status)||"проверить формат"));}
+      const dates=[];
+      try {
+        report.daily=await wbDailyFees(http,auth,month,undefined,dates);
+        report.promotionDays=dates;
         log("Дневная детализация получена");
       } catch(e) {log("Нет дневной детализации "+(Number(e.status)||"проверить формат"));}
       for(const name of ["storage","acceptance"]) log(name+(report[name]?" получено":" недоступно "+report[name+"Error"]));
@@ -64,6 +72,12 @@ async function main() {
       const key=st.id+"|"+month;
       const old=prev.wbServices[key];
       for(const name of ["storage","acceptance"])if(!report[name] && old?.[name])report[name]=old[name];
+      if(!report.daily && old?.daily){
+        report.daily=old.daily;
+        report.dailyError=true;
+        if(old.promotionDays)report.promotionDays=old.promotionDays;
+      }
+      if(!report.adHistory && old?.adHistory){report.adHistory=old.adHistory;report.adHistoryError=true;}
       prev.wbServices[key]={...report,checked:now.toISOString()};
     }
     prev.servicesGeneratedAt=now.toISOString();
