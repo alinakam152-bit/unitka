@@ -45,6 +45,12 @@ async function main() {
   }
 
   const http = makeHttp(fetchImpl, log);
+  if (args.includes("--check-orders")) {
+    if (!prev) throw Error("Нет снимка для сверки");
+    const { compareReports } = await import("./compare-reports.mjs");
+    await compareReports(prev,stores,env,http,log,now);
+    return;
+  }
   function mergeMonths(data, rows) {
     const history = new Map((data.orderMonths || []).map(r => [r[0] + "|" + r[1], r]));
     for (const r of rows || []) history.set(r[0] + "|" + r[1], r);

@@ -7,6 +7,10 @@ on:
     - cron: "20 2-18/2 * * *"   # заказы каждые два часа, с 07:20 до 23:20 по Екатеринбургу
   workflow_dispatch:
     inputs:
+      check_dates:
+        description: "Проверить даты заказов без изменения данных (ГГГГ-ММ-ДД через запятую)"
+        type: string
+        default: ""
       realization_only:
         description: "Обновить только закрытые месяцы Ozon"
         type: boolean
@@ -39,6 +43,7 @@ jobs:
       - name: Забрать данные и зашифровать
         env:
           ORDERS_ONLY: ${{ github.event.schedule == '20 2-18/2 * * *' || inputs.orders_only == true }}
+          CHECK_DATES: ${{ inputs.check_dates }}
           UNITKA_PHRASE: ${{ secrets.UNITKA_PHRASE }}
           WB_KOMILFO_TOKEN: ${{ secrets.WB_KOMILFO_TOKEN }}
           OZON_FORYOU_CLIENT_ID: ${{ secrets.OZON_FORYOU_CLIENT_ID }}
@@ -54,7 +59,9 @@ jobs:
           OZON_MANGUSTIN_PERFORMANCE_CLIENT_ID: ${{ secrets.OZON_MANGUSTIN_PERFORMANCE_CLIENT_ID }}
           OZON_MANGUSTIN_PERFORMANCE_CLIENT_SECRET: ${{ secrets.OZON_MANGUSTIN_PERFORMANCE_CLIENT_SECRET }}
         run: |
-          if [ "${{ inputs.realization_only == true }}" = "true" ]; then
+          if [ -n "$CHECK_DATES" ]; then
+            node robot/run.mjs --check-orders
+          elif [ "${{ inputs.realization_only == true }}" = "true" ]; then
             node robot/run.mjs --realization-only
           elif [ "${{ inputs.ozon_links == true }}" = "true" ]; then
             node robot/run.mjs --ozon-links
