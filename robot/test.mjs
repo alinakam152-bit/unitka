@@ -467,4 +467,19 @@ await t("Performance — заказы и клики за день без пов�
   const result=await dailyAds(async()=>({rows:[row,row,{...row,id:"2",moneySpent:"7.80"}]}),{},"demo",new Date("2026-11-27T15:00:00Z"));
   assert.deepEqual(result,[[date,"*demo",{perfSpend:18.01,perfViews:88,perfClicks:8,perfOrders:4}]]);
 });
+await t("Расход Ozon проходит через магазин один раз, отдельно от WB и отмен",()=>{
+  const d="2026-11-26", k=d+"|", stores=[{mp:"ozon",id:"a"},{mp:"wb",id:"b"}];
+  const traffic=[[d,"*a",{perfSpend:100}],[d,"a:1",{ozonClickAdSpend:10}]];
+  const costs=new Map([[k+"*a",{ads:98}],[k+"a:1",{ads:2}],[k+"*b",{ads:55}]]);
+  const all=new Map([["a:1",1],["a:2",2],["a:3",0]].map(([pid,n])=>[k+pid,{qty:1,cq:n?0:1,sum:100*n,cs:0}]));
+  assert.equal(checks.pendingAds(stores,[],traffic,{},d,d).fallback.get(k+"*a"),100);
+  assert.equal(checks.pendingAds(stores,costs,traffic,{},d,d).fallback.size,0);
+  const a=checks.allocateAds(stores,costs,traffic,all,d,d);
+  assert.equal(a.totals.get("a").estimate,90);
+  assert.equal(costs.get(k+"a:1").ads,40);
+  assert.equal(costs.get(k+"a:2").ads,60);
+  assert.equal(costs.has(k+"a:3"),false);
+  assert.equal(costs.get(k+"*b").ads,55);
+  assert.equal(costs.get(k+"*a").ads,0);
+});
 console.log(`\nВсе проверки пройдены: ${n}`);

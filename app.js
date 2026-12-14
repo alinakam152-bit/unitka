@@ -611,11 +611,26 @@
       }
       if (Number.isFinite(orders)) row.orders = (row.orders ?? 0) + orders;
     }
-    for (const fin of D.fin) {
-      const id = storeOf(fin[F.pid]);
-      const row = group.get(id);
-      if (!row || IX.stores.get(id)?.mp !== "ozon" || fin[F.date] < from || fin[F.date] > to) continue;
-      if (Number.isFinite(fin[F.ads])) { row.spend += fin[F.ads]; row.hasSpend = true; }
+    const costs=new Map();
+    for(const fin of D.fin) {
+      const pid=fin[F.pid], day=fin[F.date], id=storeOf(pid);
+      if(!performance.has(id)||day<from||day>to||!fin[F.ads])continue;
+      const k=day+"|"+pid;
+      costs.set(k,{ads:(costs.get(k)?.ads||0)+fin[F.ads]});
+    }
+    const {fallback}=window.UnitkaOrderCheck.pendingAds(ozonStores,costs,D.funnel,imports,from,to);
+    for(const [k,ads] of fallback)costs.set(k,{ads});
+    for(const [k,c] of costs) {
+      const row=group.get(storeOf(k.slice(11)));
+      row.spend+=c.ads;
+      row.hasSpend=true;
+    }
+    for(const [day,pid,m] of D.funnel||[]) {
+      if(!pid.startsWith("*")||!Number.isFinite(m.perfSpend)||day<from||day>to)continue;
+      const daily=performance.get(storeOf(pid));
+      if(!daily)continue;
+      const index=daily.findIndex(([d])=>d===day);
+      daily.splice(index<0?daily.length:index,index<0?0:1,[day,{spend:m.perfSpend,views:m.perfViews,clicks:m.perfClicks,orders:m.perfOrders}]);
     }
     app.innerHTML = `${demoNote()}
       ${sectionHeading("analytics", "ads")}
@@ -633,16 +648,16 @@
             <thead><tr>${["Магазин", "Расход", "Показы", "Клики", "CTR", "Заказы", "Покрытие периода"].map((label) => `<th scope="col">${label}</th>`).join("")}</tr></thead>
             <tbody>${stores.map((s) => {
               const daily = performance.get(s.id);
+              const row = group.get(s.id);
               if (daily?.length) {
                 const sum = daily.reduce((total, [, row]) => ({
                   spend: total.spend + row.spend, views: total.views + row.views, clicks: total.clicks + row.clicks, orders: total.orders + row.orders
                 }), { spend: 0, views: 0, clicks: 0, orders: 0 });
                 return `<tr><th scope="row">${chip(s.mp)} ${esc(s.name)} <span class="muted small">Ozon Performance</span></th>
-                  <td>${rub2(sum.spend)}</td><td>${int(sum.views)}</td><td>${int(sum.clicks)}</td>
+                  <td>${rub2(row.spend)}</td><td>${int(sum.views)}</td><td>${int(sum.clicks)}</td>
                   <td>${pct(sum.views > 0 ? sum.clicks / sum.views : null)}</td><td>${int(sum.orders)}</td>
-                  <td>${daily.length} из ${periodDays} дн.</td></tr>`;
+                  <td>Performance · ${daily.length} из ${periodDays} дн.</td></tr>`;
               }
-              const row = group.get(s.id);
               const wb = s.mp === "wb";
               const updated = s.updatedAt && dayStr(new Date(s.updatedAt));
               const first = wb ? updated && addDays(updated, -90) : s.finFrom || s.finTo && addDays(s.finTo, -89);
@@ -660,7 +675,7 @@
             }).join("") || '<tr><td colspan="7">Нет магазинов</td></tr>'}</tbody>
           </table>
         </div>
-        <p class="muted small finance-note">WB — статистика API «Продвижение». Статистика Ozon Performance берётся из загруженного отчёта и не суммируется с начислениями. Для остальных магазинов Ozon расходы берутся из начислений.</p>
+        <p class="muted small finance-note">WB — статистика API «Продвижение». Расход Ozon за день берём из начислений. Пока их нет, используем Performance. Показы, клики и заказы Ozon доступны только за дни с отчётом Performance.</p>
       </section>
       ${!D.demo && D.stores.some((s) => s.mp === "ozon") ? `<details class="finance-chart">
         <summary>Загрузить отчёт Ozon Performance</summary>
@@ -1327,6 +1342,7 @@
       cost.ads = spend;
       costs.set(id, cost);
     }
+    const allocation=window.UnitkaOrderCheck.allocateAds(reportStores(),costs,D.funnel,all,from,to);
     const T = { orders: 0, cq: 0, cs: 0, unpriced: 0, covered: 0, fullFact: 0, partialFact: 0, qty: 0, sum: 0,
       coveredSum: 0, revenue: 0, factComm: 0, factLogi: 0, commQty: 0, commSum: 0, logiQty: 0, commForecast: 0,
       withMonth: 0,
@@ -1352,7 +1368,7 @@
       const adShare = sized ? size.share / sizeCount : share;
       const accounting = { internal: cost.internal * (scheme === "all" ? 1 : share),
         comp: cost.comp * (scheme === "all" ? 1 : share), ads: cost.ads * adShare,
-        adsEstimated: fallback.has(id) || (wb && Boolean(cost.ads && placed && !sized && sizeCount !== 1)) };
+        adsEstimated: allocation.estimated.has(id) || fallback.has(id) || (wb && Boolean(cost.ads && placed && !sized && sizeCount !== 1)) };
       if (wb && buyerSums.has(id) && full.sum > full.cs) {
         const net = order.sum - order.cs - (fact.get(id)?.[8] ?? 0);
         accounting.buyerSum = buyerSums.get(id) * net / (full.sum - full.cs);
@@ -1391,7 +1407,7 @@
     T.rent = T.sum > 0 ? T.profit / T.sum : null;
     T.roi = T.cogs > 0 ? T.profit / T.cogs : null;
     T.drr = T.sum > 0 ? T.ads / T.sum : null;
-    return { rows, T, storeAdjustments, pending, adEstimate: fallback.size > 0, evidenceAvailable: Array.isArray(D.orderEvidence) };
+    return { rows, T, storeAdjustments, allocation, pending, adEstimate: fallback.size > 0, evidenceAvailable: Array.isArray(D.orderEvidence) };
   }
   function ordByTime(from, to, scheme, hourly, scope = state.view.stores) {
     const qty = new Map(), sum = new Map();
@@ -1541,7 +1557,7 @@
       const forecast = field === "profit" && value != null && values.qty > 0 && (values.fullFact == null || values.fullFact < values.orders || values.adsEstimated || values.useOzonForecast || !fullAds)
         ? '<span class="muted small order-value-note">с прогнозом</span>' : "";
       return `<td class="${field === "profit" && value != null ? signCls(value) : ""}">${value == null ? "—" :
-        field === "coverage" ? `<span class="order-coverage"><progress max="1" value="${Math.min(1, value)}" aria-label="Доля фактических данных"></progress>${pct(value)}</span>` : format(value)}${forecast}</td>`;
+        field === "coverage" ? `<span class="order-coverage"><progress max="1" value="${Math.min(1, value)}" aria-label="Доля фактических данных"></progress>${pct(value)}</span>` : format(value)}${field==="ads"&&values.ozon&&values.adsEstimated?'<span class="muted small order-value-note">оценка</span>':""}${forecast}</td>`;
     }).join("");
     const closedGroups = new Set(["order-store-rows"]);
     const summary = (label, value, group = "", note = "") => `<tr class="order-total"><th scope="row">${group ?
@@ -1969,7 +1985,10 @@
               `<option value="${value}"${value === scheme ? " selected" : ""}>${name}</option>`).join("")}</select></label>
           <button type="button" class="btn" data-order-xlsx>Скачать Excel</button>
         </div>
-        ${!adsComplete || rows.some(r => r.adsEstimated) ? `<details class="order-ad-info"><summary>${!adsComplete ? "Реклама учтена частично" : "Распределение рекламы"}</summary>
+        ${scheme==="all" && cur.allocation.totals.size ? `<details class="order-ad-info oz-detail"><summary>Реклама Ozon · ${rub2([...cur.allocation.totals.values()].reduce((a,t)=>a+t.amount,0))} · включена в прибыль</summary>
+          ${[...cur.allocation.totals].map(([id,t])=>`<div><b>${esc(storeName(id))}</b> · ${rub2(t.amount)}${t.days.size===n?" · Performance "+rub2(t.reported):""}${t.estimate>0?" · распределено по сумме заказов "+rub2(t.estimate):""}</div>`).join("")}
+          Расходы без артикула распределены пропорционально сумме заказов того же магазина за день. В строках товаров это оценка. Начисления и Performance за один день не складываются.</details>` : ""}
+        ${!adsComplete || rows.some(r => !r.ozon && r.adsEstimated) ? `<details class="order-ad-info"><summary>${!adsComplete ? "Реклама учтена частично" : "Распределение рекламы"}</summary>
           ${rows.some(r => !r.ozon && r.adsEstimated) ? "Для части товаров WB реклама распределена по размерам пропорционально заказам. Общая сумма учтена полностью." : ""}
           <span class="order-ad-note">ДРР показан только там, где за весь период есть данные.</span></details>` : ""}
         <p class="muted small order-count" role="status"></p>
@@ -2155,7 +2174,7 @@
     const show = data => window.UnitkaHistory.history(el,data,initial,orders);
     try {
       if(orders && route().q.has("local")) throw Error();
-      const res = await fetch(orders?"past-orders.enc":"history.enc", {cache:"no-store"});
+      const res = await fetch(orders?"past-orders-v2.enc":"history.enc", {cache:"no-store"});
       if (!res.ok) throw Error();
       show(await decrypt(await res.text(), sessionPhrase));
       return;

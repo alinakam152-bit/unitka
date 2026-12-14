@@ -45,7 +45,7 @@
       const safe=v=>String(v).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
       const cols=["Месяц","Товар","Заказано, шт.","Сумма","Прибыль","Реклама","Комиссия","Логистика"];
       return `<details class="past-items"><summary>Товары по месяцам · ${items.length} строк</summary>
-      <p>Первые 50 строк каждого месячного отчёта, включая группы товаров. В итогах выше учтены все позиции LiteStat. Отсутствие товара в списке не означает отсутствие заказов.</p>
+      <p>В строках товаров и групп учтено ${fmt(items.reduce((sum,r)=>sum+r[4],0))} из ${fmt(read(list).v[3])} шт. Итоги включают весь отчёт LiteStat. Прочерк означает, что показатель не сохранился.</p>
       <input type="search" aria-label="Поиск по истории заказов" placeholder="Артикул или название">
       <div class="history-table"><table><thead><tr>${cols.map(x=>`<th>${x}</th>`).join("")}</tr></thead>
       <tbody>${items.map(([m,id,offer,name,n,sum,profit,ads,fee,logi])=>`<tr><th>${title(m)}</th><td>${safe(offer)} · ${safe(id)}<br><small>${safe(name)}</small></td>

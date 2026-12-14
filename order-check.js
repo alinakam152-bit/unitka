@@ -76,15 +76,21 @@
       if (row.ads) billed.add(id.slice(0,11) + (pid.startsWith("*") ? pid.slice(1) : pid.split(":")[0]));
     }
     for (const store of stores.filter(s => s.mp === "ozon")) {
-      const map = new Map();
+      const map = new Map(), daily=new Map();
       for (const [day, pid, m] of funnel || []) {
+        if(pid==="*"+store.id && Number.isFinite(m.perfSpend)) daily.set(day,m.perfSpend);
         if (day < from || day > to || !pid.startsWith(store.id + ":") || !(m.ozonClickAdSpend > 0)) continue;
         if (!map.has(day)) map.set(day, new Map());
         map.get(day).set(pid, m.ozonClickAdSpend);
       }
       for (let d=from; d<=to; d=new Date(Date.parse(d)+86400000).toISOString().slice(0,10)) {
         if (billed.has(d+"|"+store.id)) continue;
-        const values = map.get(d), amount = manual?.[store.id]?.[d]?.spend;
+        const values = map.get(d), amount = daily.get(d) ?? manual?.[store.id]?.[d]?.spend;
+        if(daily.has(d) && amount>0) {
+          fallback.set(d+"|*"+store.id,amount);
+          pending.add(store.id);
+          continue;
+        }
         if (values) for (const [pid, n] of values) fallback.set(d+"|"+pid,n);
         else if (amount > 0) fallback.set(d+"|*"+store.id, amount);
         if (values || amount > 0 || d >= store.finTo || !store.finTo) pending.add(store.id);
@@ -92,7 +98,66 @@
     }
     return {fallback,pending};
   }
-  const api = { reconcile, dateFromName, pendingAds };
+  // Раскладываем только строку магазина. Сначала клики, затем остаток в копейках.
+  function allocateAds(stores,costs,funnel,all,from,to) {
+    const ids=new Set(stores.filter(s=>s.mp==="ozon").map(s=>s.id));
+    const groups=new Map(), estimated=new Set(), totals=new Map();
+    const group=(day,store)=>{
+      const key=day+"|*"+store;
+      if(!groups.has(key)) groups.set(key,{store,clicks:new Map(),weights:new Map()});
+      return groups.get(key);
+    };
+    for(const [key,cost] of costs) {
+      const pid=key.slice(11), store=pid.startsWith("*")?pid.slice(1):pid.split(":")[0];
+      if(!ids.has(store)||!cost.ads)continue;
+      if(!totals.has(store))totals.set(store,{amount:0,estimate:0,performance:0,days:new Set(),reported:0});
+      totals.get(store).amount+=cost.ads;
+    }
+    for(const [d,pid,r] of funnel||[]) {
+      if(d<from||d>to)continue;
+      const store=pid.startsWith("*")?pid.slice(1):pid.split(":")[0];
+      if(!ids.has(store))continue;
+      const t=totals.get(store);
+      if(pid==="*"+store && t && Number.isFinite(r.perfSpend) && !t.days.has(d)) {
+        t.reported+=r.perfSpend;
+        t.days.add(d);
+      }
+      if(pid.startsWith(store+":") && r.ozonClickAdSpend>0)
+        group(d,store).clicks.set(d+"|"+pid,cents(r.ozonClickAdSpend));
+    }
+    for(const [key,row] of all) {
+      const store=key.slice(11).split(":")[0];
+      if(ids.has(store)&&row.qty>row.cq&&row.sum>row.cs)
+        group(key.slice(0,10),store).weights.set(key,cents(row.sum-row.cs));
+    }
+    for(const [key,{store,clicks,weights}] of groups) {
+      const pool=costs.get(key), t=totals.get(store);
+      if(!(pool?.ads>0))continue;
+      let left=cents(pool.ads);
+      function move(id,n) {
+        if(!n)return;
+        const row=costs.get(id)||{ads:0,internal:0,comp:0};
+        row.ads+=n/100;
+        costs.set(id,row);
+        left-=n;
+        pool.ads-=n/100;
+      }
+      const known=[...clicks].map(([id,n])=>[id,Math.max(0,n-Math.max(0,cents(costs.get(id)?.ads||0)))]);
+      if(known.reduce((sum,[,n])=>sum+n,0)<=left) for(const [id,n] of known) {
+        move(id,n);
+        t.performance+=n/100;
+      }
+      const total=[...weights.values()].reduce((a,b)=>a+b,0), budget=left;
+      let cumulative=0, used=0;
+      if(total && budget>0) for(const [id,w] of weights) {
+        cumulative+=w;
+        const n=Math.round(budget*cumulative/total)-used;
+        if(n) { move(id,n); estimated.add(id); t.estimate+=n/100; used+=n; }
+      }
+    }
+    return {estimated,totals};
+  }
+  const api = { reconcile, dateFromName, pendingAds, allocateAds };
   if (typeof module !== "undefined") module.exports = api;
   else window.UnitkaOrderCheck = api;
 })();
