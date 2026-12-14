@@ -1239,7 +1239,10 @@
     const openAmount = Math.max(0, sum - commSum);
     const currentMonth = o.date.slice(0,7);
     const fbs=expenses.fbs, fbsEvidence=expenses.fbsEvidence;
+    const feeSources=new Set();
     const projected=window.UnitkaEstimate.forecast({
+      source:name=>feeSources.add(name),
+      sameDay:ozon?(n,total,kind)=>U.rateFor.sameDay(pid,o.date,n,total,kind):null,
       qty:missingCommission,amount:openAmount,scheme,evidence,fbsEvidence,
       fbsQty:(fbs?.qty??0)-(fbs?.cq??0)-(fbsEvidence?.[1]??0),
       fbsSum:(fbs?.sum??0)-(fbs?.cs??0)-(fbsEvidence?.[2]??0),
@@ -1267,7 +1270,7 @@
     const taxBase = state.tax.base === "profit" ? Math.max(0, pre - vat) : Math.max(0, grossTaxBase - vat);
     const t = taxRate();
     const tax = taxBase * t;
-    return { pid, qty, sum, orders: o.qty, cq: o.cq, cs: o.cs, unpriced: o.unpriced, covered, ret, refund, refundQty,
+    return { pid, qty, sum, feeSources, orders: o.qty, cq: o.cq, cs: o.cs, unpriced: o.unpriced, covered, ret, refund, refundQty,
       coveredSum, revenue, factComm, factLogi, commQty, commSum, logiQty, commForecast: comm - factComm,
       withMonth: ozon && knownFactor != null ? units : 0,
       fullFact: both + cancelledWithFact + cancelledWithoutCharges, partialFact: Math.max(0, commQty + logiQty - 2 * both),
@@ -1384,6 +1387,7 @@
       else {
         for (const field of numberFields) product[field] += row[field];
         product.fbsOrders += row.fbsOrders;
+        for(const name of row.feeSources)product.feeSources.add(name);
         for (const field of ["noCost", "fallback", "noHist", "useOzonForecast", "adsEstimated"]) product[field] ||= row[field];
       }
     }
@@ -1457,7 +1461,7 @@
     ret: "Возвращённые штуки из отчётов, привязанные к дате оформления исходного заказа.",
     units: "Штуки из отчётов о продажах за вычетом возвращённых штук.",
     rev: "Выручка по отчётам маркетплейса за вычетом возвратов.",
-    comm: "По связанным продажам берём начисления. Прогноз рассчитываем отдельно для FBO и FBS. На Ozon сначала смотрим закрытый месяц заказа и цену товара, затем ставки отправлений и прошлый месяц. Затем для WB и Ozon проверяем фактическую ставку за предыдущие 28 дней от 3 шт. На Ozon нужна та же средняя цена, на WB допускаем отклонение до 10%. Дальше используем среднее по выкупам или долю комиссии из отчётов.",
+    comm: "По связанным продажам берём начисления. Прогноз рассчитываем отдельно для FBO и FBS. На Ozon сначала смотрим закрытый месяц заказа и цену товара, затем ставки отправлений, начисления за тот же день по той же схеме и средней цене, затем прошлый месяц. Затем для WB и Ozon проверяем фактическую ставку за предыдущие 28 дней от 3 шт. На Ozon нужна та же средняя цена, на WB допускаем отклонение до 10%. Дальше используем среднее по выкупам или долю комиссии из отчётов.",
     logi: "Доставка и возврат конкретных заказов. Используем начисления из отчёта и среднюю стоимость доставки по последним 10 выкупленным заказам для оставшихся штук.",
     ads: "Показатели включают весь подтверждённый расход. В таблице Ozon расход дня относится к заказам SKU. WB делит расход дня поровну между размерами карточки. Если известны размеры не всех заказов, используется оценка по штукам.",
     internal: "Начисления из отчётов за выбранные даты. Сюда входят кросс-докинг, непредвиденная логистика, хранение, приёмка, утилизация, подписки, эквайринг, штрафы и другие услуги. Начисления без артикула входят в итог магазина.",
@@ -1974,6 +1978,8 @@
               <br>Заказано ${int(r.orders)} шт. · отменено ${int(r.cq)} шт. на ${rub2(r.cs)}
               <br>После отмен ${int(r.qty)} шт. · ${r.unpriced?"цена уточняется":rub2(r.sum)}
               <br>Комиссия по отчёту ${rub2(r.factComm)} · прогноз ${rub2(r.commForecast)}${rate}
+              ${r.feeSources.size?`<br>Прогноз по данным · ${[...r.feeSources].join(", ")}`:""}
+              ${!r.noCost&&!r.unpriced&&r.qty>0&&!r.ret&&r.cogs>r.sum?`<br><b class="neg">Цена ниже себестоимости на ${rub2((r.cogs-r.sum)/r.qty)} за штуку</b>`:""}
               ${test?`<br>Проверка ${r.ozon?"Ozon":"WB"} · ${int(test.units)} шт. · по прежним ставкам ${rub2(test.expected)} · начислено ${rub2(test.actual)}`:""}
               ${r.ozon && r.cq && !r.qty?"<br>Все заказы отменены. Выручка и себестоимость равны нулю.":""}</div>`;
           }).join("")}</details>

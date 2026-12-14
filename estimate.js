@@ -44,11 +44,16 @@
       }
       return units ? {units,actual,expected,absolute} : null;
     };
+    rate.sameDay=(pid,date,n,sum,kind)=>{
+      if(!(n>0 && sum>0)||kind==="all")return null;
+      const match=samples.get(pid)?.find(r=>r.d===date && r.scheme===Number(kind==="fbs") && Math.abs(r.price-sum/n)<.005);
+      return match ? match.fee/match.sum : null;
+    };
     return rate;
   }
   // Возвращаем только прогноз. Из открытого остатка по каждой схеме
   // уже вычтены подтверждённые количество и стоимость.
-  function forecast({qty,amount,scheme,fbsQty,fbsSum,evidence,fbsEvidence,rateFor,fees,prior,average,storeRate}) {
+  function forecast({qty,amount,scheme,fbsQty,fbsSum,evidence,fbsEvidence,rateFor,fees,prior,average,storeRate,sameDay,source}) {
     const parts=scheme==="all" && evidence && fbsQty>=0 && fbsQty<=qty && fbsSum>=0 && fbsSum<=amount ?
       [["fbo",qty-fbsQty,amount-fbsSum],["fbs",fbsQty,fbsSum]] : [[scheme,qty,amount]];
     let value=0, fallback=false, posting=0;
@@ -58,15 +63,19 @@
         kind==="fbs" ? fbsEvidence?.[i]??0 : (evidence[i]??0)-(fbsEvidence?.[i]??0);
       const price=Math.round(100*sum/n);
       const actual=fees?.[price];
-      if(actual>0 && actual<1) {value+=sum*actual;continue;}
+      if(actual>0 && actual<1) {source?.("отчёт месяца");value+=sum*actual;continue;}
       // Ранние данные могут устареть после отмен. Проверяем сумму и количество.
       if(at(6)===n && Math.abs(at(7)-sum)<.005 && at(8)>0 && at(8)<sum) {
-        value+=at(8); posting+=n;continue;
+        source?.("ставка отправления");value+=at(8); posting+=n;continue;
       }
-      const rate=prior?.[price] ?? rateFor(n,sum,kind);
-      if(rate>0 && rate<1) value+=sum*rate;
-      else if(average!=null) value+=n*average;
-      else {value+=sum*storeRate;fallback=true;}
+      const matched=sameDay?.(n,sum,kind);
+      const rate=matched ?? prior?.[price] ?? rateFor(n,sum,kind);
+      if(rate>0 && rate<1) {
+        source?.(matched!=null?"начисления того же дня":prior?.[price]!=null?"предыдущий месяц":"история ставок");
+        value+=sum*rate;
+      }
+      else if(average!=null) {source?.("средняя комиссия в рублях");value+=n*average;}
+      else {source?.("средняя ставка");value+=sum*storeRate;fallback=true;}
     }
     return {value,fallback,posting};
   }
