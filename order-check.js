@@ -184,7 +184,31 @@
     }
     return moves;
   }
-  const api = { acquiringMoves, reconcile, dateFromName, pendingAds, allocateAds };
+  function ozonServiceMoves(data){
+    const moves=new Map();
+    if(!data.ozonMoves?.length)return moves;
+    const stores=new Set(data.stores.filter(s=>s.mp==="ozon").map(s=>s.id));
+    const sources=new Map(data.fin.map(row=>[row[0]+"|"+row[1],row]));
+    const targets=new Set(data.orders.filter(r=>r[2]>0).map(r=>r[0]+"|"+r[1]));
+    const seen=new Set();
+    function add(id,field,amount){
+      const parts=moves.get(id)||[0,0,0,0,0];
+      parts[field===9?2:field===10?3:4]+=amount;
+      moves.set(id,parts);
+    }
+    for(const [date,pid,ordered,amount,expected,field,type] of data.ozonMoves){
+      const from=date+"|"+pid,to=ordered+"|"+pid,key=[from,ordered,field,type].join("|");
+      const source=sources.get(from)?.[field];
+      if(!stores.has(pid.split(":")[0]) || !targets.has(to) || date<=ordered ||
+        ![9,10,14].includes(field) || !Number.isFinite(amount) || !Number.isFinite(source) ||
+        cents(source)!==cents(expected) || seen.has(key))continue;
+      seen.add(key);
+      add(from,field,-cents(amount));
+      add(to,field,cents(amount));
+    }
+    return moves;
+  }
+  const api = { ozonServiceMoves, acquiringMoves, reconcile, dateFromName, pendingAds, allocateAds };
   if (typeof module !== "undefined") module.exports = api;
   else window.UnitkaOrderCheck = api;
 })();

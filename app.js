@@ -168,7 +168,7 @@
     const today = dayStr(new Date(D.generatedAt));
     const finTos = D.stores.filter((s) => s.finTo).map((s) => s.finTo).sort();
     const minOf = (rows) => rows.reduce((m, r) => (r[0] < m ? r[0] : m), today);
-    IX = { acquiring:window.UnitkaOrderCheck.acquiringMoves(D,F.acq), wbLinked:new Set((D.wbTransfers||[]).map(r=>storeOf(r[1]))), prod, stores, today, finTo: finTos[0] || addDays(today, -1), finToMax: finTos[finTos.length - 1] || addDays(today, -1), ordMin: minOf(D.orders), finMin: minOf(D.fin) };
+    IX = { serviceMoves:window.UnitkaOrderCheck.ozonServiceMoves(D), acquiring:window.UnitkaOrderCheck.acquiringMoves(D,F.acq), wbLinked:new Set((D.wbTransfers||[]).map(r=>storeOf(r[1]))), prod, stores, today, finTo: finTos[0] || addDays(today, -1), finToMax: finTos[finTos.length - 1] || addDays(today, -1), ordMin: minOf(D.orders), finMin: minOf(D.fin) };
     if (!keepSelection) {
       RANGE.ord = null; RANGE.fin = null; RANGE.report = null; RANGE.finance = null; RANGE.analyticsSummary = null; RANGE.analyticsAds = null;
       DAY.home = null; DAY.fin = null; UNIT = null;
@@ -1380,7 +1380,20 @@
       entry.comp += r[F.comp] || 0;
       costs.set(id, entry);
     }
-    const acquiringShift=new Map();
+    const acquiringShift=new Map(), serviceShifts=new Map();
+    for(const [id,values] of IX.serviceMoves){
+      const pid=id.slice(11);
+      if(!inPeriod(id.slice(0,10),pid))continue;
+      const parts=values.map(v=>v/100);
+      const entry=costs.get(id)||expenses();
+      entry.internal+=parts.reduce((s,n)=>s+n,0);
+      costs.set(id,entry);
+      if(detail && scheme==="all"){
+        addFacts(internalByStore,storeOf(pid),parts);
+        addFacts(internalByProduct,pid,parts);
+        addFacts(serviceShifts,pid,parts);
+      }
+    }
     for(const [id,cents] of IX.acquiring){
       const pid=id.slice(11);
       if(!cents || !inPeriod(id.slice(0,10),pid))continue;
@@ -1480,7 +1493,7 @@
     T.rent = T.sum > 0 ? T.profit / T.sum : null;
     T.roi = T.cogs > 0 ? T.profit / T.cogs : null;
     T.drr = T.sum > 0 ? T.ads / T.sum : null;
-    return { rows, T, acquiringShift, copyCheck, costGaps, internalByStore, internalByProduct, storeAdjustments, allocation, pending, adEstimate: fallback.size > 0, evidenceAvailable: Array.isArray(D.orderEvidence) };
+    return { rows, T, serviceShifts, acquiringShift, copyCheck, costGaps, internalByStore, internalByProduct, storeAdjustments, allocation, pending, adEstimate: fallback.size > 0, evidenceAvailable: Array.isArray(D.orderEvidence) };
   }
   function ordByTime(from, to, scheme, hourly, scope = state.view.stores) {
     const qty = new Map(), sum = new Map();
@@ -2032,9 +2045,11 @@
     const parts=cur.internalByProduct.get(r.pid);
     const names=["Хранение","Приёмка","Штрафы и удержания","Эквайринг","Прочая логистика"];
     const lines=(parts||[]).flatMap((v,i)=>Math.abs(v)>=.005?[names[i]+" "+rub2(v)]:[]);
-    const shift=cur.acquiringShift.get(r.pid)||0;
+    const shifts=cur.serviceShifts.get(r.pid)||[];
+    const shift=(cur.acquiringShift.get(r.pid)||0)+(shifts[3]||0);
+    const extra=shifts.flatMap((v,i)=>i!==3 && Math.abs(v)>=.005?[names[i]+" "+rub2(v)]:[]);
     const operation=(lines.length?`<br>В прибыли · ${lines.join(" · ")}`:"")+
-      (Math.abs(shift)>=.005?`<br>Эквайринг по дате операции ${rub2(parts[3]-shift)} · перенос на дату заказа ${rub2(shift)}`:"");
+      (Math.abs(shift)>=.005?`<br>Эквайринг по дате операции ${rub2(parts[3]-shift)} · перенос на дату заказа ${rub2(shift)}`:"")+(extra.length?`<br>Перенос услуг Ozon · ${extra.join(" · ")}`:"");
     if(!matched)return operation;
     const [acq,pen,logi,sold,ret]=matched;
     return operation+`<br>Сверка WB по дате заказа · выкупы ${int(sold)} шт. · возвраты ${int(ret)} шт. · эквайринг ${rub2(acq)} · штрафы и удержания ${rub2(pen)} · возмещение логистики ${rub2(logi)}<br>Для сверки. Повторно из прибыли не вычитаем.`;
@@ -2284,8 +2299,8 @@
               const total=amounts.reduce((a,b)=>a+b,0);
               return `<div><b>${esc(st.name)} · ${rub2(total)}</b>${ozonDetails.get("*"+st.id)||""}<br>По заказам ${rub2(total-separate)} · отдельно ${rub2(separate)}${amounts.map((v,i)=>Math.abs(v)>=.005?`<br>${names[i]} · ${rub2(v)}`:"").join("")}</div>`;
             }).join("")}
-            <div><b>Всего эквайринг · ${rub2([...cur.internalByStore.values()].reduce((v,a)=>v+a[3],0))}</b><br>${cur.acquiringShift.size?`Связанный эквайринг WB и Ozon отнесён к дате заказа. Изменение за период · ${rub2([...cur.acquiringShift.values()].reduce((a,b)=>a+b,0))}. В финансах сохранена дата операции.`:"По дате начисления, включая расходы без артикула."} Эти суммы уже учтены в прибыли.</div></details>`:""}
-          ${ozonDetails?.size?'<p class="muted small">Сверка услуг Ozon показывает списания по дате операции, включая услуги без номера отправления. Повторно расходы не вычитаются.</p>':""}
+            <div><b>Всего эквайринг · ${rub2([...cur.internalByStore.values()].reduce((v,a)=>v+a[3],0))}</b><br>${(cur.acquiringShift.size || cur.serviceShifts.size)?`Связанный эквайринг WB и Ozon отнесён к дате заказа. Изменение за период · ${rub2([...cur.acquiringShift.values(),...[...cur.serviceShifts.values()].map(v=>v[3])].reduce((a,b)=>a+b,0))}. В финансах сохранена дата операции.`:"По дате начисления, включая расходы без артикула."} Эти суммы уже учтены в прибыли.</div></details>`:""}
+          ${ozonDetails?.size?'<p class="muted small">Сверка услуг Ozon показывает списания по дате операции. Перенос в прибыль на дату заказа возможен только при совпадении сумм по товару и услуге. Повторного вычета нет.</p>':""}
           <details class="fees60"${checking?" open":""}><summary>Комиссии и отмены по артикулам</summary>
           ${[...rows].sort((a,b)=>b.commForecast-a.commForecast).map(r=>{
             const p=orderProduct(r.pid), open=r.sum-r.commSum, test=feeChecks[r.ozon?"ozon":"wb"].get(r.pid);

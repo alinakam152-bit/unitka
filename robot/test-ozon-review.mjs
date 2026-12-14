@@ -26,3 +26,10 @@ const result=amount=>postingFees(async()=>({posting_accruals:[{posting_number:"x
  {sku:2,type_id:1,accrual_date:d,accrued:{amount:-5}}]}]}),links,sku=>"a:"+sku,audit,[[d,p,0,0,0,0,0,0,0,0,3.4]],()=>{});
 assert.deepEqual(await result(-3.4),[[d,p,"2026-11-25",3.4,3.4,10,1]]);
 assert.deepEqual(await result(-3.41),[]);
+const {createRequire}=await import("node:module");
+const {ozonServiceMoves}=createRequire(import.meta.url)("../order-check.js");
+const data={fin:[[d,p,0,0,0,0,0,0,0,0,3.4]],orders:[["2026-11-25",p,1]],stores:[{mp:"ozon",id:"a"}],ozonMoves:await result(-3.4)};
+assert.deepEqual([...ozonServiceMoves(data).values()].map(v=>v[3]),[-340,340]);
+assert.equal(ozonServiceMoves({...data,orders:[]}).size,0);
+data.fin[0][10]=3.42;
+assert.equal(ozonServiceMoves(data).size,0);
