@@ -2010,6 +2010,24 @@
     }
     return byProduct;
   }
+  function ozonServices(from,to){
+    const groups=new Map();
+    const status={same:"заказ в этот день",prior:"заказ раньше",later:"заказ позже",none:"без номера отправления",unknown:"связь не найдена"};
+    const types={POSTING:"отправление",ITEM:"товар",NON_ITEM:"магазин",CONTAINER:"грузоместо"};
+    for(const [day,pid,type,field,category,state,amount,name] of D.ozonReview||[]){
+      if(day<from || day>to || !storeOk(pid))continue;
+      if(!groups.has(pid))groups.set(pid,new Map());
+      const rows=groups.get(pid);
+      const label=(name||"Услуга")+" №"+type+" · "+(types[category]||category)+" · "+(status[state]||"без связи");
+      rows.set(label,(rows.get(label)||0)+amount);
+    }
+    const result=new Map();
+    for(const [pid,rows] of groups){
+      const lines=[...rows].filter(([,v])=>Math.abs(v)>=.005).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]));
+      if(lines.length)result.set(pid,`<br>Сверка услуг Ozon · ${lines.map(([label,amount])=>esc(label)+" · "+rub2(amount)).join("<br>")}`);
+    }
+    return result;
+  }
   function productFees(cur,r,matched) {
     const parts=cur.internalByProduct.get(r.pid);
     const names=["Хранение","Приёмка","Штрафы и удержания","Эквайринг","Прочая логистика"];
@@ -2143,6 +2161,7 @@
     if (hourly) for (const c of cols) prevMap.set(c, (unit === "qty" ? tp.qty : tp.sum).get(c) || 0);
     else cols.forEach((c, i) => prevMap.set(c, (unit === "qty" ? tp.qty : tp.sum).get(addDays(pFrom, i)) || 0));
     const rows = cur.rows.filter((r) => r.orders > 0).sort((a, b) => b.sum - a.sum);
+    const ozonDetails=checking && scheme==="all"?ozonServices(from,to):null;
     const byOrder=checking && scheme==="all"?wbFeesByOrder(from,to):null;
     const feeChecks={wb:new Map(),ozon:new Map()};
     if(checking) {
@@ -2263,9 +2282,10 @@
               const names=["Хранение","Приёмка","Удержания и корректировки","Эквайринг","Прочая логистика"];
               const separate=cur.storeAdjustments.get(st.id)?.internal??0;
               const total=amounts.reduce((a,b)=>a+b,0);
-              return `<div><b>${esc(st.name)} · ${rub2(total)}</b><br>По заказам ${rub2(total-separate)} · отдельно ${rub2(separate)}${amounts.map((v,i)=>Math.abs(v)>=.005?`<br>${names[i]} · ${rub2(v)}`:"").join("")}</div>`;
+              return `<div><b>${esc(st.name)} · ${rub2(total)}</b>${ozonDetails.get("*"+st.id)||""}<br>По заказам ${rub2(total-separate)} · отдельно ${rub2(separate)}${amounts.map((v,i)=>Math.abs(v)>=.005?`<br>${names[i]} · ${rub2(v)}`:"").join("")}</div>`;
             }).join("")}
             <div><b>Всего эквайринг · ${rub2([...cur.internalByStore.values()].reduce((v,a)=>v+a[3],0))}</b><br>${cur.acquiringShift.size?`Связанный эквайринг WB и Ozon отнесён к дате заказа. Изменение за период · ${rub2([...cur.acquiringShift.values()].reduce((a,b)=>a+b,0))}. В финансах сохранена дата операции.`:"По дате начисления, включая расходы без артикула."} Эти суммы уже учтены в прибыли.</div></details>`:""}
+          ${ozonDetails?.size?'<p class="muted small">Сверка услуг Ozon показывает списания по дате операции, включая услуги без номера отправления. Повторно расходы не вычитаются.</p>':""}
           <details class="fees60"${checking?" open":""}><summary>Комиссии и отмены по артикулам</summary>
           ${[...rows].sort((a,b)=>b.commForecast-a.commForecast).map(r=>{
             const p=orderProduct(r.pid), open=r.sum-r.commSum, test=feeChecks[r.ozon?"ozon":"wb"].get(r.pid);
@@ -2277,7 +2297,7 @@
               ${r.acqForecast?`<br>В прогноз комиссии входит эквайринг WB · ${rub2(r.acqForecast)}`:""}
               <br>Логистика по отчёту ${rub2(r.factLogi)} · прогноз ${rub2(r.logi-r.factLogi)}${r.splitShipping?" · с учётом схемы":""}
               ${checking?`<br>Внутренние расходы ${rub2(r.internal)} · учтено в себестоимости ${rub2(r.cogs)}${r.noCost?" (неполная)":""}`:""}
-              ${checking&&scheme==="all"?productFees(cur,r,r.ozon?null:byOrder.get(r.pid))+(r.ozon?"":"<br>Реклама в заказах "+rub2(r.ads)):""}
+              ${checking&&scheme==="all"?productFees(cur,r,r.ozon?null:byOrder.get(r.pid))+(r.ozon?(ozonDetails.get(r.pid)||""):"<br>Реклама в заказах "+rub2(r.ads)):""}
               ${checking && (taxRate() || vatShare())?`<br>До выделения НДС ${rub2(r.grossTaxBase)} · НДС и налог ${rub2(r.vat+r.tax)}`:""}
               ${checking && r.linkedBase?`<br>В прогнозе по выкупам ${int(r.linkedBase)} шт. · оплата ${rub2(r.buyerPaid)} + софинансирование ${rub2(r.coPaid)}`:""}
               ${r.feeSources.size?`<br>Прогноз комиссии · ${[...r.feeSources].join(", ")}`:""}
