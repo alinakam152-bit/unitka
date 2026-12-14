@@ -1,4 +1,4 @@
-import {OzonReview} from "./ozon-review.mjs";
+import {OzonReview,postingFees} from "./ozon-review.mjs";
 import { OrderFinance } from "./order-fin.mjs";
 // Сбор данных одного магазина Ozon. Только чтение.
 import { F, finAgg, Agg, OrdAgg, mskParts, num, day, daysAgo, eachDay, sleep } from "./lib.mjs";
@@ -188,6 +188,10 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
   out.finTo=daysAgo(1,now);
   Object.assign(out, orderFin.result());
   out.ozonReview=review.rows();
+  try {
+    out.ozonMoves=await postingFees(post,orderFin,sku=>prod.get(sku)?.pid??pid(sku),review,fin.rows(),log);
+  } catch(e) {log("Нет разбивки услуг по отправлениям "+(Number(e.status)||"проверить формат"));}
+
   out.ozonTransfers=orderFin.acquiringTransfers(fin.rows());
   const starFees = new Map(fin.rows().filter(r=>r[1]==="*"+store.id).map(r=>[r[0],r[F.pen]]));
   out.orderOffsets=offsets.rows().map(([d,id,delta])=>[d,id,delta,starFees.get(d)??0]);
@@ -495,7 +499,7 @@ export function addOzonAccrual(fin, a, pid, star = "*", orderFin, serviceTypes =
     const bucket = bucketOf(type);
     const field=serviceTypes.has(type) || (!posting && bucket === F.logi) ? F.serviceLogi : bucket;
     if([F.acq,F.stor,F.acc,F.pen,F.serviceLogi].includes(field))
-      review?.service(d,id,type,-amount,a.accrued_category,ref,orderFin,field);
+      review?.service(d,id,type,-amount,a.accrued_category,ref || (a.accrued_category==="ITEM" && orderFin?.orders?.has(JSON.stringify([String(a.unit_number||"").trim(),id])) ? String(a.unit_number).trim() : null),orderFin,field);
     put(id,field,amount);
   };
   if (a.accrued_category === "POSTING" && a.posting) {
@@ -553,7 +557,7 @@ export async function readOzonCharges(post,store,resolve,orderFin,from,to,warnin
   const orderAds = { types: orderAdTypes, add: (date, id, spend) => orderAdSpend.add(date, id, { 2: spend }) };
   try {
     const res = await post("/v1/finance/accrual/types", {});
-    const types = res?.types ?? res?.result?.types ?? res?.result ?? [];
+    const types = res?.accrual_types ?? res?.result?.accrual_types ?? res?.types ?? res?.result?.types ?? res?.result ?? [];
     for (const type of Array.isArray(types) ? types : []) {
       const name = type.name ?? type.type_name ?? "";
       const id = Number(type.id ?? type.type_id);

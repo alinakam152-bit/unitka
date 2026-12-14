@@ -40,3 +40,60 @@ export class OzonReview {
     }).filter(r=>r[6]);
   }
 }
+
+// Контроль на уровне день × товар × услуга. Не используем «похожие» номера.
+export async function postingFees(post,orders,resolve,review,fin,log){
+  const wanted=new Map(), buckets=new Map(), actual=new Map(), linked=new Map();
+  for(const [d,p,type,field,kind,,amount] of review.rows()){
+    if(kind!=="ITEM" || ![10,14,9].includes(field))continue;
+    const k=d+"|"+p+"|"+type;
+    wanted.set(k,(wanted.get(k)||0)+Math.round(amount*100));
+    buckets.set(k,field);
+  }
+  if(!wanted.size)return [];
+  const numbers=new Map();
+  for(const [key,o] of orders.orders){
+    const ref=JSON.parse(key)[0];
+    numbers.set(ref,o.date);
+  }
+  const refs=[...numbers.keys()].sort((a,b)=>numbers.get(b).localeCompare(numbers.get(a)));
+  const seen=new Set(), types=new Set();
+  for(let i=0;i<refs.length;i+=200){
+    const batch=refs.slice(i,i+200);
+    const res=await post("/v1/finance/accrual/postings",{posting_numbers:batch});
+    const rows=res?.posting_accruals??res?.result?.posting_accruals;
+    if(!Array.isArray(rows))throw Error("Формат начислений по отправлениям");
+    for(const row of rows){
+      const ref=String(row.posting_number||"").trim();
+      if(!batch.includes(ref) || seen.has(ref))throw Error("Повтор или постороннее отправление");
+      seen.add(ref);
+      for(const fee of row.accruals||[]){
+        const pid=resolve(String(fee.sku)),type=Number(fee.type_id);
+        const order=orders.orders.get(JSON.stringify([ref,pid]));
+        if(!order)continue;
+        const date=String(fee.accrual_date||"").slice(0,10), key=date+"|"+pid+"|"+type;
+        if(!wanted.has(key))continue;
+        const debit=-Math.round(Number(fee.accrued?.amount??fee.accrued)*100);
+        if(!Number.isSafeInteger(debit))throw Error("Некорректная сумма услуги");
+        types.add(type);
+        actual.set(key,(actual.get(key)||0)+debit);
+        if(order.date>=date)continue;
+        if(!linked.has(key))linked.set(key,new Map());
+        const dest=linked.get(key);
+        dest.set(order.date,(dest.get(order.date)||0)+debit);
+      }
+    }
+    if(i>=800 && !actual.size)break;
+  }
+  const source=new Map(fin.map(r=>[r[0]+"|"+r[1],r]));
+  const moves=[];
+  for(const [k,to] of linked){
+    if(wanted.get(k)!==actual.get(k))continue;
+    const [day,pid,type]=k.split("|"), field=buckets.get(k);
+    const expected=source.get(day+"|"+pid)?.[field];
+    if(!Number.isFinite(expected))continue;
+    for(const [ordered,cents] of to)if(cents)moves.push([day,pid,ordered,cents/100,expected,field,Number(type)]);
+  }
+  log(moves.length?"Суммы услуг сверены по отправлениям":types.size?"Нет подтверждённых переносов по датам":"Услуги отсутствуют в детализации отправлений");
+  return moves;
+}

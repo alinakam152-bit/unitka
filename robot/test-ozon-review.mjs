@@ -17,3 +17,12 @@ const audit=new OzonReview();
 audit.service(d,p,1,1.3,"ITEM",null,null,10);
 audit.service(d,p,1,2.1,"ITEM",null,null,10);
 assert.deepEqual(audit.rows(),[[d,p,1,10,"ITEM","none",3.4,""]]);
+const {postingFees}=await import("./ozon-review.mjs");
+const {OrderFinance}=await import("./order-fin.mjs");
+const links=new OrderFinance();
+links.order("x",p,"2026-11-25",false,false,100);
+const result=amount=>postingFees(async()=>({posting_accruals:[{posting_number:"x",accruals:[
+ {sku:1,type_id:1,accrual_date:d,accrued:{amount}},
+ {sku:2,type_id:1,accrual_date:d,accrued:{amount:-5}}]}]}),links,sku=>"a:"+sku,audit,[[d,p,0,0,0,0,0,0,0,0,3.4]],()=>{});
+assert.deepEqual(await result(-3.4),[[d,p,"2026-11-25",3.4,3.4,10,1]]);
+assert.deepEqual(await result(-3.41),[]);
