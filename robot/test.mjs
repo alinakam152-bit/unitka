@@ -9,7 +9,7 @@ import { ozonAdStats } from "./ozon-ads.mjs";
 import { collectRecentOrders } from "./recent-orders.mjs";
 import reports from "../rnp-data.js";
 import checks from "../order-check.js";
-import { realizationRows } from "./ozon.mjs";
+import { realizationRows, realizationCsv } from "./ozon.mjs";
 
 let n = 0;
 const t = async (name, fn) => { await fn(); n++; console.log("✓", name); };
@@ -233,6 +233,11 @@ await t("Ozon: коэффициент по закрытому месяцу вы�
   assert.deepEqual([month,id,ratio],["2026-10","a:11",0.62]);
   assert.ok(Math.abs(rates[50000]-0.23)<1e-8);
   assert.deepEqual(realizationRows([{...row,seller_price_per_instance:null}],"2026-10",String),[]);
+});
+await t("Отчёт Ozon по номеру: колонки CSV по именам, не по позициям", () => {
+  const csv = "item_sku,commission_ratio,seller_price_per_instance,delivery_commission.amount,delivery_commission.quantity,delivery_commission.bank_coinvestment,return_commission.amount,return_commission.quantity\n22,0.22,500,700,2,30,300,1";
+  assert.equal(realizationRows(realizationCsv(csv),"2026-11",String)[0][2],0.86);
+  assert.throws(()=>realizationCsv(csv.replace("item_sku","title")));
 });
 await t("Ozon: ставка отправления при отсутствии ставки в начислениях", () => {
   const links = new OrderFinance();

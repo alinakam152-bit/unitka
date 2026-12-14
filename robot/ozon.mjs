@@ -385,32 +385,26 @@ export async function realizationMonth(post, period, resolve, fetchFile, log = (
     return realizationRows(report?.result?.rows ?? report?.rows, period, resolve);
   }
   const path = "/v1/report/finance/realization/";
-  // В журнал попадают только названия полей схемы, без значений и ссылок.
-  const keys = obj => Object.keys(obj || {}).filter(k=>/^[a-z_]{1,42}$/.test(k)).join(",");
   const request = async (endpoint, body) => {
     try { return await post(path + endpoint, body); }
-    catch(e) {
-      const fields = String(e.message).match(/(?:Request|Filter)\.[A-Za-z_.]+|(?:required|greater than|less than|date|format|timestamp|period|limit|offset|cursor|month|year|from|to)\b/gi) || [];
-      const hints = String(e.message).match(/(?:must be|value|valid|invalid|required|match|pattern|format|YYYY|MM|DD|yyyy|dd|[0-9]{1,2}:|length|between|greater|than|equal|less|at most|at least|days|months|regex|rfc3339|[0-9]{1,2} days)/g) || [];
-      const err = Error("Отчёт Ozon " + endpoint + ": HTTP " + (e.status || "—") + " " + fields.join(",") + " " + hints.join(" "));
-      err.status = e.status;
-      throw err;
-    }
+    catch(e) { throw Error("Отчёт Ozon " + endpoint + ": HTTP " + (e.status || "—")); }
   };
   const start = period + "-01";
   const end = new Date(Date.UTC(year,month,0)).toISOString().slice(0,10);
   const result = await request("list", { from:start,to:end,limit:100,offset:0 });
   const list = result.result ?? result;
   const docs = Array.isArray(list) ? list : list.reports ?? list.items ?? list.report_numbers ?? list.numbers;
-  log("Схема списка " + keys(list) + " / " + keys(docs?.[0]));
-  if (!Array.isArray(docs) || list.has_next || list.has_more) throw Error("Неполный список реализации");
+  if (!Array.isArray(docs) || list.has_next || list.has_more || docs.length >= 100) throw Error("Неполный список реализации");
+  const seen = new Set();
   const rows = [];
   for (const doc of docs) {
     const number = doc.report_number ?? doc.number ?? (typeof doc === "object" ? null : doc);
     if (!number) throw Error("Отсутствует номер");
+    if (seen.has(number)) continue;
+    seen.add(number);
     const created = await request("number/create",{report_number:number,number});
     const code = created.result?.code ?? created.code;
-    if (!code) throw Error("Нет идентификатора отчёта " + keys(created.result || created));
+    if (!code) throw Error("Нет идентификатора отчёта");
     for (let i=0; i<10; i++) {
       await sleep(3000);
       const res = await post("/v1/report/info", {code});
@@ -425,7 +419,7 @@ export async function realizationMonth(post, period, resolve, fetchFile, log = (
       }
       const parsed = JSON.parse(data);
       const lines = parsed.result?.rows ?? parsed.rows ?? parsed;
-      if (!Array.isArray(lines)) throw Error("Нет строк реализации " + keys(parsed));
+      if (!Array.isArray(lines)) throw Error("Нет строк реализации");
       rows.push(...lines);
       break;
     }
@@ -433,28 +427,29 @@ export async function realizationMonth(post, period, resolve, fetchFile, log = (
   return realizationRows(rows,period,resolve);
 }
 
-export function realizationCsv(data,log=()=>{}) {
-  const lines = data.replace(/^\uFEFF/,"").split(/\r?\n/);
-  const at = lines.findIndex(l=>/\bsku\b|артикул ozon|код товара/i.test(l) && /цен|колич|price|quantity/i.test(l));
-  const tags = /sku|артикул|товар|цен[аы]|цена|продавц|прода[жн]|реализ|сумм|колич|ставк|процент|вознагражд|возвр|балл|компенсац|комисси|партн|лояльност|бонус|экземпляр|шт|выплат|банка|достав|amount|price|quantity|ratio|return|seller|delivery|commission|bonus|coinvestment/gi;
-  for (const l of lines.slice(0,10)) if ((l.match(tags)||[]).length>=4)
-    log("Схема файла " + l.split(/[;\t]/).map((s,i)=>i+"="+(s.match(tags)||[]).join(".")).join(" "));
-  if(at<0) throw Error("Нет заголовка реализации");
-  const [header,...body] = parseCsv(lines.slice(at).join("\n"));
-  const find = re=>header.findIndex(k=>re.test(k));
-  const sku=find(/\bsku\b|артикул ozon|код товара/i), price=find(/цена продавца|seller_price/i);
-  const many = re=>header.map((k,i)=>re.test(k)?i:-1).filter(i=>i>=0);
-  const qty=many(/колич|quantity/i), amounts=many(/сумма реализации|реализовано на сумму|стоимость реализованных|сумма возврата|возвращено на сумму|_amount$/i);
-  if (sku<0 || price<0 || qty.length!==2 || amounts.length!==2) throw Error("Не определены колонки реализации");
-  const rows=[];
-  for(const row of body){
-    if(!/^\d+$/.test(row[sku]?.trim())) continue;
-    const n=i=>num(row[i]?.replace(/\s/g,""));
-    const part=i=>({quantity:n(qty[i]),amount:n(amounts[i])});
-    rows.push({item:{sku:row[sku].trim()},seller_price_per_instance:n(price),delivery_commission:part(0),return_commission:part(1)});
-  }
-  if(!rows.length) throw Error("Нет товаров в отчёте");
-  return rows;
+export function realizationCsv(data) {
+  const [header,...body] = parseCsv(data);
+  const fields = header.map(s => s.toLowerCase().replace(/[^a-z0-9]/g,""));
+  const find = name => fields.findIndex(f=>f.endsWith(name));
+  const sku=find("sku"), price=find("sellerpriceperinstance"), ratio=find("commissionratio");
+  const columns = ["deliverycommission","returncommission"].map(prefix =>
+    Object.fromEntries(["amount","quantity","bank_coinvestment","pick_up_point_coinvestment","stars"].map(k =>
+      [k,find(prefix+k.replaceAll("_",""))])));
+  if (sku<0 || price<0 || columns.some(c=>c.amount<0 || c.quantity<0))
+    throw Error("Не определены колонки реализации");
+  return body.filter(row=>row.some(s=>s.trim())).map(row=>{
+    const n=i=>{
+      const value = row[i]?.trim().replace(/\s/g,"").replace(",",".");
+      if (!value || value==="null") return 0;
+      if (!Number.isFinite(Number(value))) throw Error("Некорректная сумма реализации");
+      return Number(value);
+    };
+    if (!/^\d+$/.test(row[sku]?.trim())) throw Error("Не определён SKU реализации");
+    const [delivery_commission,return_commission] = columns.map(c=>
+      Object.fromEntries(Object.entries(c).map(([field,i])=>[field,n(i)])));
+    return {item:{sku:row[sku].trim()},seller_price_per_instance:n(price),commission_ratio:n(ratio),
+      delivery_commission,return_commission};
+  });
 }
 
 export function realizationRows(rows, month, resolve) {
