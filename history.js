@@ -23,7 +23,8 @@
     const lastYear=max.slice(0,4), ys=years(min,max);
     const fullEnd=new Date(Date.parse(end)+86400000).getUTCDate()===1;
     let range=[lastYear+"-01",max], other=range.map(m=>shift(m,-12));
-    if (initial && validMonth(initial[0]) && validMonth(initial[1]) && initial[0]>=min && initial[0]<=max) {
+    const requested=initial && validMonth(initial[0]) && validMonth(initial[1]) && initial[0]<=initial[1];
+    if (requested && initial[0]>=min && initial[0]<=max) {
       range=[initial[0],initial[1]>max?max:initial[1]];
     } else if (ys.length>=3 && !fullEnd) {
       range=[ys.at(-2)+"-01",ys.at(-2)+"-12"];
@@ -45,6 +46,7 @@
       const short=r=>r[0]===r[1]?title(r[0]):r[0].split("-").reverse().join(".")+" – "+r[1].split("-").reverse().join(".");
       const ids=[0,1,10,2,11,3,4,5,6,7,8,9];
       el.innerHTML=`<div class="history-top"><h2>История бизнеса</h2><span>LiteStat · Все магазины · по ${end.split("-").reverse().join(".")}</span></div>
+        ${requested&&(initial[0]<min||initial[0]>max)?'<p class="history-warn">В архиве нет выбранного периода. Показаны доступные годы.</p>':""}
         <div class="history-years">${ys.map(y=>`<button data-annual="${y}" aria-pressed="${range[0]===y+"-01"&&range[1]===(y===lastYear?max:y+"-12")}">${y}${y===lastYear&&(!fullEnd||!max.endsWith("-12"))?" · неполный":""}</button>`).join("")}</div>
         <div class="history-filter">${[range,other].map((r,i)=>`<fieldset><legend>${i?"Сравнить с":"Период"}</legend>${pick(r[0],2*i,"С")}${pick(r[1],2*i+1,"По")}</fieldset>`).join("")}</div>
         <div class="history-tools"><button data-prev ${shift(range[0],-12)<min?"disabled":""}>Годом ранее</button>
