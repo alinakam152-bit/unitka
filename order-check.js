@@ -208,7 +208,20 @@
     }
     return moves;
   }
-  const api = { ozonServiceMoves, acquiringMoves, reconcile, dateFromName, pendingAds, allocateAds };
+  // Сводка робота содержит только логистику, не попавшую ни в связанные
+  // заказы, ни в прочие услуги. Не считаем обычную доставку без связи.
+  function wbDefects(data){
+    const shops=new Set(data.stores.filter(s=>s.mp==="wb").map(s=>s.id));
+    const result=new Map();
+    for(const [date,pid,kind,amount] of data.wbDeliveryCheck||[]){
+      if(kind!=="Возврат брака (К продавцу)" || !Number.isFinite(amount) ||
+        !shops.has(pid.split(":")[0]) || !/^20\d\d-\d\d-\d\d$/.test(date))continue;
+      const key=date+"|"+pid;
+      if(!result.has(key))result.set(key,cents(amount));
+    }
+    return result;
+  }
+  const api = { wbDefects, ozonServiceMoves, acquiringMoves, reconcile, dateFromName, pendingAds, allocateAds };
   if (typeof module !== "undefined") module.exports = api;
   else window.UnitkaOrderCheck = api;
 })();

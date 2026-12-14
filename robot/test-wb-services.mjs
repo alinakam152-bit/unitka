@@ -104,3 +104,10 @@ assert.deepEqual(orders.acquiringTransfers(testFin.rows()),[["2026-12-01","o:22"
  add("unlinked","Возврат продавцу",-5.13);
  assert.deepEqual([...o.deliveryCheck],[['["2026-11-19","w:3","Возврат продавцу"]',3487]]);
 }
+{
+ const {default:{wbDefects}}=await import("../order-check.js");
+ const date="2026-11-30",kind="Возврат брака (К продавцу)",fee=[date,"wb:1",kind,24.5];
+ const data={stores:[{id:"wb",mp:"wb"},{id:"oz",mp:"ozon"}],wbDeliveryCheck:[
+ fee,fee,[date,"wb:1","Без названия",25],[date,"oz:2",kind,3],[date,"wb:3",kind,-1.37]]};
+ assert.deepEqual([...wbDefects(data)],[[date+"|wb:1",2450],[date+"|wb:3",-137]]);
+}

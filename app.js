@@ -168,7 +168,7 @@
     const today = dayStr(new Date(D.generatedAt));
     const finTos = D.stores.filter((s) => s.finTo).map((s) => s.finTo).sort();
     const minOf = (rows) => rows.reduce((m, r) => (r[0] < m ? r[0] : m), today);
-    IX = { serviceMoves:window.UnitkaOrderCheck.ozonServiceMoves(D), acquiring:window.UnitkaOrderCheck.acquiringMoves(D,F.acq), wbLinked:new Set((D.wbTransfers||[]).map(r=>storeOf(r[1]))), prod, stores, today, finTo: finTos[0] || addDays(today, -1), finToMax: finTos[finTos.length - 1] || addDays(today, -1), ordMin: minOf(D.orders), finMin: minOf(D.fin) };
+    IX = { wbDefects:window.UnitkaOrderCheck.wbDefects(D), serviceMoves:window.UnitkaOrderCheck.ozonServiceMoves(D), acquiring:window.UnitkaOrderCheck.acquiringMoves(D,F.acq), wbLinked:new Set((D.wbTransfers||[]).map(r=>storeOf(r[1]))), prod, stores, today, finTo: finTos[0] || addDays(today, -1), finToMax: finTos[finTos.length - 1] || addDays(today, -1), ordMin: minOf(D.orders), finMin: minOf(D.fin) };
     if (!keepSelection) {
       RANGE.ord = null; RANGE.fin = null; RANGE.report = null; RANGE.finance = null; RANGE.analyticsSummary = null; RANGE.analyticsAds = null;
       DAY.home = null; DAY.fin = null; UNIT = null;
@@ -1380,6 +1380,19 @@
       entry.comp += r[F.comp] || 0;
       costs.set(id, entry);
     }
+    const defectFees=new Map();
+    for(const [id,cents] of IX.wbDefects){
+      const pid=id.slice(11);
+      if(!cents || !inPeriod(id.slice(0,10),pid))continue;
+      const entry=costs.get(id)||expenses(), fee=cents/100;
+      entry.internal+=fee;
+      costs.set(id,entry);
+      if(detail && scheme==="all"){
+        addFacts(internalByStore,storeOf(pid),[0,0,0,0,fee]);
+        addFacts(internalByProduct,pid,[0,0,0,0,fee]);
+        defectFees.set(pid,(defectFees.get(pid)||0)+fee);
+      }
+    }
     const acquiringShift=new Map(), serviceShifts=new Map();
     for(const [id,values] of IX.serviceMoves){
       const pid=id.slice(11);
@@ -1493,7 +1506,7 @@
     T.rent = T.sum > 0 ? T.profit / T.sum : null;
     T.roi = T.cogs > 0 ? T.profit / T.cogs : null;
     T.drr = T.sum > 0 ? T.ads / T.sum : null;
-    return { rows, T, serviceShifts, acquiringShift, copyCheck, costGaps, internalByStore, internalByProduct, storeAdjustments, allocation, pending, adEstimate: fallback.size > 0, evidenceAvailable: Array.isArray(D.orderEvidence) };
+    return { rows, T, defectFees, serviceShifts, acquiringShift, copyCheck, costGaps, internalByStore, internalByProduct, storeAdjustments, allocation, pending, adEstimate: fallback.size > 0, evidenceAvailable: Array.isArray(D.orderEvidence) };
   }
   function ordByTime(from, to, scheme, hourly, scope = state.view.stores) {
     const qty = new Map(), sum = new Map();
@@ -2026,7 +2039,7 @@
   function wbUnlinked(from,to){
     const groups=new Map();
     for(const [day,pid,kind,amount] of D.wbDeliveryCheck||[]){
-      if(day<from || day>to || !storeOk(pid))continue;
+      if(day<from || day>to || !storeOk(pid) || kind==="Возврат брака (К продавцу)")continue;
       if(!groups.has(pid))groups.set(pid,new Map());
       const rows=groups.get(pid);
       rows.set(kind,(rows.get(kind)||0)+amount);
@@ -2034,13 +2047,13 @@
     const result=new Map();
     for(const [pid,rows] of groups){
       const lines=[...rows].filter(([,v])=>Math.abs(v)>=.005).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]));
-      if(lines.length)result.set(pid,"<br>Доставка WB без связи с заказом · "+lines.map(([k,v])=>esc(k)+" "+rub2(v)).join(" · ")+"<br>Для сверки по дате операции. В прибыль по заказам не включена.");
+      if(lines.length)result.set(pid,"<br>Доставка WB без привязки к заказу · "+lines.map(([k,v])=>esc(k)+" "+rub2(v)).join(" · ")+"<br>Для сверки по дате операции. В прибыль по заказам не включена.");
     }
     return result;
   }
   function ozonServices(from,to){
     const groups=new Map();
-    const status={same:"заказ в этот день",prior:"заказ раньше",later:"заказ позже",none:"без номера отправления",unknown:"связь не найдена"};
+    const status={same:"заказ в этот день",prior:"заказ раньше",later:"заказ позже",none:"отправление не подтверждено",unknown:"связь не найдена"};
     const types={POSTING:"отправление",ITEM:"товар",NON_ITEM:"магазин",CONTAINER:"грузоместо"};
     for(const [day,pid,type,field,category,state,amount,name] of D.ozonReview||[]){
       if(day<from || day>to || !storeOk(pid))continue;
@@ -2063,7 +2076,7 @@
     const shifts=cur.serviceShifts.get(r.pid)||[];
     const shift=(cur.acquiringShift.get(r.pid)||0)+(shifts[3]||0);
     const extra=shifts.flatMap((v,i)=>i!==3 && Math.abs(v)>=.005?[names[i]+" "+rub2(v)]:[]);
-    const operation=(lines.length?`<br>В прибыли · ${lines.join(" · ")}`:"")+
+    const operation=(cur.defectFees.get(r.pid)?`<br>Возврат брака продавцу WB · ${rub2(cur.defectFees.get(r.pid))} в составе прочей логистики`:"")+(lines.length?`<br>В прибыли · ${lines.join(" · ")}`:"")+
       (Math.abs(shift)>=.005?`<br>Эквайринг по дате операции ${rub2(parts[3]-shift)} · перенос на дату заказа ${rub2(shift)}`:"")+(extra.length?`<br>Перенос услуг Ozon · ${extra.join(" · ")}`:"");
     if(!matched)return operation;
     const [acq,pen,logi,sold,ret]=matched;
@@ -2304,6 +2317,9 @@
             База налога ${rub2(T.taxBase)} · налог ${rub2(T.tax)}
             ${T.linkedBase?`<br>Ozon · по начислениям за ${int(T.linkedBase)} шт. · оплата ${rub2(T.buyerPaid)} + софинансирование ${rub2(T.coPaid)}`:""}
             ${T.pendingBase>0?`<br>Ozon · прогноз 80% от ${rub2(T.pendingBase)} = ${rub2(.8*T.pendingBase)} до выделения НДС`:""}</p>`:""}
+          ${checking && cur.defectFees.size?`<details class="cost-breakdown" open><summary>Возврат брака продавцу WB · ${rub2([...cur.defectFees.values()].reduce((s,v)=>s+v,0))}</summary>
+          <div>Учтено во внутренних расходах по дате списания, включая товары без заказов.</div>
+          ${[...cur.defectFees].map(([pid,v])=>`<div>${esc(pid.split(":")[1])} · ${rub2(v)}</div>`).join("")}</details>`:""}
           ${checking && scheme==="all"?wbServicesPanel(cur,shops,from,to):""}
           ${checking && scheme==="all" ? `<details class="cost-breakdown"><summary>Внутренние расходы · ${rub2(T.internal)}</summary>
             <div>По заказам · ${rub2(cur.rows.reduce((a,r)=>a+r.internal,0))}<br>По магазинам отдельно · ${rub2([...cur.storeAdjustments.values()].reduce((a,r)=>a+r.internal,0))}</div>
