@@ -5,7 +5,7 @@ import { finAgg, F, OrdAgg, mskParts } from "./lib.mjs";
 import { OrderFinance } from "./order-fin.mjs";
 import { addWbFinRow, wbSearchPositions, collectWbOrders } from "./wb.mjs";
 import { addOzonAccrual, bucketOf, postingUnitPrice, postingPricePair, ozonOrderReport, ozonFunnel } from "./ozon.mjs";
-import { ozonAdStats } from "./ozon-ads.mjs";
+import { dailyAds, ozonAdStats } from "./ozon-ads.mjs";
 import { collectRecentOrders } from "./recent-orders.mjs";
 import reports from "../rnp-data.js";
 import checks from "../order-check.js";
@@ -31,7 +31,7 @@ await t("дневной сбор: заменяет выбранные дни, с
   const data = {
     generatedAt: wb.updatedAt,
     stores: [wb, ozon],
-    orders: [["2026-12-06", "wb:1", 1, 200], ["2026-12-08", "wb:1", 1, 200], ["2026-12-08", "oz:2", 1, 250]],
+    orders: [["2026-12-05", "wb:1", 1, 200], ["2026-12-08", "wb:1", 1, 200], ["2026-12-08", "oz:2", 1, 250]],
     ordH: [["2026-12-07", "wb:1", 11, 1, 200]],
     fin: [["2026-12-07", "wb:1", 400]],
     products: [{ pid: "oz:2", store: "oz", sku: "2", offerId: "offer" }]
@@ -44,7 +44,7 @@ await t("дневной сбор: заменяет выбранные дни, с
       { date: "2026-12-08T13:00:00", nmId: 1, srid: "a", priceWithDisc: 300, warehouseType: "Склад продавца" },
       { date: "2026-12-08T13:00:00", nmId: 1, srid: "a", priceWithDisc: 300 }
     ];
-    assert.equal(options.body.filter.since, "2026-12-06T21:00:00.000Z");
+    assert.equal(options.body.filter.since, "2026-12-05T21:00:00.000Z");
     if (url.includes("/fbs/")) throw Object.assign(new Error("лимит"), { status: 429 });
     return { result: { postings: [], has_next: false } };
   };
@@ -53,7 +53,7 @@ await t("дневной сбор: заменяет выбранные дни, с
   const once = structuredClone(data);
   await collectRecentOrders(data, configs, options);
   assert.deepEqual(data, once);
-  assert.deepEqual(data.orders, [["2026-12-06", "wb:1", 1, 200], ["2026-12-08", "oz:2", 1, 250], ["2026-12-08", "wb:1", 1, 300, 0, 0, 0]]);
+  assert.deepEqual(data.orders, [["2026-12-05", "wb:1", 1, 200], ["2026-12-08", "oz:2", 1, 250], ["2026-12-08", "wb:1", 1, 300, 0, 0, 0]]);
   assert.deepEqual(data.ordH, [["2026-12-08", "wb:1", 13, 1, 300, 1, 300]]);
   assert.equal(data.ordersFbs[0][2], 1);
   assert.deepEqual(data.fin, [["2026-12-07", "wb:1", 400]]);
@@ -73,6 +73,18 @@ await t("дневной сбор: заменяет выбранные дни, с
   assert.deepEqual(data.ordH.at(-1), ["2026-12-08", "oz:2", 0, 2, 1000, 0, 0]);
   assert.equal(ozon.ordersUpdatedAt, now.toISOString());
   assert.deepEqual(ozon.orderWarnings, []);
+});
+
+await t("поздняя отмена за позавчера, пустой день не затирает заказы",async()=>{
+  const now=new Date("2026-12-14T05:30:00Z");
+  const st={id:"w",mp:"wb",updatedAt:"2026-12-14T00:00:00Z"};
+  const data={stores:[st],products:[],orders:[["2026-12-12","w:1",1,279,0,0,0]]};
+  const run=orders=>collectRecentOrders(data,[{id:"w",token:"WB"}],{now,log:()=>{},pause:0,env:{WB:"demo"},
+    http:async url=>url.endsWith("order-feed")?{data:{orders:[]}}:orders});
+  await assert.rejects(run([]),/не обновились/);
+  assert.equal(data.orders.length,1);
+  await run([{date:"2026-12-12T11:00:00",nmId:1,srid:"a",isCancel:true,priceWithDisc:279}]);
+  assert.deepEqual(data.orders,[["2026-12-12","w:1",1,279,1,279,0]]);
 });
 
 await t("отчёт Ozon: новый заголовок, Москва, сравнимые пары, повторы и доставка", () => {
@@ -449,5 +461,10 @@ await t("Ozon: ставка отправления не становится ф�
   assert.deepEqual(f.result().orderEvidence[0].slice(9),[1,200,46]);
   f.charge("first",id,d,{[F.sold]:1,[F.comm]:46});
   assert.deepEqual(f.result().orderEvidence,[[d,id,0,0,2,400,0,0,0]]);
+});
+await t("Performance — заказы и клики за день без повторных кампаний",async()=>{
+  const date="2026-11-26", row={date,id:"1",moneySpent:"10,21",views:"44",clicks:"4",orders:"2"};
+  const result=await dailyAds(async()=>({rows:[row,row,{...row,id:"2",moneySpent:"7.80"}]}),{},"demo",new Date("2026-11-27T15:00:00Z"));
+  assert.deepEqual(result,[[date,"*demo",{perfSpend:18.01,perfViews:88,perfClicks:8,perfOrders:4}]]);
 });
 console.log(`\nВсе проверки пройдены: ${n}`);

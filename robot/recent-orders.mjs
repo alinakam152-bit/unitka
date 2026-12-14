@@ -1,3 +1,4 @@
+import { dailyAds, ozonAdStats } from "./ozon-ads.mjs";
 import { day, daysAgo } from "./lib.mjs";
 import { collectWbOrders } from "./wb.mjs";
 import { collectOzonOrders } from "./ozon.mjs";
@@ -17,7 +18,8 @@ export function updateRecentOrders(data, store, part, { orderFrom, through, upda
 }
 
 export async function collectRecentOrders(data, stores, { http, log, now, pause, env }) {
-  const orderFrom = daysAgo(1, now), through = day(now), updatedAt = now.toISOString();
+  // Обновление позавчерашнего дня подхватывает отмены после полуночи.
+  const orderFrom = daysAgo(2, now), through = day(now), updatedAt = now.toISOString();
   let updated = 0;
   for (const store of data.stores) {
     const config = stores.find((entry) => entry.id === store.id);
@@ -47,6 +49,17 @@ export async function collectRecentOrders(data, stores, { http, log, now, pause,
         log("  Сохранены предыдущие заказы: API вернул неполные данные");
         continue;
       }
+      // Пустой ответ за целый закрытый день при наличии прежних заказов
+      // не считаем подтверждением, что их больше нет.
+      const returned=new Set(part.orders.map(r=>r[0]));
+      const gap=(data.orders||[]).some(([d,pid,q])=>pid.startsWith(store.id+":") &&
+        d>=orderFrom && d<through && q>0 && !returned.has(d));
+      if(gap) {
+        store.orderWarnings=[`Заказы ${store.mp==="wb"?"WB":"FBO Ozon"}: пропущен день с заказами, оставили прежние данные`];
+        store.ordersUpdatedAt ??= store.updatedAt;
+        log("  Сохранены предыдущие заказы: в выдаче отсутствует закрытый день");
+        continue;
+      }
       const currentIds = new Set(products.map((product) => product.pid));
       for (const product of prod.values()) {
         if (!currentIds.has(product.pid)) {
@@ -55,6 +68,29 @@ export async function collectRecentOrders(data, stores, { http, log, now, pause,
         }
       }
       updateRecentOrders(data, store, part, { orderFrom, through, updatedAt });
+      if (store.mp==="ozon") {
+        const prefix=config.apiKey.replace(/_API_KEY$/, "");
+        const clientId=env[prefix+"_PERFORMANCE_CLIENT_ID"], clientSecret=env[prefix+"_PERFORMANCE_CLIENT_SECRET"];
+        if(clientId && clientSecret) {
+          const merge=rows=>{
+            const index=new Map((data.funnel||[]).map(r=>[r[0]+"|"+r[1],r]));
+            for(const [d,pid,values] of rows) {
+              const k=d+"|"+pid;
+              index.set(k,[d,pid,{...index.get(k)?.[2],...values}]);
+            }
+            data.funnel=[...index.values()];
+          };
+          try {
+            const rows=await ozonAdStats(http,sku=>prod.get(String(sku))?.pid,{clientId,clientSecret},now,async headers=>{
+              const daily=await dailyAds(http,headers,store.id,now);
+              merge(daily);
+              log("  Performance: дней "+daily.length);
+            });
+            merge(rows);
+            store.warnings=(store.warnings||[]).filter(w=>!w.startsWith("Рекламная детализация Ozon")&&!w.includes("суточный отчёт Performance"));
+          } catch { store.orderWarnings.push("Не удалось обновить статистику Performance"); }
+        }
+      }
       updated++;
     } catch (error) {
       store.ordersUpdatedAt ??= store.updatedAt;

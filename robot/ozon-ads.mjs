@@ -8,12 +8,35 @@ const PLACEMENT_GROUPS = new Map([
   ["PLACEMENT_SEARCH_AND_CATEGORY", "combinedAd"]
 ]);
 
-export async function ozonAdStats(http, resolve, { clientId, clientSecret }, now) {
+export async function dailyAds(http, headers, store, now) {
+  const from = daysAgo(2,now), to = daysAgo(0,now);
+  const response = await http(HOST + "/api/client/statistics/daily/json?dateFrom="+from+"&dateTo="+to, {headers});
+  if (!Array.isArray(response?.rows)) throw Error("Нет отчёта Performance");
+  const totals=new Map(), seen=new Set();
+  for (const row of response.rows) {
+    const day=reports.reportDay(row.date), id=day+"|"+row.id;
+    if (!day || day<from || day>to || !row.id || seen.has(id)) continue;
+    seen.add(id);
+    const total=totals.get(day) || {perfSpend:0,perfViews:0,perfClicks:0,perfOrders:0};
+    for (const [k,v] of Object.entries({perfSpend:"moneySpent",perfViews:"views",perfClicks:"clicks",perfOrders:"orders"})) {
+      const n=Number(String(row[v]??"").trim().replace(",","."));
+      if (!Number.isFinite(n) || !String(row[v]??"").trim()) {
+        if(k==="perfSpend") throw Error("Неизвестный расход");
+        total[k]=null;
+      } else if (total[k]!=null) total[k]+=n;
+    }
+    totals.set(day,total);
+  }
+  return [...totals].map(([day,t])=>[day,"*"+store,{...t,perfSpend:Math.round(t.perfSpend*100)/100}]);
+}
+
+export async function ozonAdStats(http, resolve, { clientId, clientSecret }, now, daily) {
   const token = await http(HOST + "/api/client/token", { method: "POST", body: {
     client_id: clientId, client_secret: clientSecret, grant_type: "client_credentials"
   } });
   if (!token?.access_token) throw new Error("Ozon не выдал доступ к Performance API");
   const headers = { Authorization: "Bearer " + token.access_token };
+  if (daily) await daily(headers);
   const campaigns = new Map();
   const pageSize = 100;
   for (let page = 1; ; page++) {
