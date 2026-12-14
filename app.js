@@ -1874,12 +1874,12 @@
     if (hourly) for (const c of cols) prevMap.set(c, (unit === "qty" ? tp.qty : tp.sum).get(c) || 0);
     else cols.forEach((c, i) => prevMap.set(c, (unit === "qty" ? tp.qty : tp.sum).get(addDays(pFrom, i)) || 0));
     const rows = cur.rows.filter((r) => r.orders > 0).sort((a, b) => b.sum - a.sum);
-    const wbChecks=new Map();
+    const feeChecks={wb:new Map(),ozon:new Map()};
     if(checking) {
       const rate=unitCosts().rateFor;
-      for(const r of rows) if(!r.ozon) {
-        const measured=rate.review(r.pid,from,to,scheme);
-        if(measured)wbChecks.set(r.pid,measured);
+      for(const r of rows) {
+        const measured=rate.review(r.pid,from,to,scheme,r.ozon);
+        if(measured)feeChecks[r.ozon?"ozon":"wb"].set(r.pid,measured);
       }
     }
     const noCost = rows.filter((r) => r.noCost).length, noHist = rows.filter((r) => r.noHist).length;
@@ -1956,23 +1956,25 @@
               Логистика · начислено ${rub2(sum("factLogi"))} · прогноз ${rub2(sum("logi")-sum("factLogi"))}<br>
               Без комиссии в отчёте ${int(Math.max(0,sum("qty")-sum("commQty")))} шт. · без логистики ${int(Math.max(0,sum("qty")-sum("logiQty")))} шт.</p>`;
           }).join("")}
-          ${checking && shops.some(s=>s.mp==="wb") ? (()=>{
-            const tests=[...wbChecks.values()];
-            if(!tests.length)return '<p>WB · Пока нет начислений с достаточной историей для проверки ставки.</p>';
+          ${checking ? ["wb","ozon"].map(mp=>{
+            if(!shops.some(s=>s.mp===mp))return "";
+            const title=mp==="wb"?"WB":"Ozon";
+            const tests=[...feeChecks[mp].values()];
+            if(!tests.length)return `<p>${title} · Пока нет начислений с достаточной историей для проверки ставки.</p>`;
             const sum=k=>tests.reduce((v,r)=>v+r[k],0);
-            return `<p><b>Проверка прогноза WB · ${int(sum("units"))} шт.</b><br>
+            return `<p><b>Проверка ставки ${title} · ${int(sum("units"))} шт.</b><br>
               По прежним ставкам ${rub2(sum("expected"))} · начислено ${rub2(sum("actual"))}<br>
-              Разница ${rub2((Math.round(sum("expected")*100)-Math.round(sum("actual")*100))/100)} · сумма отклонений ${rub2(sum("absolute"))} (${pct(sum("absolute")/sum("actual"))} начислений)<br>
-              Пересчёт по более ранним заказам того же товара и схемы. Сравниваем только начисления без возвратов. На прибыль эта проверка не влияет.</p>`;
-          })():""}
+              Разница ${rub2((Math.round(sum("expected")*100)-Math.round(sum("actual")*100))/100)} · сумма отклонений ${rub2(sum("absolute"))} (${pct(sum("absolute")/sum("actual"))} начислений)</p>`;
+          }).join("")+`<div class="small muted">Сравниваем с более ранними заказами того же товара и схемы без возвратов. У Ozon должна совпадать средняя цена. Проверка не меняет прибыль.</div>`:""}
           <details class="fees60"${checking?" open":""}><summary>Комиссии и отмены по артикулам</summary>
           ${[...rows].sort((a,b)=>b.commForecast-a.commForecast).map(r=>{
-            const p=orderProduct(r.pid), open=r.sum-r.commSum, test=wbChecks.get(r.pid);
+            const p=orderProduct(r.pid), open=r.sum-r.commSum, test=feeChecks[r.ozon?"ozon":"wb"].get(r.pid);
             const rate=open>0 && r.commForecast>0 ? " ("+pct(r.commForecast/open)+")" : "";
             return `<div><b>${esc(storeName(storeOf(r.pid)))} · ${esc(p.offerId||p.sku)} · ${esc(String(p.sku))}</b>
               <br>Заказано ${int(r.orders)} шт. · отменено ${int(r.cq)} шт. на ${rub2(r.cs)}
+              <br>После отмен ${int(r.qty)} шт. · ${r.unpriced?"цена уточняется":rub2(r.sum)}
               <br>Комиссия по отчёту ${rub2(r.factComm)} · прогноз ${rub2(r.commForecast)}${rate}
-              ${test?`<br>Проверка WB · ${int(test.units)} шт. · по прежним ставкам ${rub2(test.expected)} · начислено ${rub2(test.actual)}`:""}
+              ${test?`<br>Проверка ${r.ozon?"Ozon":"WB"} · ${int(test.units)} шт. · по прежним ставкам ${rub2(test.expected)} · начислено ${rub2(test.actual)}`:""}
               ${r.ozon && r.cq && !r.qty?"<br>Все заказы отменены. Выручка и себестоимость равны нулю.":""}</div>`;
           }).join("")}</details>
           <p>Проверить себестоимость · ${noCost} арт. Без истории ставки или логистики · ${noHist} арт.</p></details>

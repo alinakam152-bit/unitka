@@ -29,12 +29,12 @@
     };
     // Ретроспективная проверка только по сопоставимым строкам с реальной комиссией.
     // Дату, которую проверяем, и более поздние заказы из расчёта ставки исключаем.
-    rate.review=(pid,from,to,scheme)=>{
+    rate.review=(pid,from,to,scheme,ozon=false)=>{
       let units=0,actual=0,expected=0,absolute=0;
       for(const row of samples.get(pid)||[]) {
         if(row.d<from)break;
         if(row.d>to || (scheme!=="all" && row.scheme!==Number(scheme==="fbs")))continue;
-        const prior=rate(pid,row.d,row.n,row.sum,row.scheme?"fbs":"fbo",false);
+        const prior=rate(pid,row.d,row.n,row.sum,row.scheme?"fbs":"fbo",ozon);
         if(prior==null)continue;
         const estimate=prior*row.sum;
         units+=row.n;

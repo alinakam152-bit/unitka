@@ -31,3 +31,11 @@ assert.equal(r.review("wb:1","2026-11-30","2026-12-02","all"),null);
 assert.deepEqual(r.review("wb:1","2026-12-05","2026-12-05","all"),{units:10,actual:3500,expected:2450,absolute:1050});
 assert.equal(r.review("wb:1","2026-12-05","2026-12-05","fbs"),null);
 console.log("3 проверки пересчёта по прошлым ставкам пройдены");
+const oz=rates({orderEvidence:[1,2,3].map(n=>["2026-12-0"+n,"oz:1",0,4,4,n===2?1200:1196,4,0,0]),
+ orderFinFbo:[1,2,3].map(n=>["2026-12-0"+n,"oz:1",4,n===2?1200:1196,0,n===1?275.08:300,0,0])});
+assert.equal(oz.review("oz:1","2026-12-02","2026-12-02","all",true),null);
+const sample=oz.review("oz:1","2026-12-03","2026-12-03","fbo",true);
+assert.equal(sample.units,4);
+assert.equal(Math.round(sample.expected*100),27508);
+assert.equal(Math.round(sample.absolute*100),2492);
+console.log("4 проверки ставок Ozon при смене цены пройдены");
