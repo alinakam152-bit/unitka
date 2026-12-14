@@ -1276,18 +1276,18 @@
     const { ads, internal, comp } = expenses;
     const estimatedPay = income + comp - comm - logi - ads - internal;
     const pre = estimatedPay - ownCosts - cogs;
-    const knownFactor = ozon ? state.orderTaxHistory[currentMonth]?.[pid] ?? U.closed.get(currentMonth+"|"+pid)?.factor ??
-      state.orderTaxHistory[priorMonth]?.[pid] ?? month?.factor : null;
-    const useOzonForecast = ozon && knownFactor == null;
-    const grossTaxBase = ozon ? Math.max(0, sum - refund) * (knownFactor ?? 0.8)
-      : Math.max(0, (expenses.buyerSum ?? income) + comp);
+    const base=ozon ? window.UnitkaEstimate.ozonBase(sum,refund,coveredSum,units,netSold,
+      state.orderTaxHistory[currentMonth]?.[pid] ?? U.closed.get(currentMonth+"|"+pid)?.factor ??
+      state.orderTaxHistory[priorMonth]?.[pid],month?.factor) : null;
+    const useOzonForecast = !!base?.pending;
+    const grossTaxBase = ozon ? base.gross : Math.max(0, (expenses.buyerSum ?? income) + comp);
     const vat = grossTaxBase * vatShare();
     const taxBase = state.tax.base === "profit" ? Math.max(0, pre - vat) : Math.max(0, grossTaxBase - vat);
     const t = taxRate();
     const tax = taxBase * t;
     return { pid, qty, sum, feeSources, splitShipping:shipping!=null, orders: o.qty, cq: o.cq, cs: o.cs, unpriced: o.unpriced, covered, ret, refund, refundQty,
       coveredSum, revenue, factComm, factLogi, commQty, commSum, logiQty, commForecast: comm - factComm,
-      withMonth: ozon && knownFactor != null ? units : 0,
+      withMonth: base?.monthly??0, pendingBase:base?.pending??0, grossTaxBase,
       fullFact: both + cancelledWithFact + cancelledWithoutCharges, partialFact: Math.max(0, commQty + logiQty - 2 * both),
       netSold, comm, logi, ads, internal, comp, estimatedPay, ownCosts, cogs, vat, taxBase, tax, useOzonForecast, ozon, adsEstimated: expenses.adsEstimated,
       profit: pre - vat - tax, noCost: typeof cost !== "number" && units > 0,
@@ -1331,12 +1331,10 @@
     for (const [date, pid, qty, seller, buyer] of D.orderPrices || []) {
       const id = date + "|" + pid, full = all.get(id);
       if (!full || !(qty > 0 && buyer > 0 && seller >= buyer)) continue;
-      const count = full.qty - full.cq, remaining = full.sum - full.cs - seller;
-      if (count === qty && Math.abs(remaining) < 0.01) buyerSums.set(id, buyer);
-      // Дополнения из ленты WB дают цену продавца. Не теряем известную оплату
-      // остальных покупателей, если по нескольким штукам пары цен ещё нет.
-      else if (count > qty && remaining > 0 && !full.unpriced) buyerSums.set(id, buyer + remaining);
+      const paid=window.UnitkaEstimate.wbPayment(full.qty-full.cq,full.sum-full.cs,qty,seller,buyer,full.unpriced);
+      if(paid!=null)buyerSums.set(id,paid);
     }
+    const internalByStore=new Map();
     const expenses = () => ({ ads: 0, internal: 0, comp: 0 });
     const fields = ["ads", "internal", "comp"];
     const offsets = new Map((D.orderOffsets || []).filter(([date,pid])=>inPeriod(date,pid))
@@ -1346,10 +1344,11 @@
       const id = r[0] + "|" + r[1];
       const entry = costs.get(id) || expenses();
       entry.ads += r[F.ads] || 0;
-      entry.internal += (r[F.stor] || 0) + (r[F.acc] || 0) + (r[F.pen] || 0) + (r[F.acq] || 0) + (r[F.serviceLogi] || 0);
       const offset=offsets.get(id);
-      if (offset && Number.isFinite(offset.amount) && Math.abs(r[F.pen] - offset.pen) < 0.005)
-        entry.internal += offset.amount;
+      const correction=offset && Number.isFinite(offset.amount) && Math.abs(r[F.pen]-offset.pen)<.005 ? offset.amount : 0;
+      const parts=[r[F.stor]||0,r[F.acc]||0,(r[F.pen]||0)+correction,r[F.acq]||0,r[F.serviceLogi]||0];
+      entry.internal+=parts.reduce((sum,x)=>sum+x,0);
+      if(detail && scheme==="all")addFacts(internalByStore,storeOf(r[1]),parts);
       entry.comp += r[F.comp] || 0;
       costs.set(id, entry);
     }
@@ -1363,7 +1362,7 @@
     const allocation=window.UnitkaOrderCheck.allocateAds(reportStores(),costs,D.funnel,all,from,to);
     const T = { orders: 0, cq: 0, cs: 0, unpriced: 0, covered: 0, fullFact: 0, partialFact: 0, qty: 0, sum: 0,
       coveredSum: 0, revenue: 0, factComm: 0, factLogi: 0, commQty: 0, commSum: 0, logiQty: 0, commForecast: 0,
-      withMonth: 0,
+      withMonth: 0, pendingBase:0, grossTaxBase:0,
       netSold: 0, comm: 0, logi: 0, ads: 0, internal: 0, comp: 0, estimatedPay: 0, ownCosts: 0, cogs: 0, vat: 0, taxBase: 0, tax: 0,
       profit: 0, ret: 0, refund: 0, refundQty: 0 };
     const numberFields = Object.keys(T);
@@ -1426,7 +1425,7 @@
     T.rent = T.sum > 0 ? T.profit / T.sum : null;
     T.roi = T.cogs > 0 ? T.profit / T.cogs : null;
     T.drr = T.sum > 0 ? T.ads / T.sum : null;
-    return { rows, T, storeAdjustments, allocation, pending, adEstimate: fallback.size > 0, evidenceAvailable: Array.isArray(D.orderEvidence) };
+    return { rows, T, internalByStore, storeAdjustments, allocation, pending, adEstimate: fallback.size > 0, evidenceAvailable: Array.isArray(D.orderEvidence) };
   }
   function ordByTime(from, to, scheme, hourly, scope = state.view.stores) {
     const qty = new Map(), sum = new Map();
@@ -1484,7 +1483,7 @@
     cogs: "Себестоимость одной штуки из настроек × количество штук с учётом известных возвратов.",
     ownCosts: "Ваши затраты на штуку из настроек, например упаковка или фулфилмент.",
     vat: "НДС по ставке из настроек. Доля НДС в сумме равна ставке, делённой на 100 плюс ставка.",
-    taxBase: "Для Ozon база заказа оценена по коэффициенту товара за месяц заказа, если отчёт уже есть, иначе за предыдущий месяц. Если истории нет, используется 0,8. Для WB берём оплату покупателя при наличии пар цен, иначе цену продавца. Учитываем возвраты и компенсации. Из базы УСН «Доходы» вычитается выделенный НДС.",
+    taxBase: "Для Ozon приоритет у отчёта месяца заказа и ручных уточнений. До закрытия месяца для выкупов используем коэффициент прошлого месяца, для остатка и при нехватке истории — прогноз 80%. Для WB берём оплату покупателя или оценку по тому же артикулу и дню, иначе цену продавца. Учитываем возвраты и компенсации. Из базы УСН «Доходы» вычитается выделенный НДС.",
     tax: "Налог по ставке и базе из настроек. При расчёте базы из доходов вычитается НДС.",
     forecast: "Из суммы после отмен вычитаем возвраты, комиссию, логистику, рекламу, внутренние и свои расходы, себестоимость, НДС и налог. Прибавляем компенсации. Недостающие комиссию и доставку оцениваем по истории выкупов.",
     profit: "Выручка и компенсации по отчётам за период за вычетом фактических начислений площадки, рекламы, себестоимости, своих расходов, НДС и налога.",
@@ -1995,6 +1994,18 @@
               По прежним ставкам ${rub2(sum("expected"))} · начислено ${rub2(sum("actual"))}<br>
               Разница ${rub2((Math.round(sum("expected")*100)-Math.round(sum("actual")*100))/100)} · сумма отклонений ${rub2(sum("absolute"))} (${pct(sum("absolute")/sum("actual"))} начислений)</p>`;
           }).join("")+`<div class="small muted">Сравниваем с более ранними заказами того же товара и схемы без возвратов. У Ozon должна совпадать средняя цена. Проверка не меняет прибыль.</div>`:""}
+          ${checking && (taxRate() || vatShare()) ? `<p><b>Расчёт налога по заказам</b><br>
+            Сумма до выделения НДС ${rub2(T.grossTaxBase)} · НДС ${rub2(T.vat)}<br>
+            База налога ${rub2(T.taxBase)} · налог ${rub2(T.tax)}
+            ${T.pendingBase>0?`<br>Ozon · прогноз 80% от ${rub2(T.pendingBase)} = ${rub2(.8*T.pendingBase)} до выделения НДС`:""}</p>`:""}
+          ${checking && scheme==="all" ? `<details class="cost-breakdown"><summary>Внутренние расходы · ${rub2(T.internal)}</summary>
+            ${shops.map(st=>{
+              const amounts=cur.internalByStore.get(st.id);
+              if(!amounts?.some(Boolean))return "";
+              const names=["Хранение","Приёмка","Удержания и корректировки","Эквайринг","Прочая логистика"];
+              return `<div><b>${esc(st.name)} · ${rub2(amounts.reduce((a,b)=>a+b,0))}</b>${amounts.map((v,i)=>Math.abs(v)>=.005?`<br>${names[i]} · ${rub2(v)}`:"").join("")}</div>`;
+            }).join("")}
+            <div>По дате начисления, включая расходы без артикула. Эти суммы уже учтены в прибыли.</div></details>`:""}
           <details class="fees60"${checking?" open":""}><summary>Комиссии и отмены по артикулам</summary>
           ${[...rows].sort((a,b)=>b.commForecast-a.commForecast).map(r=>{
             const p=orderProduct(r.pid), open=r.sum-r.commSum, test=feeChecks[r.ozon?"ozon":"wb"].get(r.pid);
@@ -2004,6 +2015,7 @@
               <br>После отмен ${int(r.qty)} шт. · ${r.unpriced?"цена уточняется":rub2(r.sum)}
               <br>Комиссия по отчёту ${rub2(r.factComm)} · прогноз ${rub2(r.commForecast)}${rate}
               <br>Логистика по отчёту ${rub2(r.factLogi)} · прогноз ${rub2(r.logi-r.factLogi)}${r.splitShipping?" · с учётом схемы":""}
+              ${checking && (taxRate() || vatShare())?`<br>До выделения НДС ${rub2(r.grossTaxBase)} · НДС и налог ${rub2(r.vat+r.tax)}`:""}
               ${r.feeSources.size?`<br>Прогноз комиссии · ${[...r.feeSources].join(", ")}`:""}
               ${!r.noCost&&!r.unpriced&&r.qty>0&&!r.ret&&r.cogs>r.sum?`<br><b class="neg">Цена ниже себестоимости на ${rub2((r.cogs-r.sum)/r.qty)} за штуку</b>`:""}
               ${test?`<br>Проверка ${r.ozon?"Ozon":"WB"} · ${int(test.units)} шт. · по прежним ставкам ${rub2(test.expected)} · начислено ${rub2(test.actual)}`:""}
@@ -2037,9 +2049,9 @@
           </ul>
           ${noCost ? `<p class="banner small">Нет себестоимости у ${noCost} ${plural(noCost, "товара", "товаров", "товаров")} — их прибыль завышена. <a href="#/settings?filter=nocost">Указать</a></p>` : ""}
           ${incomplete ? `<p class="banner small">Нет цены у ${int(T.unpriced)} заказанных шт. Сумма заказов и общий прогноз прибыли появятся после загрузки цен.</p>` : ""}
-          ${rows.some((r) => r.ozon) && (taxRate() || vatShare()) ? `<p class="muted small">Оценка налога Ozon по месячным отчётам — ${int(T.withMonth)} шт.${rows.some((r) => r.useOzonForecast) ? " Без истории применяется коэффициент 0,8." : ""}</p>` : ""}
+          ${rows.some((r) => r.ozon) && (taxRate() || vatShare()) ? `<p class="muted small">Оценка налога Ozon по месячным отчётам — ${int(T.withMonth)} шт.${rows.some((r) => r.useOzonForecast) ? " Прогноз 80% применён к сумме " + rub2(T.pendingBase) + "." : ""}</p>` : ""}
           ${cur.pending.size ? `<p class="banner small">Расходы на рекламу Ozon могут быть неполными (${[...cur.pending].map(id => esc(storeName(id))).join(", ")}). ${cur.adEstimate ? "До поступления начислений учтены доступные расходы Performance." : "Прибыль может быть завышена."}</p>` : ""}
-          ${rows.some(r => !r.ozon) ? '<p class="muted small">Для налога WB учитываем цену покупателя. Где её пока нет, берём цену продавца.</p>' : ""}
+          ${rows.some(r => !r.ozon) ? '<p class="muted small">Для налога WB учитываем цену покупателя. При пропусках оцениваем скидку по тому же товару за день от 3 шт. при разнице цен до 1%. Иначе берём цену продавца.</p>' : ""}
           ${noReportNote(to, true)}
           ${rows.some((r) => r.fallback) ? `<p class="muted small">При отсутствии истории по выкупам используем средние из отчётов за 28 дней по товару или магазину.${noHist ? ` У ${noHist} товаров нет данных для оценки комиссии или логистики.` : ""}</p>` : ""}
         </section>
@@ -3304,7 +3316,7 @@
           </div>
           ${D.stores.some((st) => st.mp === "ozon") ? `<details class="orders-tax-source">
             <summary>База для прогноза налога по заказам Ozon</summary>
-            <p class="muted small">Юнитка получает отчёты о реализации Ozon автоматически. Для ручного уточнения можно выбрать один магазин и закрытый месяц. Коэффициенты из файла имеют приоритет для заказов следующего месяца. Если обоих источников нет, применяется 0,8.</p>
+            <p class="muted small">Юнитка получает отчёты о реализации Ozon автоматически. Для ручного уточнения можно выбрать один магазин и закрытый месяц. Коэффициенты из файла имеют приоритет для заказов следующего месяца. До закрытия месяца без ручного уточнения для выкупов берём коэффициент прошлого месяца, для остальных заказов и при нехватке истории — 0,8.</p>
             <form id="order-tax-import" class="finance-form">
               <label class="field">Магазин<select name="store" required>${D.stores.filter((st) => st.mp === "ozon").map((st) =>
                 `<option value="${esc(st.id)}">${esc(st.name)}</option>`).join("")}</select></label>

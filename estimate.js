@@ -113,6 +113,25 @@
     }
     return {value,fallback,posting};
   }
-  if(typeof module!=="undefined") module.exports={rates,forecast};
-  else root.UnitkaEstimate={rates,forecast};
+  // Прогноз для отчёта о заказах. Закрытый месяц и ручные уточнения имеют приоритет.
+  function ozonBase(sum,refund,coveredSum,units,netSold,current,previous) {
+    const net=Math.max(0,sum-refund);
+    const sold=Math.max(0,Math.min(units,netSold));
+    const measured=current!=null?net:previous!=null && sold>0?
+      Math.min(net,Math.max(0,coveredSum-refund)):0;
+    const pending=net-measured;
+    return {gross:measured*(current??previous??0)+pending*.8,
+      monthly:current!=null?units:measured>0?sold:0,pending};
+  }
+  function wbPayment(count,total,qty,seller,buyer,unpriced) {
+    if(!(seller>=buyer && buyer>0 && qty>0))return null;
+    const gap=total-seller;
+    if(count===qty && Math.abs(gap)<.01)return buyer;
+    if(count<=qty || gap<=0 || unpriced)return null;
+    // Дополняем только сопоставимые цены того же товара и дня.
+    const similar=Math.abs(gap/(count-qty)-seller/qty)<=seller/qty*.01;
+    return buyer+gap*(qty>=3 && similar?buyer/seller:1);
+  }
+  if(typeof module!=="undefined") module.exports={rates,forecast,ozonBase,wbPayment};
+  else root.UnitkaEstimate={rates,forecast,ozonBase,wbPayment};
 })(globalThis);
