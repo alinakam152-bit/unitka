@@ -1,34 +1,34 @@
 {
   "rates": {
-    "date": "2026-12-12",
+    "date": "2026-12-15",
     "source": "ЦБ РФ (cbr-xml-daily.ru)",
     "items": [
       {
         "code": "CNY",
         "name": "Юань",
-        "value": 12.3578,
-        "previous": 12.3324,
-        "change": 0.0254
+        "value": 12.3961,
+        "previous": 12.3578,
+        "change": 0.0383
       },
       {
         "code": "USD",
         "name": "Доллар",
-        "value": 82.7937,
-        "previous": 82.7717,
-        "change": 0.022
+        "value": 83.4818,
+        "previous": 82.7937,
+        "change": 0.6881
       },
       {
         "code": "EUR",
         "name": "Евро",
-        "value": 89.8726,
-        "previous": 90.0556,
-        "change": -0.183
+        "value": 90.3273,
+        "previous": 89.8726,
+        "change": 0.4547
       }
     ]
   },
   "checked": {
-    "rates": "2026-12-13T15:18+05:00",
-    "news": "2026-12-13T15:18+05:00"
+    "rates": "2026-12-14T23:24+05:00",
+    "news": "2026-12-14T23:24+05:00"
   },
   "news": {
     "source": "Google Новости",
@@ -38,22 +38,22 @@
         "label": "Wildberries",
         "items": [
           {
-            "title": "Wildberries предупредил о рисках браузерных расширений для продавцов",
-            "source": "Techora.ru",
-            "link": "https://news.google.com/rss/articles/CBMikAFBVV95cUxQZC14ZXhZYkUxbmM0enc0WDBQaDRLdFVtNC1jT25KMjlEU3ViQ0EwaEVzMzRublhlYzRaS1NzMGNmOVlaYUZ0bzl4Qk93YUtoNWF0RWItMkgyTFdmNU1wUkhyeS00VnRodDhqblFZQnJNcm9GeEdVX2t1dDVQZV9Pc05PMDRfMEx2NDk0cEpHa3g?oc=5",
-            "date": "2026-12-13T06:30+05:00"
-          },
-          {
             "title": "Селлерам Wildberries запретили поставки почти на все склады",
             "source": "Вёрстка",
             "link": "https://news.google.com/rss/articles/CBMiigFBVV95cUxQeEZTRVVOa1lpdzk1OVJ4ZFVKcjlzSmJsUGZYMEVneFVYaTdfQ001LVRZVFdLS1RiSUxkaVJET2VPSTV4R2hMRWsyb042NGw1bE9kdGtURW4xRUFxSWY5MkpDM2VRWXZ0cFJYNUtpRWNkLVJZakx5dk5NbXBhTjJ3VEszcFJuWTFNZ1E?oc=5",
-            "date": "2026-12-12T03:05+05:00"
+            "date": "2026-12-14T19:59+05:00"
           },
           {
-            "title": "Wildberries изменит порядок расчетов на бирже карточек товаров",
+            "title": "Wildberries запустил реферальную программу для продавцов",
             "source": "Т-Бизнес секреты",
-            "link": "https://news.google.com/rss/articles/CBMicEFVX3lxTE9xUjBZTFd6R1I4NVhNbzY1aFpDTWp4eVoxUEE0RXJwVnRGS0FfRTVuNG50Y0ljWDlXRWhSd0UtblVDYW9IQmJhYUVqRTZNdGs2RUhKWi00ZjBSZWcyM2liejlLejdlSHF6Wmc1Y1VOVEo?oc=5",
-            "date": "2026-12-11T16:41+05:00"
+            "link": "https://news.google.com/rss/articles/CBMifEFVX3lxTE9YcnNPUlBOQ1YyZnVzNkdSWm5Mc3ljX1k2eTNmN3ZoYVR3U3NRbXM0Uk1FSklFaFNiOElDU3c3ZjBFS3hRdkl2NElIX2V0cTZzaU5yemw5cEM2LTF6and1QzJ1QVZZZjJKSUdrX25NVmh4UzNTbkpXYTE3TjQ?oc=5",
+            "date": "2026-12-14T16:02+05:00"
+          },
+          {
+            "title": "Wildberries запустила реферальную программу для продавцов на маркетплейсе",
+            "source": "RB.RU",
+            "link": "https://news.google.com/rss/articles/CBMi1AFBVV95cUxNWkNTcmRxMU9uX2x4LVRWQmQySkJ5OFJqYjA5QVktXzR5dE5MSUp5MFRXT2didXNXZ2VxVjlEbzY2OWRLUGRwWWtsY2N0Z3VpM1o3NlRiUEpjd3ZfUEZSYXh1Q2NzYUtyOWFtUlZfZ0hZbXI5LWlmc0pDcmZJYkRJUHQ4SHhBZUctWEFfS0tWQmswV2RIY21iVkx6NkFuUGJPR3hDN1MtLXJyS3B5Y1l5WHRpTXBCcVRNemdnMC1HbjJjYUNoM2t5YXFRTlYzMVJwVEI1NA?oc=5",
+            "date": "2026-12-14T16:00+05:00"
           }
         ]
       },
@@ -62,27 +62,27 @@
         "label": "Ozon",
         "items": [
           {
-            "title": "Массовый отток селлеров с маркетплейсов: почему это произошло и как мы изменили подход к торговле, убрав главные риски",
-            "source": "Sostav.ru",
-            "link": "https://news.google.com/rss/articles/CBMiUkFVX3lxTFAwSnN2MG1NdGRGYVlHQWRtRWdXSGQ1RjJiOGs3VXNaZ05aU0NzNEJ6alFjSWNVb1JKbXl4T29rMmNtSERobENvRmpsNTFDZGYxRUE?oc=5",
-            "date": "2026-12-11T17:28+05:00"
+            "title": "Рост оборотов селлеров Wildberries и Ozon замедлился",
+            "source": "New-Retail.ru",
+            "link": "https://news.google.com/rss/articles/CBMilgFBVV95cUxPS1NfanhiQUs0ZjhsaVB3WUV4SVpYYmNUMnBqdDk3VDZ4TDZRSUVIR2VJaDAwNUw3cGxQZVpYajVVb0ZoN19PVHlZRXFZMkVQT1NVSldZaWJiMktIYlQxb0pXOWRnVFRUTFJkX2JscGN4QTVKR0hfV2YzOElqT0xxd3pQNlRFcU9mWFNoTDhjcHFoOGFNdXc?oc=5",
+            "date": "2026-12-14T11:30+05:00"
+          },
+          {
+            "title": "Осенью обороты селлеров на Ozon и Wildberries выросли на 27–28% год к году",
+            "source": "Retail.ru",
+            "link": "https://news.google.com/rss/articles/CBMiwwFBVV95cUxPajc1b2ppOUoyUklGWEo3aXJ5eXBnZzNpSE1neEsxSFFOd0xmTGhGdndPM0ljT0tkam94c090akZqZUFDYzhIUXFXVkNrZHNkVEhPRUxQZGUyT3pvQmYxc3dId2N0Nk5LOTBqd3dQbEJ4eHd0SEhpQ2tJNkZqMktMV1B6NnBCNjJBTzZGQkVqNlFVcVloQ2FCZTBXVXpVeUtzVHJuc19EaXZvejhnTm1Ec0k3ZThwYldieERzTGVpOF9iTmc?oc=5",
+            "date": "2026-12-14T09:32+05:00"
           },
           {
             "title": "Продавцы Ozon получили 11 миллиардов рублей компенсаций после атак БПЛА",
             "source": "CNews.ru",
             "link": "https://news.google.com/rss/articles/CBMihgFBVV95cUxPT0xXSG03R3YzRnNNcWVnUFBuSHdTUTZCdl84MlUzTjllOVNMUkttemNjWklDVkVlR2lRNUdWb2NjSTU4UkZHbEp1d0JMQjMyeHZ3bS1aTHpNV2VpaktIbm0tM2NRRkpDWHIwOVo4ZTVqR1N1eUhtVmQ0d1VsZmN2Zk9rclgzZw?oc=5",
             "date": "2026-12-10T14:49+05:00"
-          },
-          {
-            "title": "Продавцам OZON, пострадавшим от ударов ВСУ, выплатили 11 млрд рублей",
-            "source": "URA.RU",
-            "link": "https://news.google.com/rss/articles/CBMiR0FVX3lxTE1VS1FLZVljMkpCSWgzSVE4TlViR0NwZU1uQ2xSaFo4TzNkdWMwbU5xY3JibnlndVZybjlUNkNELVdnWWtqUXRR?oc=5",
-            "date": "2026-12-09T19:50+05:00"
           }
         ]
       }
     ]
   },
-  "updated_at": "2026-12-13T15:18+05:00",
+  "updated_at": "2026-12-14T23:24+05:00",
   "errors": []
 }
