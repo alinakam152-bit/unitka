@@ -265,6 +265,14 @@ await t("Ozon: пустое sale_commission не отменяет баллы и 
   assert.equal(links.result().orderFinFbo[0][5],0);
   assert.equal(links.result().orderFinFbo[0][10],600);
 });
+await t("Скидка Ozon не дублирует выплату, нераспознанные остатки не исправляем",()=>{
+  const rows=[], fin=finAgg();
+  for(const total of [462,480]) addOzonAccrual(fin,{date:"2026-11-01",accrued_category:"POSTING",total_amount:total,unit_number:"demo",
+    posting:{products:[{sku:1,commission:{sale_amount:412,sale_price:400,commission:-4,bonus:50,coinvestment:16}}]}},
+    String,"*o",null,new Set(),null,{add:(d,id,v)=>rows.push(v[2])});
+  assert.deepEqual(rows,[54]);
+  assert.equal(fin.rows().reduce((s,r)=>s+r[F.pay],0),942);
+});
 await t("Ozon: ставка отправления при отсутствии ставки в начислениях", () => {
   const links = new OrderFinance();
   links.order("a", "demo:2", "2026-10-10", false, false, 300, 2, false, 0.23);

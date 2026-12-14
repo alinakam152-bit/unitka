@@ -101,8 +101,7 @@ async function main() {
         { http, log, now: snapshot, linkedOnly: true, finDays: 60 });
       if (part.orderWarnings.length || !part.orders.length || !(part.orderFinFbo.length + part.orderFinFbs.length))
         throw new Error("Не удалось пересчитать начисления Ozon полностью");
-      mergeMonths(prev, part.orderMonths);
-      if (!part.orderMonths.length) log("Нет итогов реализации за закрытые месяцы");
+      prev.orderOffsets=(prev.orderOffsets || []).filter(r=>r[1]!=="*"+st.id || r[0]<part.finFrom).concat(part.orderOffsets || []);
       for (const field of ["orderEvidence", "orderFinFbo", "orderFinFbs", "orderAverages"]) {
         const index = field === "orderAverages" ? 0 : 1;
         prev[field] = (prev[field] || []).filter(r => !r[index].startsWith(st.id + ":")).concat(part[field]);
@@ -192,7 +191,7 @@ async function main() {
       mergeMonths(data, part.orderMonths);
       Object.assign(data.stocks, part.stocks || {});
       data.fin.push(...part.fin); data.ads.push(...part.ads);
-      for (const field of [...ORDER_FIELDS, "orderFinFbo", "orderFinFbs", "orderAverages", "orderEvidence"]) {
+      for (const field of [...ORDER_FIELDS, "orderFinFbo", "orderFinFbs", "orderAverages", "orderEvidence", "orderOffsets"]) {
         (data[field] ||= []).push(...(part[field] || []));
       }
       for (const [date, id, values] of part.funnel || []) {
@@ -242,7 +241,7 @@ function takeStore(prev, id) {
     orderFinFbo: (prev.orderFinFbo || []).filter((r) => mine(r[1])),
     orderFinFbs: (prev.orderFinFbs || []).filter((r) => mine(r[1])),
     orderAverages: (prev.orderAverages || []).filter((r) => mine(r[0])),
-    ...Object.fromEntries([...ORDER_FIELDS, "orderEvidence"].map((field) => [field, (prev[field] || []).filter((r) => mine(r[1]))])),
+    ...Object.fromEntries([...ORDER_FIELDS, "orderEvidence","orderOffsets"].map((field) => [field, (prev[field] || []).filter((r) => mine(r[1]))])),
     products: (prev.products || []).filter((p) => p.store === id), stocks,
     fin: (prev.fin || []).filter((r) => mine(r[1])), ads: (prev.ads || []).filter((r) => mine(r[1]))
   } };

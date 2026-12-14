@@ -34,7 +34,9 @@ export async function collectRecentOrders(data, stores, { http, log, now, pause,
       let part;
       if (store.mp === "wb") {
         if (!env[config.token]) throw new Error("нет доступа к API");
-        part = await collectWbOrders(store, env[config.token], options);
+        const warnings=[];
+        part = await collectWbOrders(store, env[config.token], {...options, feed:true, warnings});
+        part.warnings=warnings;
       } else {
         if (!env[config.clientId] || !env[config.apiKey]) throw new Error("нет доступа к API");
         part = await collectOzonOrders(store, env[config.clientId], env[config.apiKey], options);

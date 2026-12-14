@@ -171,7 +171,7 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
   // Закрытые месяцы. В зашифрованном файле остаются только итоги по SKU.
   out.orderMonths = [];
   const [year, month] = day(now).split("-").map(Number);
-  for (let offset = 1; offset <= 3; offset++) {
+  for (let offset = 1; !linkedOnly && offset <= 3; offset++) {
     const first = new Date(Date.UTC(year, month - 1 - offset, 1));
     const period = first.toISOString().slice(0, 7);
     try {
@@ -186,6 +186,7 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
   const serviceTypes = new Set();
   const orderAdTypes = new Set();
   const orderAdSpend = new Agg(1);
+  const offsets = new Agg(1);
   const orderAds = { types: orderAdTypes, add: (date, id, spend) => orderAdSpend.add(date, id, { 2: spend }) };
   try {
     const res = await post("/v1/finance/accrual/types", {});
@@ -204,7 +205,7 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
       const res = await post("/v1/finance/accrual/by-day", { date: d, last_id: last });
       const page = res?.result ?? res;
       if (!Array.isArray(page?.accruals)) throw new Error("Не удалось прочитать начисления Ozon за " + d);
-      for (const a of page.accruals) addOzonAccrual(fin, a, (sku) => prod.get(sku)?.pid ?? pid(sku), "*" + store.id, orderFin, serviceTypes, orderAds);
+      for (const a of page.accruals) addOzonAccrual(fin, a, (sku) => prod.get(sku)?.pid ?? pid(sku), "*" + store.id, orderFin, serviceTypes, orderAds, offsets);
       const next = page.last_id || "";
       if (next && (next === last || guard === 499)) throw new Error("Неполная загрузка начислений Ozon за " + d);
       last = next;
@@ -213,6 +214,9 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
     out.finTo = d;
   }
   Object.assign(out, orderFin.result());
+  const starFees = new Map(fin.rows().filter(r=>r[1]==="*"+store.id).map(r=>[r[0],r[F.pen]]));
+  out.orderOffsets=offsets.rows().map(([d,id,delta])=>[d,id,delta,starFees.get(d)??0]);
+  log(out.orderOffsets.length ? "Компенсации скидок сверены с выплатами" : "Нет отдельных компенсаций скидок");
   if (linkedOnly) return out;
   if (out.orders.length && !out.orderFinFbo.length && !out.orderFinFbs.length)
     warnings.push("Нет связанных начислений Ozon по заказам. Комиссия и доставка рассчитаны по прогнозу.");
@@ -482,10 +486,11 @@ export function realizationRows(rows, month, resolve) {
 }
 
 // Одно начисление Ozon → суммы по статьям. Ozon отдаёт расходы со знаком «−», мы храним их положительными.
-export function addOzonAccrual(fin, a, pid, star = "*", orderFin, serviceTypes = new Set(), orderAds) {
+export function addOzonAccrual(fin, a, pid, star = "*", orderFin, serviceTypes = new Set(), orderAds, offsets) {
   const d = String(a.date).slice(0, 10);
   const total = amt(a.total_amount);
   let mapped = 0;
+  let reclassified = 0;
   // В отчёте по дням номер отправления может стоять на уровне начисления.
   // Для ITEM и других категорий unit_number относится к услуге.
   const ref = a.accrued_category === "POSTING"
@@ -528,6 +533,7 @@ export function addOzonAccrual(fin, a, pid, star = "*", orderFin, serviceTypes =
           ? amt(c.sale_price) + amt(c.commission ?? c.sale_commission) + amt(c.bonus) + amt(c.coinvestment)
           : Number.isFinite(v[F.comm]) ? sale + comm : null;
         orderFin?.ozonSale(ref, id, d, v, rate, payout);
+        if (Number.isFinite(payout)) reclassified += payout - (sale + comm);
         mapped += sale + comm;
       }
       for (const s of p.delivery?.services || []) putService(id, s, true);
@@ -542,5 +548,9 @@ export function addOzonAccrual(fin, a, pid, star = "*", orderFin, serviceTypes =
   }
   // Всё, что не разложилось по статьям (например, грузоместа), — в «прочие» по магазину, чтобы итог сходился.
   const rest = total - mapped;
+  // В отчёте по заказам скидка уже учтена в комиссии. Убираем её из прочих
+  // только при совпадении всей выплаты по отправлению с точностью до копейки.
+  if (ref && !a.container_fees && Math.abs(rest)>0.009 && Math.abs(rest-reclassified)<0.005)
+    offsets?.add(d,star,{2:rest});
   if (Math.abs(rest) > 0.009) put(star, a.accrued_category === "CONTAINER" || a.container_fees ? F.serviceLogi : F.pen, rest);
 }
