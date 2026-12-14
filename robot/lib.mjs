@@ -24,7 +24,7 @@ const fmtWait = (ms) => (ms >= 3600e3 ? `${(ms / 3600e3).toFixed(1).replace(".",
 
 // HTTP с повтором при 429/5xx. fetchImpl можно подменить (демо и тесты).
 export function makeHttp(fetchImpl = globalThis.fetch, log = () => {}) {
-  return async function http(url, { method = "GET", headers = {}, body, tries = 5, okEmpty = [] } = {}) {
+  return async function http(url, { method = "GET", headers = {}, body, tries = 5, okEmpty = [], empty204 = false } = {}) {
     for (let i = 1; i <= tries; i++) {
       let res;
       try {
@@ -33,6 +33,7 @@ export function makeHttp(fetchImpl = globalThis.fetch, log = () => {}) {
         if (i === tries) throw new Error(`Сеть: ${e.message}`);
         await sleep(5000 * i); continue;
       }
+      if (empty204 && res.status===204) return [];
       if (okEmpty.includes(res.status)) return null;
       if (res.status === 429 || res.status >= 500) {
         if (i === tries) throw new Error(`HTTP ${res.status} ${url}`);

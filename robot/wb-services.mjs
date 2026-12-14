@@ -6,7 +6,7 @@ function money(raw){
   if(raw==null || String(raw).trim()==="" || !Number.isFinite(n))throw Error("Некорректная сумма WB");
   return n;
 }
-export async function wbServices(http,headers,month,wait=sleep){
+export async function wbServices(http,headers,month,wait=sleep,cache=null){
   if(!/^20\d\d-(0[1-9]|1[012])$/.test(month))throw Error("Проверьте месяц WB");
   const end=new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).toISOString().slice(0,10);
   const days=eachDay(month+"-01",end);
@@ -16,7 +16,7 @@ export async function wbServices(http,headers,month,wait=sleep){
       const start=Date.now();
       const from=days[i],to=days[Math.min(i+size-1,days.length-1)];
       const url=root+type;
-      const call=async path=>http(url+path,{headers});
+      const call=async path=>http(url+path,{headers,empty204:path.endsWith("/download")});
       const task=(await call("?dateFrom="+from+"&dateTo="+to))?.data?.taskId;
       if(!task || !/^[a-zA-Z0-9_-]+$/.test(task))throw Error("Нет номера задания");
       const path="/tasks/"+task;
@@ -39,12 +39,51 @@ export async function wbServices(http,headers,month,wait=sleep){
     }
     return [...totals].map(([k,v])=>[k,r2(v)]);
   }
-  const both=await Promise.allSettled([report("paid_storage",8),report("acceptance_report",31)]);
+  const retry=cache?.month===month && (cache.storageError || cache.acceptanceError);
+  const both=await Promise.allSettled(["storage","acceptance"].map((k,i)=>
+    retry && !cache[k+"Error"] && cache[k]?cache[k]:report(i?"acceptance_report":"paid_storage",i?31:8)));
   const result={month};
   for(const [i,name] of ["storage","acceptance"].entries()){
     const out=both[i];
     if(out.status==="fulfilled")result[name]=out.value;
-    else result[name+"Error"]=Number(out.reason?.status)||true;
+    else result[name+"Error"]=Number(out.reason?.status)||(["Нет номера задания","Отчёт не сформирован","Нет результата","Нет артикула WB","Дата вне отчёта","Некорректная сумма WB"].includes(out.reason?.message)?out.reason.message:"нет ответа");
   }
   return result;
+}
+
+// Контрольные суммы по дням реализации. Не изменяют финансы.
+export async function wbDailyFees(http,headers,month,wait=sleep){
+  const dateFrom=month+"-01",dateTo=new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).toISOString().slice(0,10);
+  const bySku=new Map();
+  let rrdId=0;
+  for(let page=0;page<50;page++){
+    const rows=await http("https://finance-api.wildberries.ru/api/finance/v1/sales-reports/detailed",{
+      method:"POST",headers,empty204:true,body:{period:"daily",dateFrom,dateTo,limit:100000,rrdId}});
+    if(!Array.isArray(rows))throw Error("Формат детализации");
+    if(!rows.length){
+      if(!bySku.size)throw Error("Нет строк за месяц");
+      return Array.from(bySku,([id,values])=>[id,...values.map(r2)]);
+    }
+    for(const row of rows){
+      const d=String(row.rrDate??"").slice(0,10);
+      if(!d)throw Error("Дата операции");
+      if(d<dateFrom || d>dateTo)continue;
+      const sku=String(row.nmId||0);
+      if(!/^\d+$/.test(sku))throw Error("Артикул");
+      const sign=row.docTypeName==="Возврат"?-1:row.docTypeName==="Продажа"?1:0;
+      const ads=/продвижен/i.test(row.bonusTypeName??"");
+      const n=k=>money(row[k]??0);
+      const values=[n("paidStorage"),n("paidAcceptance"),n("penalty"),ads?0:n("deduction"),
+        ads?n("deduction"):0,n("acquiringFee")*sign,n("rebillLogisticCost"),n("paymentSchedule"),
+        n("cashbackAmount"),n("cashbackCommissionChange"),n("additionalPayment")];
+      const amounts=bySku.get(sku)||values.map(()=>0);
+      values.forEach((v,i)=>amounts[i]+=v);
+      bySku.set(sku,amounts);
+    }
+    const last=rows.at(-1).rrdId;
+    if(!last||last===rrdId||!Number.isSafeInteger(Number(last)))throw Error("Неверный курсор");
+    rrdId=last;
+    await wait(61000);
+  }
+  throw Error("Неполная детализация");
 }
