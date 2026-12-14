@@ -84,3 +84,35 @@ export async function ozonAdStats(http, resolve, { clientId, clientSecret }, now
   }
   return [...rows.values()];
 }
+
+// Храним только расход за день по SKU. Номера заказов в данные приложения не попадают.
+export async function paidOrderStats(http,headers,store,resolve,now,days=2,wait=ms=>new Promise(r=>setTimeout(r,ms))) {
+  const from=daysAgo(days,now), to=daysAgo(0,now);
+  const api=(path,body)=>http(HOST+"/api/client/"+path,{headers,tries:2,...(body?{method:"POST",body}:{})});
+  const result=await api("statistic/orders/generate/json",{from:from+"T00:00:00+03:00",to:to+"T23:59:59+03:00"});
+  const uuid=result?.UUID;
+  if(!/^[a-z0-9-]+$/i.test(uuid||""))throw Error("Нет номера отчёта");
+  for(let i=0;i<10;i++){
+    await wait(3000);
+    const status=await api("statistics/"+uuid);
+    if(status?.state==="ERROR")break;
+    if(status?.state!=="OK")continue;
+    const report=await api("statistics/report?UUID="+uuid);
+    if(!Array.isArray(report?.rows))break;
+    const amounts=new Map(), stamp=now.getTime();
+    for(const row of report.rows) {
+      const d=reports.reportDay(row.date);
+      if(!d||d<from||d>to)continue;
+      const pid=resolve(String(row.sku),row.offerId);
+      const n=Number(String(row.moneySpent??"").replace(/\s/g,"").replace(",","."));
+      if(!pid||!Number.isFinite(n)||n<=0)continue;
+      const k=d+"|"+pid;
+      amounts.set(k,(amounts.get(k)||0)+Math.round(n*100));
+    }
+    const rows=[];
+    for(let i=0;i<=days;i++)rows.push([daysAgo(i,now),"*"+store,{paidOrderBatch:stamp}]);
+    for(const [k,n] of amounts)rows.push([k.slice(0,10),k.slice(11),{perfOrderSpend:n/100,perfOrderBatch:stamp}]);
+    return rows;
+  }
+  throw Error("Нет детализации оплаты за заказ");
+}

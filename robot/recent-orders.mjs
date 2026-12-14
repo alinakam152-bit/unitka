@@ -1,4 +1,4 @@
-import { dailyAds, ozonAdStats } from "./ozon-ads.mjs";
+import { dailyAds, ozonAdStats, paidOrderStats } from "./ozon-ads.mjs";
 import { day, daysAgo } from "./lib.mjs";
 import { collectWbOrders } from "./wb.mjs";
 import { collectOzonOrders } from "./ozon.mjs";
@@ -84,6 +84,12 @@ export async function collectRecentOrders(data, stores, { http, log, now, pause,
             const rows=await ozonAdStats(http,sku=>prod.get(String(sku))?.pid,{clientId,clientSecret},now,async headers=>{
               const daily=await dailyAds(http,headers,store.id,now);
               merge(daily);
+              try {
+                const details=await paidOrderStats(http,headers,store.id,(sku,offer)=>prod.get(sku)?.pid||byOffer.get(offer)?.pid,now,
+                  daily.some(([d,id])=>data.funnel.some(r=>r[0]===d&&r[1]===id&&r[2].paidOrderBatch))?2:21);
+                merge(details);
+                log("  Детализация оплаты за заказ обновлена");
+              } catch { log("  Нет детализации оплаты за заказ"); }
               log("  Performance: дней "+daily.length);
             });
             merge(rows);

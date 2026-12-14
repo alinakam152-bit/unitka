@@ -2,7 +2,7 @@ import { OrderFinance } from "./order-fin.mjs";
 // Сбор данных одного магазина Ozon. Только чтение.
 import { F, finAgg, Agg, OrdAgg, mskParts, num, day, daysAgo, eachDay, sleep } from "./lib.mjs";
 import reports from "../rnp-data.js";
-import { dailyAds, ozonAdStats } from "./ozon-ads.mjs";
+import { dailyAds, ozonAdStats, paidOrderStats } from "./ozon-ads.mjs";
 const { parseCsv, parseOzonReport, reportDay } = reports;
 
 const HOST = "https://api-seller.ozon.ru";
@@ -244,6 +244,8 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
   (out.funnel ||= []).push(...orderAdSpend.rows().map(([date, id, spend]) => [date, id, { orderAdSpend: spend }]));
   if (performance?.clientId && performance?.clientSecret) {
     try { out.funnel.push(...await ozonAdStats(http, resolve, performance, now, async headers => {
+      try { out.funnel.push(...await paidOrderStats(http,headers,store.id,resolve,now,7)); }
+      catch { warnings.push("Нет детализации оплаты за заказ"); }
       try { out.funnel.push(...await dailyAds(http,headers,store.id,now)); }
       catch { warnings.push("Не удалось обновить суточный отчёт Performance"); }
     })); }

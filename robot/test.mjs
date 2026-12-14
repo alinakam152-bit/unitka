@@ -5,7 +5,7 @@ import { finAgg, F, OrdAgg, mskParts } from "./lib.mjs";
 import { OrderFinance } from "./order-fin.mjs";
 import { addWbFinRow, wbSearchPositions, collectWbOrders } from "./wb.mjs";
 import { addOzonAccrual, bucketOf, postingUnitPrice, postingPricePair, ozonOrderReport, ozonFunnel } from "./ozon.mjs";
-import { dailyAds, ozonAdStats } from "./ozon-ads.mjs";
+import { dailyAds, ozonAdStats, paidOrderStats } from "./ozon-ads.mjs";
 import { collectRecentOrders } from "./recent-orders.mjs";
 import reports from "../rnp-data.js";
 import checks from "../order-check.js";
@@ -481,5 +481,13 @@ await t("Расход Ozon проходит через магазин один �
   assert.equal(costs.has(k+"a:3"),false);
   assert.equal(costs.get(k+"*b").ads,55);
   assert.equal(costs.get(k+"*a").ads,0);
+});
+await t("Performance — оплата за заказ по проданному SKU, без номеров и без повторного умножения",async()=>{
+ const now=new Date("2026-12-14T05:10:00Z");
+ const item={date:"13.12.2026",sku:"7",quantity:2,moneySpent:"3,55",orderNumber:"private"};
+ const rows=await paidOrderStats(async url=>url.endsWith("/json")?{UUID:"abc"}:url.endsWith("/abc")?{state:"OK"}:{rows:[item,item]},{},"demo",sku=>"demo:"+sku,now,2,async()=>{});
+ assert.deepEqual(rows.at(-1),["2026-12-13","demo:7",{perfOrderSpend:7.1,perfOrderBatch:now.getTime()}]);
+ assert.equal(rows[1][2].paidOrderBatch,now.getTime());
+ assert(!JSON.stringify(rows).includes("private"));
 });
 console.log(`\nВсе проверки пройдены: ${n}`);
