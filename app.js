@@ -1985,9 +1985,19 @@
               `<option value="${value}"${value === scheme ? " selected" : ""}>${name}</option>`).join("")}</select></label>
           <button type="button" class="btn" data-order-xlsx>Скачать Excel</button>
         </div>
-        ${scheme==="all" && cur.allocation.totals.size ? `<details class="order-ad-info oz-detail"><summary>Реклама Ozon · ${rub2([...cur.allocation.totals.values()].reduce((a,t)=>a+t.amount,0))} · включена в прибыль</summary>
-          ${[...cur.allocation.totals].map(([id,t])=>`<div><b>${esc(storeName(id))}</b> · ${rub2(t.amount)}${t.days.size===n?" · Performance "+rub2(t.reported):""}${t.estimate>0?" · распределено по сумме заказов "+rub2(t.estimate):""}</div>`).join("")}
-          Расходы без артикула распределены пропорционально сумме заказов того же магазина за день. В строках товаров это оценка. Начисления и Performance за один день не складываются.</details>` : ""}
+        ${scheme==="all" && cur.allocation.totals.size ? `<details class="oz-detail"><summary>Реклама Ozon · ${rub2([...cur.allocation.totals.values()].reduce((a,t)=>a+t.amount,0))} · учтена в прибыли</summary>
+          ${[...cur.allocation.totals].map(([id,t])=>{
+            const rest=cur.storeAdjustments.get(id)?.ads||0;
+            const delta=t.reported-t.amount;
+            const check=t.days.size===n ? Math.abs(delta)<.005 ? "Совпадает с Performance" :
+              "Performance "+rub2(t.reported)+" · разница "+rub2(delta) :
+              t.days.size ? "Performance за "+t.days.size+" из "+n+" дн." : "Нет сверки с Performance";
+            return `<div class="oz-shop"><b>${esc(storeName(id))} · ${rub2(t.amount)}</b>
+              <span>${check}</span>
+              <div>В заказах ${rub2(t.amount-rest)}${t.estimate>.004?" · из них по оценке "+rub2(t.estimate):""}</div>
+              ${Math.abs(rest)>.004?`<div>В «Итого по магазинам» ${rub2(rest)} · нет подходящих заказов</div>`:""}</div>`;
+          }).join("")}
+          <p>Если Ozon не указал артикул, распределяем расход по сумме заказов магазина за день. Такие суммы отмечены как оценка. Пока нет начислений, используем Performance.</p></details>` : ""}
         ${!adsComplete || rows.some(r => !r.ozon && r.adsEstimated) ? `<details class="order-ad-info"><summary>${!adsComplete ? "Реклама учтена частично" : "Распределение рекламы"}</summary>
           ${rows.some(r => !r.ozon && r.adsEstimated) ? "Для части товаров WB реклама распределена по размерам пропорционально заказам. Общая сумма учтена полностью." : ""}
           <span class="order-ad-note">ДРР показан только там, где за весь период есть данные.</span></details>` : ""}
