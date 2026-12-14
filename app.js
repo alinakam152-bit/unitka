@@ -1874,6 +1874,14 @@
     if (hourly) for (const c of cols) prevMap.set(c, (unit === "qty" ? tp.qty : tp.sum).get(c) || 0);
     else cols.forEach((c, i) => prevMap.set(c, (unit === "qty" ? tp.qty : tp.sum).get(addDays(pFrom, i)) || 0));
     const rows = cur.rows.filter((r) => r.orders > 0).sort((a, b) => b.sum - a.sum);
+    const wbChecks=new Map();
+    if(checking) {
+      const rate=unitCosts().rateFor;
+      for(const r of rows) if(!r.ozon) {
+        const measured=rate.review(r.pid,from,to,scheme);
+        if(measured)wbChecks.set(r.pid,measured);
+      }
+    }
     const noCost = rows.filter((r) => r.noCost).length, noHist = rows.filter((r) => r.noHist).length;
     const shops = reportStores();
     const valueOf = (series) => unit === "qty" ? series.qty : series.sum;
@@ -1948,13 +1956,23 @@
               Логистика · начислено ${rub2(sum("factLogi"))} · прогноз ${rub2(sum("logi")-sum("factLogi"))}<br>
               Без комиссии в отчёте ${int(Math.max(0,sum("qty")-sum("commQty")))} шт. · без логистики ${int(Math.max(0,sum("qty")-sum("logiQty")))} шт.</p>`;
           }).join("")}
+          ${checking && shops.some(s=>s.mp==="wb") ? (()=>{
+            const tests=[...wbChecks.values()];
+            if(!tests.length)return '<p>WB · Пока нет начислений с достаточной историей для проверки ставки.</p>';
+            const sum=k=>tests.reduce((v,r)=>v+r[k],0);
+            return `<p><b>Проверка прогноза WB · ${int(sum("units"))} шт.</b><br>
+              По прежним ставкам ${rub2(sum("expected"))} · начислено ${rub2(sum("actual"))}<br>
+              Разница ${rub2(sum("expected")-sum("actual"))} · ошибка без взаимозачёта ${pct(sum("absolute")/sum("actual"))}<br>
+              Пересчёт по более ранним заказам того же товара и схемы. Сравниваем только начисления без возвратов. На прибыль эта проверка не влияет.</p>`;
+          })():""}
           <details class="fees60"${checking?" open":""}><summary>Комиссии и отмены по артикулам</summary>
           ${[...rows].sort((a,b)=>b.commForecast-a.commForecast).map(r=>{
-            const p=orderProduct(r.pid), open=r.sum-r.commSum;
+            const p=orderProduct(r.pid), open=r.sum-r.commSum, test=wbChecks.get(r.pid);
             const rate=open>0 && r.commForecast>0 ? " ("+pct(r.commForecast/open)+")" : "";
             return `<div><b>${esc(storeName(storeOf(r.pid)))} · ${esc(p.offerId||p.sku)} · ${esc(String(p.sku))}</b>
               <br>Заказано ${int(r.orders)} шт. · отменено ${int(r.cq)} шт. на ${rub2(r.cs)}
               <br>Комиссия по отчёту ${rub2(r.factComm)} · прогноз ${rub2(r.commForecast)}${rate}
+              ${test?`<br>Проверка WB · ${int(test.units)} шт. · по прежним ставкам ${rub2(test.expected)} · начислено ${rub2(test.actual)}`:""}
               ${r.ozon && r.cq && !r.qty?"<br>Все заказы отменены. Выручка и себестоимость равны нулю.":""}</div>`;
           }).join("")}</details>
           <p>Проверить себестоимость · ${noCost} арт. Без истории ставки или логистики · ${noHist} арт.</p></details>

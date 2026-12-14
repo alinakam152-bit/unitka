@@ -13,7 +13,7 @@
       }
     }
     for(const rows of samples.values()) rows.sort((a,b)=>b.d.localeCompare(a.d));
-    return (pid,date,qty,amount,scheme,ozon)=>{
+    const rate=(pid,date,qty,amount,scheme,ozon)=>{
       if(!(qty>0 && amount>0))return null;
       const price=amount/qty;
       let gross=0, fees=0, units=0;
@@ -27,6 +27,24 @@
       }
       return units>=3?fees/gross:null;
     };
+    // Ретроспективная проверка только по сопоставимым строкам с реальной комиссией.
+    // Дату, которую проверяем, и более поздние заказы из расчёта ставки исключаем.
+    rate.review=(pid,from,to,scheme)=>{
+      let units=0,actual=0,expected=0,absolute=0;
+      for(const row of samples.get(pid)||[]) {
+        if(row.d<from)break;
+        if(row.d>to || (scheme!=="all" && row.scheme!==Number(scheme==="fbs")))continue;
+        const prior=rate(pid,row.d,row.n,row.sum,row.scheme?"fbs":"fbo",false);
+        if(prior==null)continue;
+        const estimate=prior*row.sum;
+        units+=row.n;
+        actual+=row.fee;
+        expected+=estimate;
+        absolute+=Math.abs(estimate-row.fee);
+      }
+      return units ? {units,actual,expected,absolute} : null;
+    };
+    return rate;
   }
   // Возвращаем только прогноз. Из открытого остатка по каждой схеме
   // уже вычтены подтверждённые количество и стоимость.

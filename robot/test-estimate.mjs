@@ -27,3 +27,7 @@ assert.equal(forecast({...args,fbsSum:400}).posting,0);
 assert.equal(forecast({...args,qty:0,amount:0}).value,0);
 assert.equal(forecast({...args,scheme:"fbo",qty:2,amount:400,evidence:[0,0,0,0,0,0]}).value,92);
 console.log("5 проверок раздельного прогноза пройдены");
+assert.equal(r.review("wb:1","2026-11-30","2026-12-02","all"),null);
+assert.deepEqual(r.review("wb:1","2026-12-05","2026-12-05","all"),{units:10,actual:3500,expected:2450,absolute:1050});
+assert.equal(r.review("wb:1","2026-12-05","2026-12-05","fbs"),null);
+console.log("3 проверки пересчёта по прошлым ставкам пройдены");
