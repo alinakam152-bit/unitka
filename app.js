@@ -1534,7 +1534,7 @@
     const pageSize = host.querySelector("[data-order-page-size]");
     const columnHead = host.querySelector("thead tr");
     const prev = host.querySelector('[data-order-page="-1"]'), next = host.querySelector('[data-order-page="1"]');
-    const expandedColumns = new Set();
+    const expandedColumns = new Set(route().q.get("tab")==="check"?["profit"]:[]);
     const fullAds = allOrderAdsCovered(covered);
     const rows = report.rows.filter((r) => r.orders > 0).map((row) => ({
       item: orderProduct(row.pid), value: orderTableMetrics(row, covered.get(storeOf(row.pid)), report.evidenceAvailable)
@@ -1848,6 +1848,12 @@
   function renderOrders(parts, q) {
     const v = state.view;
     const returnsTab = q.get("tab") === "returns";
+    const checking = q.get("tab")==="check", requested = q.get("day");
+    if(checking && /^20\d\d-\d\d-\d\d$/.test(requested) && requested>=IX.ordMin && requested<=calendarToday() &&
+       Number.isFinite(Date.parse(requested)) && new Date(requested).toISOString().slice(0,10)===requested){
+      RANGE.ord={from:requested,to:requested};
+      history.replaceState(null,"","#/orders?tab=check");
+    }
     const preset = Number(v.ord) || 1, scheme = v.ordScheme || "all", unit = v.ordUnit === "qty" ? "qty" : "rub";
     const today = calendarToday();
     const { n, from, to } = customPeriod("ord") || { n: preset, from: addDays(today, 1 - preset), to: today };
@@ -1893,7 +1899,8 @@
         </div>
       </div>
       <nav class="orders-tabs" aria-label="Подразделы заказов">
-        <a href="#/orders"${returnsTab ? "" : ' aria-current="page"'}>Сводка</a>
+        <a href="#/orders"${returnsTab || checking ? "" : ' aria-current="page"'}>Сводка</a>
+        <a href="#/orders?tab=check"${checking?' aria-current="page"':""}>Проверка</a>
         <a href="#/orders?tab=returns"${returnsTab ? ' aria-current="page"' : ""}>Возвраты и отмены</a>
       </nav>
       ${returnsTab || D.demo ? "" : `<details class="panel lite-check">
@@ -1931,7 +1938,7 @@
         </div>
         <section class="panel ord-kpi">
           <h2>Показатели</h2>
-          <details class="audit54"><summary>Проверка начислений WB и Ozon</summary>
+          <details class="audit54"${checking?" open":""}><summary>Проверка начислений WB и Ozon</summary>
           ${["wb","ozon"].map(mp=>{
             const lines=cur.rows.filter(r=>IX.stores.get(storeOf(r.pid))?.mp===mp);
             if(!lines.length)return "";
@@ -1941,7 +1948,7 @@
               Логистика · начислено ${rub2(sum("factLogi"))} · прогноз ${rub2(sum("logi")-sum("factLogi"))}<br>
               Без комиссии в отчёте ${int(Math.max(0,sum("qty")-sum("commQty")))} шт. · без логистики ${int(Math.max(0,sum("qty")-sum("logiQty")))} шт.</p>`;
           }).join("")}
-          <details class="fees60"><summary>Комиссии и отмены по артикулам</summary>
+          <details class="fees60"${checking?" open":""}><summary>Комиссии и отмены по артикулам</summary>
           ${[...rows].sort((a,b)=>b.commForecast-a.commForecast).map(r=>{
             const p=orderProduct(r.pid), open=r.sum-r.commSum;
             const rate=open>0 && r.commForecast>0 ? " ("+pct(r.commForecast/open)+")" : "";
@@ -1994,7 +2001,7 @@
               `<option value="${value}"${value === scheme ? " selected" : ""}>${name}</option>`).join("")}</select></label>
           <button type="button" class="btn" data-order-xlsx>Скачать Excel</button>
         </div>
-        ${scheme==="all" && cur.allocation.totals.size ? `<details class="oz-detail"><summary>Реклама Ozon · ${rub2([...cur.allocation.totals.values()].reduce((a,t)=>a+t.amount,0))} · учтена в прибыли</summary>
+        ${scheme==="all" && cur.allocation.totals.size ? `<details class="oz-detail"${checking?" open":""}><summary>Реклама Ozon · ${rub2([...cur.allocation.totals.values()].reduce((a,t)=>a+t.amount,0))} · учтена в прибыли</summary>
           ${[...cur.allocation.totals].map(([id,t])=>{
             const rest=cur.storeAdjustments.get(id)?.ads||0;
             const delta=t.reported-t.amount;
