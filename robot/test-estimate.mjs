@@ -163,3 +163,14 @@ assert.equal(orderBase(500,500,500,0,0,null,.7,.6,paidPart).gross,0);
  assert.deepEqual(b.slice(5,10),[1,1,0,300,1]);
  assert.equal(orderBase(600,b[8],b[1]+b[15],1,b[6],null,.7,.6,b.slice(10,14)).gross,253);
 }
+{
+ const d="2026-11-30",p="wb:2", id=d+"|"+p;
+ const a=rates({fin:[["2026-11-27",p,5000,5,0,0,0,0,0,0,150]],
+   orderEvidence:[[d,p,0,3,3,3000],[d,p,1,2,2,2000]]}).acquiring;
+ const moves=new Map([[id,12500]]);
+ assert.equal(a(p,d,2000,5,moves),50);
+ assert.equal(a(p,d,0,5,moves),0);
+ assert.equal(a(p,d,1000,3,moves)+a(p,d,1000,2,moves),50);
+ assert.equal(a(p,d,2000,5,new Map([[id,37000]])),0);
+ assert.equal(a(p,d,2000,5,new Map([[id,0]])),0);
+}

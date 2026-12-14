@@ -94,7 +94,8 @@
       return prices.includes(null)?null:(n-units)*prices[0]+units*prices[1];
     };
     // В комиссии WB из реализации эквайринг уже исключён. Оценка нужна
-    // только до первого начисления по этому товару за дату заказа.
+    // для суммы без комиссии. При частичных выкупах проверяем,
+    // что эквайринг относится к уже начисленной части заказа.
     const sales=new Map(), booked=new Map();
     for(const [d,p,rev,sold,ret,,,,,,acq] of data.fin||[]){
       if(acq)booked.set(d+"|"+p,Math.round(acq*100));
@@ -102,15 +103,31 @@
       if(!sales.has(p))sales.set(p,[]);
       sales.get(p).push({d,rev,sold,acq});
     }
+    const linkedSales=new Map();
+    for(const [d,p,,,qty,amount] of data.orderEvidence||[]){
+      const id=d+"|"+p;
+      const row=linkedSales.get(id)||[0,0];
+      row[0]+=qty;row[1]+=amount;
+      linkedSales.set(id,row);
+    }
     rate.acquiring=(pid,date,amount,confirmed,moves)=>{
       const key=date+"|"+pid;
-      if(!(amount>0) || confirmed || !moves?.size || (booked.get(key)||0)+(moves.get(key)||0)!==0)return 0;
+      if(!(amount>0) || !moves?.size)return 0;
+      const assigned=((booked.get(key)||0)+(moves.get(key)||0))/100;
+      const [qty,base]=linkedSales.get(key)||[0,0];
+      if(qty>0 || confirmed){
+        if(!(qty>0 && base>0 && assigned>0 && moves.has(key)))return 0;
+      }else if(assigned!==0)return 0;
       let gross=0,paid=0,count=0;
       for(const row of sales.get(pid)||[]){
         if(row.d>=date || Date.parse(date)-Date.parse(row.d)>28*86400000)continue;
         gross+=row.rev;paid+=row.acq;count+=row.sold;
       }
-      return count>=5 ? Math.round(amount*paid/gross*100)/100 : 0;
+      if(count<5 || !(paid>0 && gross>0))return 0;
+      const historic=paid/gross;
+      if(qty>0 && (assigned/base>historic*1.5 || assigned/base<historic*.5))return 0;
+      const rate=qty>=5?assigned/base:historic;
+      return Math.round(amount*rate*100)/100;
     };
     return rate;
   }
