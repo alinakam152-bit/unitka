@@ -31,6 +31,15 @@ export async function compareReports(prev,stores,env,http,log,now) {
         if(!c)continue;
         for(const k of Object.keys(c)) if(/^[a-z_]{1,48}$/.test(k)) attrs.add(k);
         const val=x=>num(x?.amount??x);
+        for(const [k,v] of Object.entries(c)) if(/^[a-z_]+$/.test(k))
+          attrs.add(k+":"+(v===null?"null":typeof v==="object"?Object.keys(v).filter(t=>/^[a-z_]+$/.test(t)).join("+"):typeof v));
+        if(val(c.seller_price)>0 && val(c.sale_amount)>0) {
+          const gap=val(c.seller_price)-val(c.sale_amount);
+          const bonus=val(c.bonus), coin=val(c.coinvestment);
+          if (gap>0) pricing.add(Math.abs(gap-bonus)<0.02?"скидка=баллы":
+            Math.abs(gap-bonus-coin)<0.02?"скидка=баллы+софинансирование":"другая скидка");
+          if (val(c.commission)<0) pricing.add("удержание");
+        }
         const rate=val(c.commission_ratio??c.commission_percent);
         pricing.add(rate>0?"есть ставка":"без ставки");
         if(c.sale_amount!=null && c.seller_price!=null) pricing.add("цены "+compare(val(c.sale_amount),val(c.seller_price)));
