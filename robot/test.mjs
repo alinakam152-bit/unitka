@@ -499,4 +499,15 @@ await t("Клики и оплата за заказ — учитываются �
  assert.equal(costs.get(k+"*a").ads,0);
  assert.equal(result.estimated.size,0);
 });
+await t("WB учитывает более позднюю отмену только того же товара и дня",async()=>{
+ const date="2026-12-13",base={date:date+"T11:00:00",lastChangeDate:date+"T12:00:00",nmId:1,priceWithDisc:782,finishedPrice:650};
+ const item={nmId:1,createdAt:date+"T11:00:00+03:00",status:"cancel",updatedAt:date+"T09:10:00Z"};
+ const stats=["a","b","c","d","e","f"].map(srid=>({...base,srid}));
+ stats.push({...base,srid:"f",lastChangeDate:date+"T12:21:00",isCancel:true});
+ const feed=[{srid:"a"},{srid:"b",updatedAt:date+"T08:30:00Z"},{srid:"c",nmId:2},{srid:"d",createdAt:"2026-12-12T11:00:00Z"},{srid:"e",updatedAt:null}].map(x=>({...item,...x}));
+ const result=await collectWbOrders({id:"w"},"",{http:async url=>url.endsWith("order-feed")?{data:{orders:feed}}:stats,log:()=>{},orderFrom:date,through:date,pause:0,prod:new Map(),feed:true});
+ assert.deepEqual(result.orders,[[date,"w:1",6,4692,2,1564,0]]);
+ assert.deepEqual(result.orderPrices,[[date,"w:1",4,3128,2600]]);
+ assert.equal(result.ordH[0][3],4);
+});
 console.log(`\nВсе проверки пройдены: ${n}`);

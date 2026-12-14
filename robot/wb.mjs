@@ -12,6 +12,14 @@ const H = {
   market: "https://marketplace-api.wildberries.ru"
 };
 
+// В статистике метки без зоны указаны по Москве.
+function wbTime(value) {
+  if(!value)return NaN;
+  const text=String(value);
+  return Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(text)?text:text+"+03:00");
+}
+function newer(a,b) { return Number.isFinite(a) && (!Number.isFinite(b)||a>b); }
+
 async function orderFeed(http, auth, from, to, pause) {
   const limit = 5000, fresh = new Map();
   let snapshotTime, offset = 0;
@@ -26,7 +34,7 @@ async function orderFeed(http, auth, from, to, pause) {
     for (const r of data.orders) {
       const key = String(r.srid || "").trim();
       if (!key || !r.nmId || !r.createdAt) continue;
-      if (!fresh.has(key) || Date.parse(fresh.get(key).updatedAt)<Date.parse(r.updatedAt)) fresh.set(key,r);
+      if (!fresh.has(key) || newer(wbTime(r.updatedAt),wbTime(fresh.get(key).updatedAt))) fresh.set(key,r);
     }
     if(data.orders.length<limit) return fresh;
     if(!snapshotTime) throw Error("Нет снимка ленты WB");
@@ -40,24 +48,16 @@ export async function collectWbOrders(store, token, { http, log, orderFrom, thro
   const pid = (nm) => `${store.id}:${nm}`;
   log("  заказы");
   const ord = new OrdAgg();
-  const seenOrders = new Set();
+  const seenOrders = new Map();
   let dateFrom = orderFrom + "T00:00:00";
   for (let guard = 0; guard < 20; guard++) {
     const list = (await http(`${H.stats}/api/v1/supplier/orders?dateFrom=${encodeURIComponent(dateFrom)}&flag=0`, { headers: auth })) || [];
     for (const o of list) {
       const d = String(o.date).slice(0, 10);
       if (d < orderFrom || d > through) continue;
-      // время заказа WB приходит уже по Москве: "2026-11-15T13:45:00"
-      const hour = Number(String(o.date).slice(11, 13));
-      const fbs = /продавц/i.test(String(o.warehouseType || ""));
-      const ref=String(o.srid || "").trim();
-      if (ref && seenOrders.has(ref)) continue;
-      if (ref) seenOrders.add(ref);
-      orderFin.order(o.srid, pid(o.nmId), d, fbs, !!o.isCancel, num(o.priceWithDisc));
-      const seller = num(o.priceWithDisc);
-      const size = String(o.techSize ?? "").trim();
-      ord.add(d, pid(o.nmId), hour, fbs, !!o.isCancel, seller, 1, { seller, buyer: num(o.finishedPrice) }, { size: size || null });
-      if (!prod.has(o.nmId)) prod.set(o.nmId, { pid: pid(o.nmId), store: store.id, mp: "wb", sku: String(o.nmId), offerId: o.supplierArticle || "", name: [o.brand, o.subject].filter(Boolean).join(" "), category: o.subject || "", photo: "", price: null });
+      const ref=String(o.srid||"").trim()||Symbol();
+      const last=seenOrders.get(ref);
+      if(!last||newer(wbTime(o.lastChangeDate),wbTime(last.lastChangeDate)))seenOrders.set(ref,o);
     }
     if (list.length < 80000) break;
     const next = list[list.length - 1].lastChangeDate;
@@ -65,15 +65,40 @@ export async function collectWbOrders(store, token, { http, log, orderFrom, thro
     dateFrom = next;
     await sleep(pause);
   }
+  let rows;
+  const start = [orderFrom, daysAgo(29,new Date(through+"T12:00:00Z"))].sort().at(-1);
   if (feed) {
-    const start = [orderFrom, daysAgo(29,new Date(through+"T12:00:00Z"))].sort().at(-1);
-    let rows;
     try { rows=await orderFeed(http,auth,start,through,pause); }
     catch(e) {
       warnings.push("Лента заказов WB недоступна, учтена статистика заказов");
       log("Лента WB недоступна: "+(e.status||"формат"));
     }
-    if (rows) {
+  }
+  let applied=false, mismatch=false;
+  for(const [ref,o] of seenOrders) {
+      const d=String(o.date).slice(0,10);
+      let cancelled=!!o.isCancel;
+      const event=rows?.get(ref);
+      if(event && String(event.nmId)===String(o.nmId) && mskParts(event.createdAt).day===d &&
+          !o.isCancel && String(event.status).toLowerCase()==="cancel") {
+        mismatch=true;
+        const changed=wbTime(o.lastChangeDate), eventTime=wbTime(event.updatedAt);
+        if(Number.isFinite(changed)&&eventTime>changed&&eventTime>=wbTime(event.createdAt)) {
+          cancelled=true;
+          applied=true;
+        }
+      }
+      // время заказа WB приходит уже по Москве: "2026-11-15T13:45:00"
+      const hour = Number(String(o.date).slice(11, 13));
+      const fbs = /продавц/i.test(String(o.warehouseType || ""));
+      orderFin.order(o.srid, pid(o.nmId), d, fbs, cancelled, num(o.priceWithDisc));
+      const seller = num(o.priceWithDisc);
+      const size = String(o.techSize ?? "").trim();
+      ord.add(d, pid(o.nmId), hour, fbs, cancelled, seller, 1, { seller, buyer: num(o.finishedPrice) }, { size: size || null });
+      if (!prod.has(o.nmId)) prod.set(o.nmId, { pid: pid(o.nmId), store: store.id, mp: "wb", sku: String(o.nmId), offerId: o.supplierArticle || "", name: [o.brand, o.subject].filter(Boolean).join(" "), category: o.subject || "", photo: "", price: null });
+
+  }
+  if(rows) {
       const overlap = [...rows.keys()].some(ref=>seenOrders.has(ref));
       const statuses = new Set();
       let added=false;
@@ -92,8 +117,8 @@ export async function collectWbOrders(store, token, { http, log, orderFrom, thro
         added=true;
       }
       log("Лента WB: совпадение номеров "+overlap+", дополнение "+added+", статусы "+[...statuses].join(","));
-    }
   }
+  if(rows)log("Сверка WB: отмена только в ленте "+mismatch+", подтверждена более поздней меткой "+applied);
   return ord.result();
 }
 
