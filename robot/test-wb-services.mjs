@@ -60,3 +60,16 @@ assert.deepEqual(await wbAdHistory(async()=>[
   {updTime:"2026-10-25T10:00:00+03:00",updSum:20,paymentType:"Баланс"},
   {updTime:"2026-11-01T00:00:00+03:00",updSum:30}
 ],{},"2026-11",true),[["2026-10-25",20,0,0]]);
+const orderedFees={through:"2026-12-13"};
+const ledger=await wbDailyFees(async(url,{body})=>{
+  assert.equal(body.dateTo,orderedFees.through);
+  return body.rrdId?[]:[
+    {rrdId:1,rrDate:"2026-11-30",orderDt:"2026-11-28T00:00:00Z",nmId:42,docTypeName:"Продажа",quantity:1,acquiringFee:9},
+    {rrdId:2,rrDate:"2026-12-02",orderDt:"2026-11-28",nmId:42,docTypeName:"Возврат",quantity:1,acquiringFee:4},
+    {rrdId:3,rrDate:"2026-12-03",orderDt:"2026-11-28",nmId:42,penalty:17,deduction:22,bonusTypeName:"Продвижение",rebillLogisticCost:5},
+    {rrdId:4,rrDate:"2026-12-03",nmId:42,penalty:17}
+  ];
+},{},"2026-11",async()=>{},null,orderedFees);
+assert.deepEqual(orderedFees.rows,[["2026-11-28","42",5,17,5,1,1]]);
+assert.equal(ledger[0][6],9);
+assert.equal(ledger[0][3],0);

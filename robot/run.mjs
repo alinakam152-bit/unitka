@@ -53,6 +53,15 @@ async function main() {
     for(const st of stores.filter(s=>s.mp==="wb")){
       const auth={Authorization:env[st.token]};
       const prior=prev.wbServices?.[st.id+"|"+month];
+      const orderedFees={through:[daysAgo(1,now),daysAgo(-59,new Date(month+"-01T00:00:00Z"))].sort()[0]};
+      if(prior?.daily && prior.previousWeek && prior.adHistory && !prior.orderedFees && !prior.dailyError){
+        const dates=[];
+        const daily=await wbDailyFees(http,auth,month,undefined,dates,orderedFees);
+        if(!orderedFees.rows.length)throw Error("Нет начислений с датой заказа");
+        Object.assign(prior,{daily,promotionDays:dates,orderedFees});
+        log("Сверены даты заказов WB");
+        continue;
+      }
       const addWeek=prior?.month===month && prior.adHistory && prior.daily && prior.promotionDays && !prior.previousWeek && !prior.dailyError && !prior.adHistoryError && !prior.storageError && !prior.acceptanceError;
       if(addWeek){
         prior.previousWeek=await wbAdHistory(http,auth,month,true);
@@ -74,7 +83,8 @@ async function main() {
       }
       const dates=[];
       try {
-        report.daily=await wbDailyFees(http,auth,month,undefined,dates);
+        report.daily=await wbDailyFees(http,auth,month,undefined,dates,orderedFees);
+        if(orderedFees.rows.length)report.orderedFees=orderedFees;
         report.promotionDays=dates;
         log("Дневная детализация получена");
       } catch(e) {log("Нет дневной детализации "+(Number(e.status)||"проверить формат"));}
@@ -88,6 +98,7 @@ async function main() {
         report.daily=old.daily;
         report.dailyError=true;
         if(old.promotionDays)report.promotionDays=old.promotionDays;
+        if(old.orderedFees)report.orderedFees=old.orderedFees;
       }
       if(!report.adHistory && old?.adHistory){report.adHistory=old.adHistory;report.adHistoryError=true;}
       prev.wbServices[key]={...report,checked:now.toISOString()};
