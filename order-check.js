@@ -104,7 +104,7 @@
     const groups=new Map(), estimated=new Set(), totals=new Map();
     const group=(day,store)=>{
       const key=day+"|*"+store;
-      if(!groups.has(key)) groups.set(key,{store,clicks:new Map(),weights:new Map()});
+      if(!groups.has(key)) groups.set(key,{store,paid:new Map(),clicks:new Map(),weights:new Map()});
       return groups.get(key);
     };
     for(const [key,cost] of costs) {
@@ -122,6 +122,8 @@
         t.reported+=r.perfSpend;
         t.days.add(d);
       }
+      if(pid==="*"+store && r.paidOrderBatch)group(d,store).batch=r.paidOrderBatch;
+      if(pid.startsWith(store+":") && r.perfOrderSpend>0)group(d,store).paid.set(d+"|"+pid,r);
       if(pid.startsWith(store+":") && r.ozonClickAdSpend>0)
         group(d,store).clicks.set(d+"|"+pid,cents(r.ozonClickAdSpend));
     }
@@ -130,7 +132,7 @@
       if(ids.has(store)&&row.qty>row.cq&&row.sum>row.cs)
         group(key.slice(0,10),store).weights.set(key,cents(row.sum-row.cs));
     }
-    for(const [key,{store,clicks,weights}] of groups) {
+    for(const [key,{store,clicks,weights,paid,batch}] of groups) {
       const pool=costs.get(key), t=totals.get(store);
       if(!(pool?.ads>0))continue;
       let left=cents(pool.ads);
@@ -142,8 +144,15 @@
         left-=n;
         pool.ads-=n/100;
       }
-      const known=[...clicks].map(([id,n])=>[id,Math.max(0,n-Math.max(0,cents(costs.get(id)?.ads||0)))]);
-      if(known.reduce((sum,[,n])=>sum+n,0)<=left) for(const [id,n] of known) {
+      // Два вида рекламы относятся к одному товару. Вычитаем уже привязанные начисления один раз.
+      const combined=new Map(clicks);
+      for(const [id,r] of paid)if(batch && r.perfOrderBatch===batch)
+        combined.set(id,(combined.get(id)||0)+cents(r.perfOrderSpend));
+      const needs=amounts=>[...amounts].map(([id,n])=>[id,Math.max(0,n-Math.max(0,cents(costs.get(id)?.ads||0)))]);
+      const fits=rows=>rows.reduce((sum,[,n])=>sum+n,0)<=left;
+      let known=needs(combined);
+      if(!fits(known))known=needs(clicks);
+      if(fits(known))for(const [id,n] of known) {
         move(id,n);
         t.performance+=n/100;
       }

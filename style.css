@@ -1069,3 +1069,7 @@ main:has(.orders-heading) .lite-check { padding: 1px 9px; margin: 5px 0; font-si
 .oz-shop span { display: inline-block; margin-inline-start: 10px; color: #526379; }
 .oz-detail p { margin: 6px 10px; }
 @media (max-width: 640px) { .oz-shop span { display: block; margin: 0; } }
+
+.fees60 { font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
+.fees60[open] { max-height:340px; overflow:auto; }
+.fees60>div { padding:7px 0; border-top:1px solid #d5e0e9; }

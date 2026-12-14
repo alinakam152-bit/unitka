@@ -490,4 +490,13 @@ await t("Performance — оплата за заказ по проданному 
  assert.equal(rows[1][2].paidOrderBatch,now.getTime());
  assert(!JSON.stringify(rows).includes("private"));
 });
+await t("Клики и оплата за заказ — учитываются только актуальные строки и не дороже начисления",()=>{
+ const d="2026-12-13",k=d+"|";
+ const rows=[[d,"a:1",{perfOrderSpend:42,perfOrderBatch:3,ozonClickAdSpend:8}],[d,"a:2",{perfOrderSpend:60,perfOrderBatch:2}],[d,"*a",{paidOrderBatch:3}]];
+ const costs=new Map([[k+"*a",{ads:45}],[k+"a:1",{ads:5}]]);
+ const result=checks.allocateAds([{id:"a",mp:"ozon"}],costs,rows,new Map([[k+"a:2",{qty:2,sum:80,cq:0,cs:0}]]),d,d);
+ assert.equal(costs.get(k+"a:1").ads,50);
+ assert.equal(costs.get(k+"*a").ads,0);
+ assert.equal(result.estimated.size,0);
+});
 console.log(`\nВсе проверки пройдены: ${n}`);

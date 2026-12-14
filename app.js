@@ -1941,6 +1941,15 @@
               Логистика · начислено ${rub2(sum("factLogi"))} · прогноз ${rub2(sum("logi")-sum("factLogi"))}<br>
               Без комиссии в отчёте ${int(Math.max(0,sum("qty")-sum("commQty")))} шт. · без логистики ${int(Math.max(0,sum("qty")-sum("logiQty")))} шт.</p>`;
           }).join("")}
+          <details class="fees60"><summary>Комиссии и отмены по артикулам</summary>
+          ${[...rows].sort((a,b)=>b.commForecast-a.commForecast).map(r=>{
+            const p=orderProduct(r.pid), open=r.sum-r.commSum;
+            const rate=open>0 && r.commForecast>0 ? " ("+pct(r.commForecast/open)+")" : "";
+            return `<div><b>${esc(storeName(storeOf(r.pid)))} · ${esc(p.offerId||p.sku)} · ${esc(String(p.sku))}</b>
+              <br>Заказано ${int(r.orders)} шт. · отменено ${int(r.cq)} шт. на ${rub2(r.cs)}
+              <br>Комиссия по отчёту ${rub2(r.factComm)} · прогноз ${rub2(r.commForecast)}${rate}
+              ${r.ozon && r.cq && !r.qty?"<br>Все заказы отменены. Выручка и себестоимость равны нулю.":""}</div>`;
+          }).join("")}</details>
           <p>Проверить себестоимость · ${noCost} арт. Без истории ставки или логистики · ${noHist} арт.</p></details>
           <ul class="kv">
             ${L("orders", "Заказы", int(T.orders) + " шт", delta(T.orders, P.orders))}
@@ -1994,6 +2003,7 @@
               t.days.size ? "Performance за "+t.days.size+" из "+n+" дн." : "Нет сверки с Performance";
             return `<div class="oz-shop"><b>${esc(storeName(id))} · ${rub2(t.amount)}</b>
               <span>${check}</span>
+              <div>По артикулам из Performance ${rub2(t.performance)}</div>
               <div>В заказах ${rub2(t.amount-rest)}${t.estimate>.004?" · из них по оценке "+rub2(t.estimate):""}</div>
               ${Math.abs(rest)>.004?`<div>В «Итого по магазинам» ${rub2(rest)} · нет подходящих заказов</div>`:""}</div>`;
           }).join("")}
