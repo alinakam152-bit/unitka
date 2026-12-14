@@ -390,11 +390,22 @@ export async function realizationMonth(post, period, resolve, fetchFile, log = (
   const request = async (endpoint, body) => {
     try { return await post(path + endpoint, body); }
     catch(e) {
-      const fields = String(e.message).match(/(?:invalid |required field |field )([A-Za-z_]{1,45})/gi) || [];
-      throw Error("Отчёт Ozon " + endpoint + ": HTTP " + (e.status || "—") + " " + fields.join(","));
+      const fields = String(e.message).match(/(?:Request|Filter)\.[A-Za-z_.]+|(?:required|greater than|less than|date|format|timestamp|period|limit|offset|cursor|month|year|from|to)\b/gi) || [];
+      const err = Error("Отчёт Ozon " + endpoint + ": HTTP " + (e.status || "—") + " " + fields.join(","));
+      err.status = e.status;
+      throw err;
     }
   };
-  const result = await request("list", { year, month });
+  const start = period + "-01";
+  const end = new Date(Date.UTC(year,month,0)).toISOString().slice(0,10);
+  const from = start + "T00:00:00Z", to = end + "T23:59:59Z";
+  let result;
+  for (const range of [{date_from:from,date_to:to},{date_from:start,date_to:end},
+    {filter:{date_from:from,date_to:to,year,month},period:{from,to},from,to,year,month}]) {
+    try { result = await request("list", { ...range, limit:100, offset:0 }); break; }
+    catch(e) { if (e.status !== 400) throw e; log("Схема списка " + e.message); }
+  }
+  if (!result) throw Error("Не удалось получить список реализации");
   const list = result.result ?? result;
   const docs = Array.isArray(list) ? list : list.reports ?? list.items ?? list.report_numbers ?? list.numbers;
   log("Схема списка " + keys(list) + " / " + keys(docs?.[0]));
@@ -403,7 +414,7 @@ export async function realizationMonth(post, period, resolve, fetchFile, log = (
   for (const doc of docs) {
     const number = doc.report_number ?? doc.number ?? (typeof doc === "object" ? null : doc);
     if (!number) throw Error("Отсутствует номер");
-    const created = await request("number/create",{report_number:number});
+    const created = await request("number/create",{report_number:number,number});
     const code = created.result?.code ?? created.code;
     if (!code) throw Error("Нет идентификатора отчёта " + keys(created.result || created));
     for (let i=0; i<10; i++) {
