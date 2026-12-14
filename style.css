@@ -939,7 +939,7 @@ main:has(.orders-heading) .updated { margin: 5px 0; font-size: 12px; }
   .order-list-tools { margin-top: 4px; gap: 5px; }
   .order-phone-totals { display: none; }
   #order-list .order-scroll-hint { display: block; float: right; margin-top: -20px; }
-  .order-list-scroll { box-shadow: inset -9px 0 9px -10px #586675; }
+  .order-list-scroll { clear: both; width: 100%; box-shadow: inset -9px 0 9px -10px #586675; }
 }
 .order-ad-info { color: #825314; font-size: 12px; margin: 4px 0; }
 .order-ad-info summary { cursor: pointer; }
