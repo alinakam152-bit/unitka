@@ -391,7 +391,8 @@ export async function realizationMonth(post, period, resolve, fetchFile, log = (
     try { return await post(path + endpoint, body); }
     catch(e) {
       const fields = String(e.message).match(/(?:Request|Filter)\.[A-Za-z_.]+|(?:required|greater than|less than|date|format|timestamp|period|limit|offset|cursor|month|year|from|to)\b/gi) || [];
-      const err = Error("Отчёт Ozon " + endpoint + ": HTTP " + (e.status || "—") + " " + fields.join(","));
+      const hints = String(e.message).match(/(?:must be|value|valid|invalid|required|match|pattern|format|YYYY|MM|DD|yyyy|dd|[0-9]{1,2}:|length|between|greater|than|equal|less|at most|at least|days|months|regex|rfc3339|[0-9]{1,2} days)/g) || [];
+      const err = Error("Отчёт Ozon " + endpoint + ": HTTP " + (e.status || "—") + " " + fields.join(",") + " " + hints.join(" "));
       err.status = e.status;
       throw err;
     }
@@ -400,8 +401,8 @@ export async function realizationMonth(post, period, resolve, fetchFile, log = (
   const end = new Date(Date.UTC(year,month,0)).toISOString().slice(0,10);
   const from = start + "T00:00:00Z", to = end + "T23:59:59Z";
   let result;
-  for (const range of [{date_from:from,date_to:to},{date_from:start,date_to:end},
-    {filter:{date_from:from,date_to:to,year,month},period:{from,to},from,to,year,month}]) {
+  for (const range of [{from:start,to:end},{from:period,to:period},{from,to: end+"T00:00:00Z"},
+    {from:{month,year,day:1},to:{month,year,day:Number(end.slice(-2))}}]) {
     try { result = await request("list", { ...range, limit:100, offset:0 }); break; }
     catch(e) { if (e.status !== 400) throw e; log("Схема списка " + e.message); }
   }
