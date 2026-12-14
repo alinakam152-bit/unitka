@@ -18,12 +18,13 @@ export function updateRecentOrders(data, store, part, { orderFrom, through, upda
 }
 
 export async function collectRecentOrders(data, stores, { http, log, now, pause, env }) {
-  // Обновление позавчерашнего дня подхватывает отмены после полуночи.
-  const orderFrom = daysAgo(2, now), through = day(now), updatedAt = now.toISOString();
+  const through = day(now), updatedAt = now.toISOString();
   let updated = 0;
   for (const store of data.stores) {
     const config = stores.find((entry) => entry.id === store.id);
     if (!config) continue;
+    // Поздние отмены Ozon встречаются и через восемь дней после заказа.
+    const orderFrom=daysAgo(store.mp==="ozon"?10:2,now);
     log(`Обновляю заказы «${store.name}» за ${orderFrom} — ${through}`);
     const products = data.products.filter((product) => product.store === store.id);
     const prod = new Map(products.map((product) => [store.mp === "wb" ? Number(product.sku) : String(product.sku), product]));
@@ -51,14 +52,29 @@ export async function collectRecentOrders(data, stores, { http, log, now, pause,
       }
       // Пустой ответ за целый закрытый день при наличии прежних заказов
       // не считаем подтверждением, что их больше нет.
+      const recentFrom=daysAgo(2,now);
       const returned=new Set(part.orders.map(r=>r[0]));
       const gap=(data.orders||[]).some(([d,pid,q])=>pid.startsWith(store.id+":") &&
-        d>=orderFrom && d<through && q>0 && !returned.has(d));
+        d>=recentFrom && d<through && q>0 && !returned.has(d));
       if(gap) {
         store.orderWarnings=[`Заказы ${store.mp==="wb"?"WB":"FBO Ozon"}: пропущен день с заказами, оставили прежние данные`];
         store.ordersUpdatedAt ??= store.updatedAt;
         log("  Сохранены предыдущие заказы: в выдаче отсутствует закрытый день");
         continue;
+      }
+      // Поздняя отмена меняет статус, но заказ остаётся в исходном количестве.
+      // Если старый день пришёл частично, сохраняем прежний снимок этого дня.
+      if(store.mp==="ozon") {
+        const oldDays=new Map(), newDays=new Map(), keep=new Set();
+        for(const [d,pid,q] of data.orders||[])if(pid.startsWith(store.id+":") && d>=orderFrom && d<recentFrom)
+          oldDays.set(d,(oldDays.get(d)||0)+q);
+        for(const [d,,q] of part.orders)newDays.set(d,(newDays.get(d)||0)+q);
+        for(const [d,n] of oldDays)if((newDays.get(d)||0)<n)keep.add(d);
+        if(keep.size) {
+          for(const field of ORDER_FIELDS)part[field]=part[field].filter(([d])=>!keep.has(d))
+            .concat((data[field]||[]).filter(([d,pid])=>keep.has(d)&&pid.startsWith(store.id+":")));
+          part.warnings.push("Ozon: часть прошлых дней сохранена из предыдущего сбора из-за неполного списка отправлений");
+        }
       }
       const currentIds = new Set(products.map((product) => product.pid));
       for (const product of prod.values()) {

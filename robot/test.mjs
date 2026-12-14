@@ -44,7 +44,7 @@ await t("дневной сбор: заменяет выбранные дни, с
       { date: "2026-12-08T13:00:00", nmId: 1, srid: "a", priceWithDisc: 300, warehouseType: "Склад продавца" },
       { date: "2026-12-08T13:00:00", nmId: 1, srid: "a", priceWithDisc: 300 }
     ];
-    assert.equal(options.body.filter.since, "2026-12-05T21:00:00.000Z");
+    assert.equal(options.body.filter.since, "2026-11-27T21:00:00.000Z");
     if (url.includes("/fbs/")) throw Object.assign(new Error("лимит"), { status: 429 });
     return { result: { postings: [], has_next: false } };
   };
@@ -509,5 +509,18 @@ await t("WB учитывает более позднюю отмену тольк
  assert.deepEqual(result.orders,[[date,"w:1",6,4692,2,1564,0]]);
  assert.deepEqual(result.orderPrices,[[date,"w:1",4,3128,2600]]);
  assert.equal(result.ordH[0][3],4);
+});
+await t("Ozon: отмена через 8 дней, неполный старый день и соседний магазин",async()=>{
+ const now=new Date("2026-12-14T05:30:00Z");
+ const data={stores:[{id:"oz",mp:"ozon"}],products:[],orders:[["2026-12-06","oz:1",1,299,0,0,0],["2026-12-05","oz:1",2,598,0,0,0],["2026-12-05","other:1",3,897,0,0,0]]};
+ const http=async(url,{body})=>{
+  assert.equal(body.filter.since,"2026-12-03T21:00:00.000Z");
+  return {result:{has_next:false,postings:url.includes("/fbs/")?[]:[5,6].map(n=>({posting_number:String(n),in_process_at:"2026-12-0"+n+"T12:00:00Z",status:"cancelled",products:[{sku:1,quantity:1,price:"299"}]}))}};
+ };
+ await collectRecentOrders(data,[{id:"oz",clientId:"C",apiKey:"K"}],{http,now,pause:0,log:()=>{},env:{C:"demo",K:"demo"}});
+ assert.deepEqual(data.orders.find(r=>r[0]==="2026-12-06").slice(2),[1,299,1,299,0]);
+ assert.equal(data.orders.find(r=>r[0]==="2026-12-05"&&r[1]==="oz:1")[2],2);
+ assert.equal(data.orders.find(r=>r[1]==="other:1")[2],3);
+ assert.deepEqual(data.orderStages,[["2026-12-06","oz:1","cancelled",1,0]]);
 });
 console.log(`\nВсе проверки пройдены: ${n}`);
