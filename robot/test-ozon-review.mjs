@@ -40,3 +40,12 @@ const direct=await postingFees(async()=>({posting_accruals:[]}),links,()=>p,audi
 assert.deepEqual(direct,[[d,p,"2026-11-25",1,5,10,1]]);
 assert.deepEqual(await result(-5),[[d,p,"2026-11-25",5,3.4,10,1]]);
 assert.deepEqual(await result(-4.99),[]);
+const {reviewReturns}=await import("./ozon-review.mjs");
+const retRow={id:1,posting_number:"x",product:{sku:1,quantity:1},return_clearing_id:"11"};
+const auditReturn=(rows)=>reviewReturns(async()=>({returns:rows,has_next:false}),links,()=>p,d,new Date());
+assert.deepEqual((await auditReturn([retRow]))[0].slice(2),[1,0,0,0,100]);
+links.charges.set(JSON.stringify(["x",p]),{sold:1,ret:0});
+assert.deepEqual((await auditReturn([retRow]))[0].slice(2),[1,0,1,100,100]);
+links.charges.get(JSON.stringify(["x",p])).ret=1;
+assert.deepEqual((await auditReturn([retRow]))[0].slice(2),[1,1,0,0,100]);
+await assert.rejects(auditReturn([retRow,retRow]));

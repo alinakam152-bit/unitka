@@ -1,4 +1,4 @@
-import {OzonReview,postingFees} from "./ozon-review.mjs";
+import {OzonReview,postingFees,reviewReturns} from "./ozon-review.mjs";
 import { OrderFinance } from "./order-fin.mjs";
 // Сбор данных одного магазина Ozon. Только чтение.
 import { F, finAgg, Agg, OrdAgg, mskParts, num, day, daysAgo, eachDay, sleep } from "./lib.mjs";
@@ -188,6 +188,10 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
   out.finTo=daysAgo(1,now);
   Object.assign(out, orderFin.result());
   out.ozonReview=review.rows();
+  try {
+    out.ozonReturns=await reviewReturns(post,orderFin,sku=>prod.get(sku)?.pid??pid(sku),out.orderFrom,now);
+    log(out.ozonReturns.length?"Возвраты сверены с отправлениями":"Нет связанных возвратов");
+  } catch(e){log("Сверка возвратов недоступна "+(Number(e.status)||"формат"));}
   try {
     out.ozonMoves=await postingFees(post,orderFin,sku=>prod.get(sku)?.pid??pid(sku),review,fin.rows(),log);
   } catch(e) {log("Нет разбивки услуг по отправлениям "+(Number(e.status)||"проверить формат"));}

@@ -111,3 +111,42 @@ export async function postingFees(post,orders,resolve,review,fin,log){
   log(moves.length?"Суммы услуг сверены по отправлениям":types.size?"Нет подтверждённых переносов по датам":"Услуги отсутствуют в детализации отправлений");
   return moves;
 }
+
+// Сопоставление возвратов с начислениями. Номера отправлений остаются в памяти.
+export async function reviewReturns(post,orders,resolve,from,until){
+  const seen=new Set(), byOrder=new Map(), totals=new Map();
+  let last_id=0;
+  for(let page=0;page<100;page++){
+    const res=await post("/v1/returns/list",{filter:{logistic_return_date:{
+      time_from:new Date(from+"T00:00:00+03:00").toISOString(),time_to:until.toISOString()
+    }},limit:500,last_id});
+    const rows=res?.returns;
+    if(!Array.isArray(rows))throw Error("Формат возвратов Ozon");
+    for(const r of rows){
+      if(!r.id || seen.has(String(r.id)))throw Error("Повтор возврата");
+      seen.add(String(r.id));
+      const pid=resolve(String(r.product?.sku)),ref=String(r.posting_number||"").trim();
+      const id=JSON.stringify([ref,pid]),o=orders.orders.get(id);
+      const n=Number(r.product?.quantity);
+      if(!o || o.cancelled || !(o.price>0) || !Number.isSafeInteger(n) || n<=0)continue;
+      const item=byOrder.get(id)||{n:0,cleared:0};
+      item.n+=n;
+      if(Number(r.return_clearing_id)>0)item.cleared+=n;
+      byOrder.set(id,item);
+    }
+    if(!res.has_next)break;
+    const next=Number(rows.at(-1)?.id);
+    if(!Number.isSafeInteger(next)||next<=0||next===last_id||page===99)throw Error("Курсор возвратов");
+    last_id=next;
+  }
+  for(const [id,r] of byOrder){
+    const o=orders.orders.get(id),charge=orders.charges.get(id);
+    const key=o.date+"|"+o.pid;
+    const v=totals.get(key)||[0,0,0,0,0];
+    const booked=Math.min(r.n,charge?.ret||0);
+    const extra=r.n<=o.qty && charge?.sold>=r.n ? Math.max(0,r.cleared-booked):0;
+    v[0]+=r.n;v[1]+=booked;v[2]+=extra;v[3]+=Math.round(extra*o.price*100);v[4]+=Math.round(r.n*o.price*100);
+    totals.set(key,v);
+  }
+  return Array.from(totals,([k,[n,booked,extra,amount,total]])=>[...k.split("|"),n,booked,extra,amount/100,total/100]);
+}
