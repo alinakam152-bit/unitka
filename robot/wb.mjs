@@ -177,7 +177,9 @@ export async function collectWB(store, token, { http, log, now = new Date(), fin
   let maxDate=null;
   try {
     const acquiring=new WbAcquiring();
+    orderFin.deliveryCheck=new Map();
     maxDate=await readWbCharges(http,auth,store,orderFin,fin,dFrom,dTo,pause,acquiring);
+    out.wbDeliveryCheck=Array.from(orderFin.deliveryCheck,([k,v])=>[...JSON.parse(k),v/100]).filter(r=>r[3]);
     out.wbTransfers=acquiring.transfers(fin.rows(),out.orders,F.acq);
   } catch (e) {
     if (!e.limit) throw e;
@@ -369,6 +371,15 @@ export function addWbFinRow(fin, r, pid, star = "*", orderFin) {
   fin.add(d, id, v);
   if (!internalLogi && !logi && !/логистик/i.test(String(r.bonusTypeName || r.supplierOperName || ""))) delete v[F.logi];
   if (s && r.forPay == null) delete v[F.comm];
+  // Доставка без связанного заказа не попадает в OrderFinance.result().
+  // В сводку передаём только итог по статье, без номера заказа.
+  if(orderFin?.deliveryCheck && !internalLogi && logi &&
+    !orderFin.orders.has(JSON.stringify([String(r.srid||"").trim(),id]))){
+    const kind=String(r.bonusTypeName||r.supplierOperName||"Без названия").slice(0,100);
+    const key=JSON.stringify([d,id,kind]);
+    const map=orderFin.deliveryCheck;
+    map.set(key,(map.get(key)||0)+Math.round(logi*100));
+  }
   orderFin?.charge(r.srid, id, d, v);
 }
 

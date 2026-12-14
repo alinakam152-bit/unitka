@@ -90,3 +90,17 @@ for(const ref of ["posting","other"])addOzonAccrual(testFin,{
   posting:{products:[{sku:22,delivery:{services:[{type_id:1,accrued:-2}]}}]}
 },sku=>"o:"+sku,"*o",orders);
 assert.deepEqual(orders.acquiringTransfers(testFin.rows()),[["2026-12-01","o:22","2026-11-29",2,4]]);
+{
+ const {addWbFinRow}=await import("./wb.mjs");
+ const {OrderFinance}=await import("./order-fin.mjs");
+ const {finAgg}=await import("./lib.mjs");
+ const o=new OrderFinance(), fin=finAgg();
+ o.deliveryCheck=new Map();
+ o.order("known","w:3","2026-11-18",false,false,20);
+ const add=(srid,bonusTypeName,deliveryService)=>addWbFinRow(fin,{srid,nmId:3,rrDate:"2026-11-19",bonusTypeName,deliveryService},x=>"w:"+x,"*w",o);
+ add("known","Покупателю",20);
+ add("unlinked","Кросс-докинг",30);
+ add("unlinked","Возврат продавцу",40);
+ add("unlinked","Возврат продавцу",-5.13);
+ assert.deepEqual([...o.deliveryCheck],[['["2026-11-19","w:3","Возврат продавцу"]',3487]]);
+}

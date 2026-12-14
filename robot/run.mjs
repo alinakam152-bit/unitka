@@ -148,7 +148,7 @@ async function main() {
       const part=await collectWB(st,env[st.token],{http,log,now,pause,linkedOnly:true});
       if(part.warnings.some(w=>w.startsWith("Лента заказов"))) throw Error("Лента WB не обновилась");
       const meta=prev.stores.find(s=>s.id===st.id);
-      for (const field of [...ORDER_FIELDS,"orderEvidence","orderFinFbo","orderFinFbs","orderAverages"]) {
+      for (const field of [...ORDER_FIELDS,"wbDeliveryCheck","orderEvidence","orderFinFbo","orderFinFbs","orderAverages"]) {
         const idx=field==="orderAverages"?0:1;
         prev[field]=(prev[field]||[]).filter(r=>!r[idx].startsWith(st.id+":")).concat(part[field]||[]);
       }
@@ -270,7 +270,7 @@ async function main() {
       mergeMonths(data, part.orderMonths);
       Object.assign(data.stocks, part.stocks || {});
       data.fin.push(...part.fin); data.ads.push(...part.ads);
-      for (const field of [...ORDER_FIELDS, "orderFinFbo", "orderFinFbs", "orderAverages", "orderEvidence", "orderOffsets","wbTransfers","ozonTransfers","ozonReview","ozonMoves"]) {
+      for (const field of [...ORDER_FIELDS, "orderFinFbo", "orderFinFbs", "orderAverages", "orderEvidence", "orderOffsets","wbTransfers","wbDeliveryCheck","ozonTransfers","ozonReview","ozonMoves"]) {
         (data[field] ||= []).push(...(part[field] || []));
       }
       for (const [date, id, values] of part.funnel || []) {
@@ -320,7 +320,7 @@ function takeStore(prev, id) {
     orderFinFbo: (prev.orderFinFbo || []).filter((r) => mine(r[1])),
     orderFinFbs: (prev.orderFinFbs || []).filter((r) => mine(r[1])),
     orderAverages: (prev.orderAverages || []).filter((r) => mine(r[0])),
-    ...Object.fromEntries([...ORDER_FIELDS, "orderEvidence","orderOffsets","wbTransfers","ozonTransfers","ozonReview","ozonMoves"].map((field) => [field, (prev[field] || []).filter((r) => mine(r[1]))])),
+    ...Object.fromEntries([...ORDER_FIELDS, "orderEvidence","orderOffsets","wbTransfers","wbDeliveryCheck","ozonTransfers","ozonReview","ozonMoves"].map((field) => [field, (prev[field] || []).filter((r) => mine(r[1]))])),
     products: (prev.products || []).filter((p) => p.store === id), stocks,
     fin: (prev.fin || []).filter((r) => mine(r[1])), ads: (prev.ads || []).filter((r) => mine(r[1]))
   } };
