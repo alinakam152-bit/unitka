@@ -392,27 +392,40 @@
     } catch (e) { toast("Не получилось открыть выдуманные данные"); }
   }
 
+  let lastOrderCheck=0;
+  function canAutoUpdate(){
+    return !document.hidden && navigator.onLine && D && !D.demo && sessionPhrase &&
+      ["orders","home"].includes(route().parts[0]||"orders") &&
+      !document.querySelector("dialog[open],.lite-check[open]") &&
+      !document.activeElement?.matches("input,textarea,select,[contenteditable]") &&
+      !document.querySelector("#order-list input[type=search]")?.value;
+  }
+  function checkWhenVisible(){
+    if(canAutoUpdate() && Date.now()-lastOrderCheck>=15*60*1000)refreshOrders(null);
+  }
+  document.addEventListener("visibilitychange",checkWhenVisible);
+  window.setInterval(checkWhenVisible,15*60*1000);
   async function refreshOrders(button) {
     const phrase = sessionPhrase, current = D;
     if (!phrase) return;
-    button.disabled = true;
-    button.textContent = "Проверяю…";
+    lastOrderCheck=Date.now();
+    const page=location.hash;
+    if(button) {button.disabled=true;button.textContent="Проверяю…";}
     try {
       const data = await decrypt(await fetchEnc(), phrase);
-      if (D !== current) return;
-      const latest = (snapshot) => snapshot.ordersGeneratedAt || snapshot.generatedAt;
+      if (D !== current || page!==location.hash || (!button && !canAutoUpdate())) return;
+      const latest=s=>Math.max(Date.parse(s.ordersGeneratedAt)||0,Date.parse(s.generatedAt)||0);
       if (latest(data) > latest(current)) {
         setData(data, true);
         render();
-        toast("Заказы обновлены");
-      } else {
+        toast("Заказы и расчёт прибыли обновлены");
+      } else if(button) {
         toast("Более свежей выгрузки пока нет");
       }
     } catch {
-      if (D === current) toast("Не удалось проверить обновление. Показаны сохранённые данные");
+      if (button && D === current) toast("Не удалось проверить обновление. Показаны сохранённые данные");
     } finally {
-      button.disabled = false;
-      button.textContent = "Проверить обновление";
+      if(button) {button.disabled=false;button.textContent="Проверить обновление";}
     }
   }
 
@@ -1951,6 +1964,16 @@
         <section class="panel ord-kpi">
           <h2>Показатели</h2>
           <details class="audit54"${checking?" open":""}><summary>Проверка начислений WB и Ozon</summary>
+          ${checking ? `<div class="small fee-status">
+            <b>Комиссия и логистика</b><br>
+            Начислено ${rub2(T.factComm+T.factLogi)} · пока по прогнозу ${rub2(T.commForecast+T.logi-T.factLogi)}
+            ${shops.map(s=>{
+              const recent=s.chargesCheckedAt && from>=s.chargesFrom && to<=s.chargesTo;
+              const checked=recent?s.chargesCheckedAt:s.updatedAt;
+              return `<div>${esc(s.name)} · ${checked?ekbTime.format(new Date(checked))+" Екб":"нет даты сверки"}${s.chargesWarning?" · "+esc(s.chargesWarning):""}</div>`;
+            }).join("")}
+            <span class="muted">Указано время проверки отчётов. Когда площадка пришлёт начисление, оно заменит прогноз по этой статье.</span>
+          </div>`:""}
           ${["wb","ozon"].map(mp=>{
             const lines=cur.rows.filter(r=>IX.stores.get(storeOf(r.pid))?.mp===mp);
             if(!lines.length)return "";
