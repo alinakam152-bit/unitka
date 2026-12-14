@@ -250,6 +250,21 @@ await t("Отчёт Ozon по номеру: колонки CSV по именам
   assert.equal(realizationRows(realizationCsv(csv),"2026-11",String)[0][2],0.86);
   assert.throws(()=>realizationCsv(csv.replace("item_sku","title")));
 });
+await t("Ozon: пустое sale_commission не отменяет баллы и софинансирование, возврат симметричен", () => {
+  const links=new OrderFinance(), fin=finAgg(), day="2026-10-12";
+  links.order("first","o:9",day,false,false,300,2);
+  const send=sign=>addOzonAccrual(fin,{date:day,accrued_category:"POSTING",unit_number:"first",
+    posting:{ products:[{sku:9,quantity:2,commission:{
+      seller_price:600*sign,sale_amount:412*sign,sale_price:{amount:400*sign},
+      sale_commission:null,commission:{amount:-4*sign},bonus:50*sign,coinvestment:16*sign
+    }}]}},()=>"o:9","*o",links);
+  send(1);
+  assert.equal(links.result().orderFinFbo[0][5],138);
+  assert.equal(links.result().orderAverages[0][1],69);
+  send(-1);
+  assert.equal(links.result().orderFinFbo[0][5],0);
+  assert.equal(links.result().orderFinFbo[0][10],600);
+});
 await t("Ozon: ставка отправления при отсутствии ставки в начислениях", () => {
   const links = new OrderFinance();
   links.order("a", "demo:2", "2026-10-10", false, false, 300, 2, false, 0.23);

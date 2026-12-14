@@ -522,8 +522,10 @@ export function addOzonAccrual(fin, a, pid, star = "*", orderFin, serviceTypes =
         if (c.commission == null && c.sale_commission == null) delete v[F.comm];
         const ratio = Math.abs(amt(c.commission_ratio ?? c.commission_percent));
         const rate = ratio > 1 ? ratio / 100 : ratio;
-        const payout = c.sale_price != null && c.sale_commission != null
-          ? amt(c.sale_price) + amt(c.sale_commission) + amt(c.bonus) + amt(c.coinvestment)
+        // В новом формате sale_commission может быть null. Баллы и софинансирование
+        // входят в выплату и при комиссии из поля commission. Суммы уже за всю строку.
+        const payout = c.sale_price != null && Number.isFinite(v[F.comm])
+          ? amt(c.sale_price) + amt(c.commission ?? c.sale_commission) + amt(c.bonus) + amt(c.coinvestment)
           : Number.isFinite(v[F.comm]) ? sale + comm : null;
         orderFin?.ozonSale(ref, id, d, v, rate, payout);
         mapped += sale + comm;
