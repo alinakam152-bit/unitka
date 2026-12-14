@@ -1877,13 +1877,19 @@
         if(prior && addDays(prior[1],1)===d)prior[1]=d;
         else periods.push([d,d]);
       }
-      return {product,pid,count:dates.reduce((s,x)=>s+x[1],0),
+      const next=Object.entries(state.costHistory[pid]||{}).find(([start])=>start>dates.at(-1)[0]);
+      return {product,pid,next,count:dates.reduce((s,x)=>s+x[1],0),
         days:periods.map(([a,b])=>a===b?dmy(a):dmy(a)+"–"+dmy(b)).join(", ")};
     }).sort((a,b)=>b.count-a.count);
+    const known=items.filter(x=>x.next);
+    const units=known.reduce((s,x)=>s+x.count,0);
+    const amount=known.reduce((s,x)=>s+x.next[1]*x.count,0);
     return `<details class="gap70"><summary>Без себестоимости · ${int(items.reduce((s,x)=>s+x.count,0))} шт. · ${items.length} арт.</summary>
       <p>Прибыль завышена. Показаны дни без цены после отмен и возвратов. Сохранённые цены применяются с даты их действия. <a href="#/settings?filter=nocost">Проверить цены</a></p>
-      ${items.map(({product:p,pid,count,days})=>`<div><b>${esc(storeName(storeOf(pid)))} · ${esc(p.offerId||p.sku||pid)} · ${int(count)} шт.</b>
-        <br>${esc(String(p.sku||pid))} · ${days}</div>`).join("")}</details>`;
+      ${units?`<p><b>Оценка по первой более поздней цене · ${rub2(amount)} за ${int(units)} шт.</b><br>Только для сравнения. Эти цены не применены к прошлым заказам. Без ориентира · ${int(items.reduce((s,x)=>s+x.count,0)-units)} шт.</p>`:""}
+      ${items.map(({product:p,pid,count,days,next})=>`<div><b>${esc(storeName(storeOf(pid)))} · ${esc(p.offerId||p.sku||pid)} · ${int(count)} шт.</b>
+        <br>${esc(String(p.sku||pid))} · ${days}
+        <br>${next?`С ${dmy(next[0])} · ${rub2(next[1])} × ${int(count)} = ${rub2(next[1]*count)}`:"Нет более поздней цены"}</div>`).join("")}</details>`;
   }
   function renderOrders(parts, q) {
     const v = state.view;
@@ -2030,11 +2036,14 @@
             ${T.linkedBase?`<br>Ozon · по начислениям за ${int(T.linkedBase)} шт. · оплата ${rub2(T.buyerPaid)} + софинансирование ${rub2(T.coPaid)}`:""}
             ${T.pendingBase>0?`<br>Ozon · прогноз 80% от ${rub2(T.pendingBase)} = ${rub2(.8*T.pendingBase)} до выделения НДС`:""}</p>`:""}
           ${checking && scheme==="all" ? `<details class="cost-breakdown"><summary>Внутренние расходы · ${rub2(T.internal)}</summary>
+            <div>По заказам · ${rub2(cur.rows.reduce((a,r)=>a+r.internal,0))}<br>По магазинам отдельно · ${rub2([...cur.storeAdjustments.values()].reduce((a,r)=>a+r.internal,0))}</div>
             ${shops.map(st=>{
               const amounts=cur.internalByStore.get(st.id);
               if(!amounts?.some(Boolean))return "";
               const names=["Хранение","Приёмка","Удержания и корректировки","Эквайринг","Прочая логистика"];
-              return `<div><b>${esc(st.name)} · ${rub2(amounts.reduce((a,b)=>a+b,0))}</b>${amounts.map((v,i)=>Math.abs(v)>=.005?`<br>${names[i]} · ${rub2(v)}`:"").join("")}</div>`;
+              const separate=cur.storeAdjustments.get(st.id)?.internal??0;
+              const total=amounts.reduce((a,b)=>a+b,0);
+              return `<div><b>${esc(st.name)} · ${rub2(total)}</b><br>По заказам ${rub2(total-separate)} · отдельно ${rub2(separate)}${amounts.map((v,i)=>Math.abs(v)>=.005?`<br>${names[i]} · ${rub2(v)}`:"").join("")}</div>`;
             }).join("")}
             <div><b>Всего эквайринг · ${rub2([...cur.internalByStore.values()].reduce((v,a)=>v+a[3],0))}</b><br>По дате начисления, включая расходы без артикула. Эти суммы уже учтены в прибыли.</div></details>`:""}
           <details class="fees60"${checking?" open":""}><summary>Комиссии и отмены по артикулам</summary>
@@ -2046,6 +2055,7 @@
               <br>После отмен ${int(r.qty)} шт. · ${r.unpriced?"цена уточняется":rub2(r.sum)}
               <br>Комиссия по отчёту ${rub2(r.factComm)} · прогноз ${rub2(r.commForecast)}${rate}
               <br>Логистика по отчёту ${rub2(r.factLogi)} · прогноз ${rub2(r.logi-r.factLogi)}${r.splitShipping?" · с учётом схемы":""}
+              ${checking?`<br>Внутренние расходы ${rub2(r.internal)} · учтено в себестоимости ${rub2(r.cogs)}${r.noCost?" (неполная)":""}`:""}
               ${checking && (taxRate() || vatShare())?`<br>До выделения НДС ${rub2(r.grossTaxBase)} · НДС и налог ${rub2(r.vat+r.tax)}`:""}
               ${checking && r.linkedBase?`<br>В прогнозе по выкупам ${int(r.linkedBase)} шт. · оплата ${rub2(r.buyerPaid)} + софинансирование ${rub2(r.coPaid)}`:""}
               ${r.feeSources.size?`<br>Прогноз комиссии · ${[...r.feeSources].join(", ")}`:""}
