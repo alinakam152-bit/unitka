@@ -168,7 +168,7 @@
     const today = dayStr(new Date(D.generatedAt));
     const finTos = D.stores.filter((s) => s.finTo).map((s) => s.finTo).sort();
     const minOf = (rows) => rows.reduce((m, r) => (r[0] < m ? r[0] : m), today);
-    IX = { wbDefects:window.UnitkaOrderCheck.wbDefects(D), serviceMoves:window.UnitkaOrderCheck.ozonServiceMoves(D), acquiring:window.UnitkaOrderCheck.acquiringMoves(D,F.acq), wbLinked:new Set((D.wbTransfers||[]).map(r=>storeOf(r[1]))), prod, stores, today, finTo: finTos[0] || addDays(today, -1), finToMax: finTos[finTos.length - 1] || addDays(today, -1), ordMin: minOf(D.orders), finMin: minOf(D.fin) };
+    IX = { credits:window.UnitkaOrderCheck.unlinkedCredits(D,F.acq), wbDefects:window.UnitkaOrderCheck.wbDefects(D), serviceMoves:window.UnitkaOrderCheck.ozonServiceMoves(D), acquiring:window.UnitkaOrderCheck.acquiringMoves(D,F.acq), wbLinked:new Set((D.wbTransfers||[]).map(r=>storeOf(r[1]))), prod, stores, today, finTo: finTos[0] || addDays(today, -1), finToMax: finTos[finTos.length - 1] || addDays(today, -1), ordMin: minOf(D.orders), finMin: minOf(D.fin) };
     if (!keepSelection) {
       RANGE.ord = null; RANGE.fin = null; RANGE.report = null; RANGE.finance = null; RANGE.analyticsSummary = null; RANGE.analyticsAds = null;
       DAY.home = null; DAY.fin = null; UNIT = null;
@@ -1277,7 +1277,7 @@
     const projected=window.UnitkaEstimate.forecast({
       source:name=>feeSources.add(name),
       nearby:ozon?(n,total,kind)=>U.rateFor.nearby(pid,o.date,n,total,kind):null,
-      sameDay:ozon?(n,total,kind)=>U.rateFor.sameDay(pid,o.date,n,total,kind):null,
+      sameDay:ozon?(n,total,kind)=>U.rateFor.sameDay(pid,o.date,n,total,kind):(n,total,kind)=>U.rateFor.wbToday(pid,o.date,n,total,kind),
       qty:missingCommission,amount:openAmount,scheme,evidence,fbsEvidence,
       fbsQty:(fbs?.qty??0)-(fbs?.cq??0)-(fbsEvidence?.[1]??0),
       fbsSum:(fbs?.sum??0)-(fbs?.cs??0)-(fbsEvidence?.[2]??0),
@@ -1373,6 +1373,7 @@
     const copyCheck={missing:0,total:0,different:0};
     const expenses = () => ({ ads: 0, internal: 0, comp: 0 });
     const fields = ["ads", "internal", "comp"];
+    const credits=new Map();
     const offsets = new Map((D.orderOffsets || []).filter(([date,pid])=>inPeriod(date,pid))
       .map(([date,pid,amount,pen])=>[date+"|"+pid,{amount,pen}]));
     for (const r of D.fin) {
@@ -1383,6 +1384,10 @@
       const offset=offsets.get(id);
       const correction=offset && Number.isFinite(offset.amount) && Math.abs(r[F.pen]-offset.pen)<.005 ? offset.amount : 0;
       const parts=[r[F.stor]||0,r[F.acc]||0,(r[F.pen]||0)+correction,r[F.acq]||0,r[F.serviceLogi]||0];
+      if(IX.credits.has(id)){
+        credits.set(id,IX.credits.get(id));
+        parts[3]=0;
+      }
       entry.internal+=parts.reduce((sum,x)=>sum+x,0);
       if(detail && scheme==="all"){
         addFacts(internalByStore,storeOf(r[1]),parts);
@@ -1517,7 +1522,7 @@
     T.rent = T.sum > 0 ? T.profit / T.sum : null;
     T.roi = T.cogs > 0 ? T.profit / T.cogs : null;
     T.drr = T.sum > 0 ? T.ads / T.sum : null;
-    return { rows, T, defectFees, serviceShifts, acquiringShift, copyCheck, costGaps, internalByStore, internalByProduct, storeAdjustments, allocation, pending, adEstimate: fallback.size > 0, evidenceAvailable: Array.isArray(D.orderEvidence) };
+    return { rows, T, credits, defectFees, serviceShifts, acquiringShift, copyCheck, costGaps, internalByStore, internalByProduct, storeAdjustments, allocation, pending, adEstimate: fallback.size > 0, evidenceAvailable: Array.isArray(D.orderEvidence) };
   }
   function ordByTime(from, to, scheme, hourly, scope = state.view.stores) {
     const qty = new Map(), sum = new Map();
@@ -1567,7 +1572,7 @@
     ret: "Возвращённые штуки из отчётов, привязанные к дате оформления исходного заказа.",
     units: "Штуки из отчётов о продажах за вычетом возвращённых штук.",
     rev: "Выручка по отчётам маркетплейса за вычетом возвратов.",
-    comm: "По связанным продажам берём начисления. Прогноз рассчитываем отдельно для FBO и FBS. На Ozon сначала проверяем ставку отправления по количеству и сумме, затем закрытый месяц заказа и цену товара, начисления за тот же день по той же схеме и средней цене, затем прошлый месяц. Затем для WB и Ozon проверяем фактическую ставку за предыдущие 28 дней от 3 шт. На Ozon нужна та же средняя цена, на WB допускаем отклонение до 10%. Если точной цены нет, на Ozon проверяем устойчивую ставку по той же схеме за 14 дней при отличии цены до 5%, от двух дней и пяти штук. Дальше используем среднее по выкупам или долю комиссии из отчётов. Для WB прогноз эквайринга относится только к сумме без начисленной комиссии. Используем данные за 28 дней от пяти продаж. При частичном выкупе от пяти штук берём ставку по выкупам этого дня, если она сопоставима с историей.",
+    comm: "По связанным продажам берём начисления. Прогноз рассчитываем отдельно для FBO и FBS. На Ozon сначала проверяем ставку отправления по количеству и сумме, затем закрытый месяц заказа и цену товара, начисления за тот же день по той же схеме и средней цене, затем прошлый месяц. Затем для WB и Ozon проверяем фактическую ставку за предыдущие 28 дней от 3 шт. На Ozon нужна та же средняя цена, на WB допускаем отклонение до 10%. Если точной цены нет, на Ozon проверяем устойчивую ставку по той же схеме за 14 дней при отличии цены до 5%, от двух дней и пяти штук. Дальше используем среднее по выкупам или долю комиссии из отчётов. Для WB при наличии пяти выкупов за тот же день используем ставку той же схемы при расхождении цены до 1%. Для WB прогноз эквайринга относится только к сумме без начисленной комиссии. Используем данные за 28 дней от пяти продаж. При частичном выкупе от пяти штук берём ставку по выкупам этого дня, если она сопоставима с историей.",
     logi: "Доставка и возврат конкретных заказов. К начислениям добавляем прогноз только на оставшиеся штуки. Для товаров с обеими схемами считаем отдельно FBO и FBS по предыдущим 28 дням без отмен и возвратов, от 3 шт. на схему. Иначе используем среднее по последним выкупам или по финансовому отчёту.",
     ads: "Показатели включают весь подтверждённый расход. В таблице Ozon расход дня относится к заказам SKU. WB делит расход дня поровну между размерами карточки. Если известны размеры не всех заказов, используется оценка по штукам.",
     internal: "Начисления из отчётов за выбранные даты. Сюда входят кросс-докинг, непредвиденная логистика, хранение, приёмка, утилизация, подписки, эквайринг, штрафы и другие услуги. Подтверждённый эквайринг WB и Ozon по связанным заказам относится к дате заказа. Начисления без артикула входят в итог магазина.",
@@ -2351,6 +2356,7 @@
             База налога ${rub2(T.taxBase)} · налог ${rub2(T.tax)}
             ${T.linkedBase?`<br>Ozon · по начислениям за ${int(T.linkedBase)} шт. · оплата ${rub2(T.buyerPaid)} + софинансирование ${rub2(T.coPaid)}`:""}
             ${T.pendingBase>0?`<br>Ozon · прогноз 80% от ${rub2(T.pendingBase)} = ${rub2(.8*T.pendingBase)} до выделения НДС`:""}</p>`:""}
+          ${scheme==="all" && cur.credits.size?`<p class="muted small"><b>Возвраты эквайринга Ozon вне заказов · +${rub2([...cur.credits.values()].reduce((s,v)=>s+v,0))}</b><br>По этим товарам в день операции заказов нет. Суммы оставлены в финансах. С учётом этих возвратов результат составил бы ${rub2([...cur.credits.values()].reduce((s,v)=>s+v,T.profit))}.${checking?[...cur.credits].map(([id,v])=>"<br>"+dm(id.slice(0,10))+" · "+esc(id.split(":").at(-1))+" · +"+rub2(v)).join(""):""}</p>`:""}
           ${T.pendingRefund?`<p class="muted small">В сумме возвратов Ozon учтено ${rub2(T.pendingRefund)} по данным отправлений. Ждём финансовое начисление.</p>`:""}
           ${checking && cur.defectFees.size?`<details class="cost-breakdown" open><summary>Возврат брака продавцу WB · ${rub2([...cur.defectFees.values()].reduce((s,v)=>s+v,0))}</summary>
           <div>Учтено во внутренних расходах по дате списания, включая товары без заказов.</div>

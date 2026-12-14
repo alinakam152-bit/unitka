@@ -174,3 +174,7 @@ assert.equal(orderBase(500,500,500,0,0,null,.7,.6,paidPart).gross,0);
  assert.equal(a(p,d,2000,5,new Map([[id,37000]])),0);
  assert.equal(a(p,d,2000,5,new Map([[id,0]])),0);
 }
+assert.equal(r.wbToday("wb:1","2026-11-30",3,2100,"fbo"),.35);
+assert.equal(r.wbToday("wb:1","2026-11-30",3,2100,"fbs"),null);
+assert.equal(r.wbToday("wb:1","2026-11-30",3,2400,"fbo"),null);
+assert.equal(r.wbToday("wb:1","2026-12-01",4,3200,"fbs"),null);

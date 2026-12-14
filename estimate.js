@@ -70,6 +70,12 @@
       }
       return dates.size>=2 && units>=5 ? fees/gross : null;
     };
+    rate.wbToday=(pid,date,n,sum,kind)=>{
+      if(!(n>0 && sum>0)||kind==="all")return null;
+      const row=samples.get(pid)?.find(r=>r.d===date && r.scheme===Number(kind==="fbs") &&
+        r.n>=5 && Math.abs(r.price-sum/n)<=r.price*.01);
+      return row?row.fee/row.sum:null;
+    };
     rate.sameDay=(pid,date,n,sum,kind)=>{
       if(!(n>0 && sum>0)||kind==="all")return null;
       const match=samples.get(pid)?.find(r=>r.d===date && r.scheme===Number(kind==="fbs") && Math.abs(r.price-sum/n)<.005);

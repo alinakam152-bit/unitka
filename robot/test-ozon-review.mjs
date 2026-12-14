@@ -69,3 +69,13 @@ assert.equal(postingCommissionRate({commission:{percent:0},commission_percent:"3
 assert.equal(postingCommissionRate({posting_commission:{percentage:"20"}}),.2);
 assert.equal(postingCommissionRate({commission:{percent:105}}),null);
 assert.equal(postingCommissionRate(),null);
+{
+ const {unlinkedCredits}=createRequire(import.meta.url)("../order-check.js");
+ const v={ozonReview:[[d,p,1,10,"ITEM","none",-39.95]],stores:[{id:"a",mp:"ozon"}],orders:[],fin:[[d,p,0,0,0,0,0,0,0,0,-39.95]]};
+ assert.equal(unlinkedCredits(v,10).get(d+"|"+p),39.95);
+ assert.equal(unlinkedCredits({...v,orders:[[d,p,1]]},10).size,0);
+ assert.equal(unlinkedCredits({...v,ozonMoves:[[d,p,"2026-11-27",39.95,39.95,10,1]]},10).size,0);
+ assert.equal(unlinkedCredits({...v,ozonTransfers:[[d,p,"2026-11-27"]]},10).size,0);
+ v.fin[0][10]=-39.94;
+ assert.equal(unlinkedCredits(v,10).size,0);
+}

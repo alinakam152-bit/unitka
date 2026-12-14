@@ -221,7 +221,33 @@
     }
     return result;
   }
-  const api = { wbDefects, ozonServiceMoves, acquiringMoves, reconcile, dateFromName, pendingAds, allocateAds };
+  // Отдельно показываем чистый возврат эквайринга без заказов в день
+  // операции. Не переносим его на другую дату без подтверждения отправления.
+  function unlinkedCredits(data,index){
+    const shops=new Set(data.stores.filter(s=>s.mp==="ozon").map(s=>s.id));
+    const orders=new Set(data.orders.map(r=>r[0]+"|"+r[1]));
+    const out=new Map(),credits=new Map(),blocked=new Set();
+    for(const [d,p,type,field,kind,state,value] of data.ozonReview||[]){
+      if(field!==index)continue;
+      const id=d+"|"+p;
+      if(type!==1 || kind!=="ITEM" || state!=="none" || !Number.isFinite(value) || value>=0)blocked.add(id);
+      else credits.set(id,(credits.get(id)||0)-cents(value));
+    }
+    if(!credits.size)return out;
+    for(const [d,p,to] of data.ozonTransfers||[]){
+      blocked.add(d+"|"+p);blocked.add(to+"|"+p);
+    }
+    for(const [d,p,to,,,field] of data.ozonMoves||[])if(field===index){
+      blocked.add(d+"|"+p);blocked.add(to+"|"+p);
+    }
+    for(const r of data.fin){
+      const id=r[0]+"|"+r[1],v=credits.get(id);
+      if(v>0 && !orders.has(id) && !blocked.has(id) && shops.has(r[1].split(":")[0]) &&
+        Number.isFinite(r[index]) && -cents(r[index])===v)out.set(id,v/100);
+    }
+    return out;
+  }
+  const api = { unlinkedCredits, wbDefects, ozonServiceMoves, acquiringMoves, reconcile, dateFromName, pendingAds, allocateAds };
   if (typeof module !== "undefined") module.exports = api;
   else window.UnitkaOrderCheck = api;
 })();
