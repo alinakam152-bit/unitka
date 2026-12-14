@@ -271,9 +271,11 @@ await t("Ozon: пустое sale_commission не отменяет баллы и 
       sale_commission:null,commission:{amount:-4*sign},bonus:50*sign,coinvestment:16*sign
     }}]}},()=>"o:9","*o",links);
   send(1);
+  assert.deepEqual(links.result().orderFinFbo[0].slice(12),[2,600,400,16]);
   assert.equal(links.result().orderFinFbo[0][5],138);
   assert.equal(links.result().orderAverages[0][1],69);
   send(-1);
+  assert.deepEqual(links.result().orderFinFbo[0].slice(12),[]);
   assert.equal(links.result().orderFinFbo[0][5],0);
   assert.equal(links.result().orderFinFbo[0][10],600);
 });
@@ -555,5 +557,18 @@ await t("WB и Ozon: дневной сбор заменяет прогноз и 
   assert.deepEqual(data.orderFinFbo.map(r=>r.slice(5,7)),[[110,35],[44,20]]);
   assert(stores.every(s=>s.chargesWarning));
   assert.deepEqual(data.fin,[[d,"w:1",500]]);
+});
+await t("Эквайринг WB исключён из комиссии, Ozon записан отдельно один раз",()=>{
+  const d="2026-10-10", fin=finAgg(), f=new OrderFinance();
+  f.order("w","wb:1",d,false,false,500);
+  addWbFinRow(fin,{rrDate:d,nmId:1,srid:"w",docTypeName:"Продажа",quantity:1,retailPriceWithDisc:500,forPay:320,acquiringFee:10},()=>"wb:1","*wb",f);
+  assert.equal(f.result().orderFinFbo[0][5],170);
+  assert.equal(fin.rows()[0][F.acq],10);
+  f.order("z","oz:2",d,false,false,500);
+  addOzonAccrual(fin,{date:d,accrued_category:"POSTING",unit_number:"z",total_amount:390,
+    posting:{products:[{sku:2,commission:{seller_price:500,commission:-100},delivery:{services:[{type_id:1,accrued:-10}]}}]}},
+    ()=>"oz:2","*oz",f);
+  assert.equal(fin.rows().find(r=>r[1]==="oz:2")[F.acq],10);
+  assert.deepEqual(f.result().orderFinFbo.find(r=>r[1]==="oz:2").slice(5,7),[100,0]);
 });
 console.log(`\nВсе проверки пройдены: ${n}`);

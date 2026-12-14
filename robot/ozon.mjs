@@ -509,7 +509,10 @@ export function addOzonAccrual(fin, a, pid, star = "*", orderFin, serviceTypes =
         const payout = c.sale_price != null && Number.isFinite(v[F.comm])
           ? amt(c.sale_price) + amt(c.commission ?? c.sale_commission) + amt(c.bonus) + amt(c.coinvestment)
           : Number.isFinite(v[F.comm]) ? sale + comm : null;
-        orderFin?.ozonSale(ref, id, d, v, rate, payout);
+        // Пара сумм за всю строку. Баллы продавца не включаем в оплату покупателя.
+        const paid=amt(c.sale_price), co=amt(c.coinvestment);
+        const seller=amt(c.seller_price);
+        orderFin?.ozonSale(ref, id, d, v, rate, payout, {paid,co,seller});
         if (Number.isFinite(payout)) reclassified += payout - (sale + comm);
         mapped += sale + comm;
       }

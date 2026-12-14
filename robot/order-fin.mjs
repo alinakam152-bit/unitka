@@ -16,7 +16,7 @@ export class OrderFinance {
   }
   // В отчёте по заказам и возврат, и комиссия относятся к цене продавца.
   // Финансовый отчёт по дате начисления остаётся в исходных суммах.
-  ozonSale(ref, pid, date, v, rate, netPayout) {
+  ozonSale(ref, pid, date, v, rate, netPayout, payment) {
     if (!ref) return;
     const order = this.orders.get(JSON.stringify([String(ref).trim(), pid]));
     if (!order || !(order.price > 0)) {
@@ -31,6 +31,13 @@ export class OrderFinance {
     if (rate > 0 && rate <= 1) linked[F.comm] = r2(gross * rate);
     else if (Number.isFinite(netPayout)) linked[F.comm] = r2(gross - netPayout);
     this.charge(ref, pid, date, linked);
+    if(payment && gross>0 && payment.paid>0 && payment.co>=0 &&
+       payment.paid+payment.co<=gross+.005 && Math.abs(payment.seller-gross)<.005) {
+      const row=this.charges.get(JSON.stringify([String(ref).trim(),pid]));
+      row.paid=(row.paid||0)+payment.paid;
+      row.co=(row.co||0)+payment.co;
+      row.priced=(row.priced||0)+v[F.sold];
+    }
   }
   charge(ref, pid, date, v) {
     if (!ref) return;
@@ -48,7 +55,7 @@ export class OrderFinance {
     this.charges.set(id, row);
   }
   result() {
-    const byDate = [new Agg(10), new Agg(10)];
+    const byDate = [new Agg(14), new Agg(14)];
     const evidence = [new Agg(9), new Agg(9)];
     const recent = new Map(), pending = [new Agg(2), new Agg(2)];
     for (const [id, a] of this.charges) {
@@ -70,9 +77,12 @@ export class OrderFinance {
         2: Math.min(commission, logistics), 3: commission, 4: commission * o.price, 5: logistics,
         6: Number(o.cancelled && a.hasLogi && a.hasComm) * o.qty,
       });
+      // Без возвратов и отмен. Неполные пары оставляем на прежнем прогнозе.
+      const priced=covered>0 && !a.ret && a.priced===covered && a.sold===covered;
       byDate[Number(o.fbs)].add(o.date, o.pid, {
         2: covered, 3: covered * o.price, 4: orphanRefund ? 0 : a.rev, 5: a.comm, 6: a.logi, 7: a.ret, 8: netUnits, 9: a.hasLogi && !a.sold && !a.ret && !o.cancelled ? o.qty : 0,
         10: a.refund, 11: a.refundQty,
+        ...(priced ? {12:covered,13:covered*o.price,14:a.paid,15:a.co} : {}),
       });
     }
     for (const [id, o] of this.orders) {
@@ -104,6 +114,7 @@ export class OrderFinance {
       const total=pending[row[2]].map.get(row[0]+"|"+row[1]);
       if(total && total[2]>row[9]) row.push(total[2]-row[9],r2(total[3]-row[10]));
     }
-    return { orderFinFbo: byDate[0].rows(), orderFinFbs: byDate[1].rows(), orderAverages: averages, orderEvidence };
+    const linked=agg=>agg.rows().map(r=>r[12]?r:r.slice(0,12));
+    return { orderFinFbo: linked(byDate[0]), orderFinFbs: linked(byDate[1]), orderAverages: averages, orderEvidence };
   }
 }
