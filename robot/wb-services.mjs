@@ -73,6 +73,7 @@ export async function wbDailyFees(http,headers,month,wait=sleep,calendar=null,or
       if(d<dateFrom || d>until)continue;
       const sku=String(row.nmId||0);
       if(!/^\d+$/.test(sku))throw Error("Артикул");
+      if(sku!=="0")orders?.acquiring?.add(row,orders.store+":"+sku);
       const sign=row.docTypeName==="Возврат"?-1:row.docTypeName==="Продажа"?1:0;
       const ads=/продвижен/i.test(row.bonusTypeName??"");
       const n=k=>money(row[k]??0);

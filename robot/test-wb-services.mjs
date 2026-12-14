@@ -73,3 +73,10 @@ const ledger=await wbDailyFees(async(url,{body})=>{
 assert.deepEqual(orderedFees.rows,[["2026-11-28","42",5,17,5,1,1]]);
 assert.equal(ledger[0][6],9);
 assert.equal(ledger[0][3],0);
+const {WbAcquiring}=await import("./wb-acquiring.mjs");
+const acq=new WbAcquiring();
+for(const [date,value,type] of [["01",10,"Продажа"],["01",2,"Возврат"],["02",5,"Продажа"],["03",7,"Продажа"]])
+  acq.add({rrDate:"2026-11-03",orderDt:"2026-11-"+date,acquiringFee:value,docTypeName:type},"wb:1");
+const known=[["2026-11-01","wb:1",1]];
+assert.deepEqual(acq.transfers([["2026-11-03","wb:1",20]],known,2),[["2026-11-03","wb:1","2026-11-01",8,20]]);
+assert.deepEqual(acq.transfers([["2026-11-03","wb:1",21]],known,2),[]);

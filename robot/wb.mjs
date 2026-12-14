@@ -1,3 +1,4 @@
+import { WbAcquiring } from "./wb-acquiring.mjs";
 import { OrderFinance } from "./order-fin.mjs";
 // Сбор данных одного магазина Wildberries. Только чтение.
 import { F, finAgg, Agg, OrdAgg, num, day, daysAgo, eachDay, sleep, jwtExpires, mskParts } from "./lib.mjs";
@@ -175,7 +176,9 @@ export async function collectWB(store, token, { http, log, now = new Date(), fin
   const dFrom = daysAgo(finDays, now), dTo = daysAgo(1, now);
   let maxDate=null;
   try {
-    maxDate=await readWbCharges(http,auth,store,orderFin,fin,dFrom,dTo,pause);
+    const acquiring=new WbAcquiring();
+    maxDate=await readWbCharges(http,auth,store,orderFin,fin,dFrom,dTo,pause,acquiring);
+    out.wbTransfers=acquiring.transfers(fin.rows(),out.orders,F.acq);
   } catch (e) {
     if (!e.limit) throw e;
     warnings.push(`Отчёт о реализации WB: ${e.message}`); // остальное (заказы, реклама, остатки) всё равно соберём
@@ -381,12 +384,15 @@ function findArray(res) {
 }
 
 
-export async function readWbCharges(http,auth,store,orderFin,fin,dFrom,dTo,pause) {
+export async function readWbCharges(http,auth,store,orderFin,fin,dFrom,dTo,pause,acquiring) {
   const pid=nm=>store.id+":"+nm;
   let rrdId = 0, maxDate = null;
   for (let guard = 0; guard < 100; guard++) {
       const rows = (await http(`${H.finance}/api/finance/v1/sales-reports/detailed`, { method: "POST", headers: auth, body: { dateFrom: dFrom, dateTo: dTo, limit: 100000, rrdId } })) || [];
-      for (const r of rows) addWbFinRow(fin, r, pid, "*" + store.id, orderFin);
+      for (const r of rows) {
+        addWbFinRow(fin, r, pid, "*" + store.id, orderFin);
+        if(r.nmId)acquiring?.add(r,pid(r.nmId));
+      }
       for (const r of rows) if (r.dateTo && (!maxDate || r.dateTo > maxDate)) maxDate = r.dateTo;
       if (rows.length < 100000) break;
       const next=rows.at(-1)?.rrdId;

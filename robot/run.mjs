@@ -5,7 +5,8 @@
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { day, daysAgo, makeHttp } from "./lib.mjs";
+import { WbAcquiring } from "./wb-acquiring.mjs";
+import { F, day, daysAgo, makeHttp } from "./lib.mjs";
 import reports from "../rnp-data.js";
 import { collectWB } from "./wb.mjs";
 import { collectOzon, realizationMonth } from "./ozon.mjs";
@@ -54,9 +55,16 @@ async function main() {
       const auth={Authorization:env[st.token]};
       const prior=prev.wbServices?.[st.id+"|"+month];
       const orderedFees={through:[daysAgo(1,now),daysAgo(-59,new Date(month+"-01T00:00:00Z"))].sort()[0]};
-      if(prior?.daily && prior.previousWeek && prior.adHistory && !prior.orderedFees && !prior.dailyError){
+      if(prior?.daily && prior.previousWeek && prior.adHistory && !prior.orderedFees?.transferCheck && !prior.dailyError){
+        const acquiring=new WbAcquiring();
         const dates=[];
-        const daily=await wbDailyFees(http,auth,month,undefined,dates,orderedFees);
+        const batch={...orderedFees,acquiring,store:st.id};
+        const daily=await wbDailyFees(http,auth,month,undefined,dates,batch);
+        orderedFees.rows=batch.rows;
+        const moves=acquiring.transfers(prev.fin,prev.orders,F.acq);
+        if(!moves.length)throw Error("Не удалось сверить суммы эквайринга");
+        prev.wbTransfers=(prev.wbTransfers||[]).filter(([date,pid])=>!pid.startsWith(st.id+":") || date<month+"-01" || date>orderedFees.through).concat(moves);
+        orderedFees.transferCheck=true;
         if(!orderedFees.rows.length)throw Error("Нет начислений с датой заказа");
         Object.assign(prior,{daily,promotionDays:dates,orderedFees});
         log("Сверены даты заказов WB");
@@ -254,7 +262,7 @@ async function main() {
       mergeMonths(data, part.orderMonths);
       Object.assign(data.stocks, part.stocks || {});
       data.fin.push(...part.fin); data.ads.push(...part.ads);
-      for (const field of [...ORDER_FIELDS, "orderFinFbo", "orderFinFbs", "orderAverages", "orderEvidence", "orderOffsets"]) {
+      for (const field of [...ORDER_FIELDS, "orderFinFbo", "orderFinFbs", "orderAverages", "orderEvidence", "orderOffsets","wbTransfers"]) {
         (data[field] ||= []).push(...(part[field] || []));
       }
       for (const [date, id, values] of part.funnel || []) {
@@ -304,7 +312,7 @@ function takeStore(prev, id) {
     orderFinFbo: (prev.orderFinFbo || []).filter((r) => mine(r[1])),
     orderFinFbs: (prev.orderFinFbs || []).filter((r) => mine(r[1])),
     orderAverages: (prev.orderAverages || []).filter((r) => mine(r[0])),
-    ...Object.fromEntries([...ORDER_FIELDS, "orderEvidence","orderOffsets"].map((field) => [field, (prev[field] || []).filter((r) => mine(r[1]))])),
+    ...Object.fromEntries([...ORDER_FIELDS, "orderEvidence","orderOffsets","wbTransfers"].map((field) => [field, (prev[field] || []).filter((r) => mine(r[1]))])),
     products: (prev.products || []).filter((p) => p.store === id), stocks,
     fin: (prev.fin || []).filter((r) => mine(r[1])), ads: (prev.ads || []).filter((r) => mine(r[1]))
   } };
