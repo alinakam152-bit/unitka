@@ -1890,15 +1890,23 @@
         const diff=(Math.round(sum*100)-Math.round(charged*100))/100;
         return `<div><b>${title} · ${rub2(sum)}</b>${audit[key+"Error"]?" · предыдущая выгрузка":""}<br>В реализации ${rub2(charged)} · разница ${rub2(diff)}</div>`;
       });
-      const entries=[...items].sort((a,b)=>Math.max(...b[1].map(Math.abs))-Math.max(...a[1].map(Math.abs)));
+      const daily=new Map((audit.daily||[]).map(([id,...v])=>[id,v]));
+      const labels=["Хранение","Приёмка","Штрафы","Прочие удержания","Удержания за продвижение","Эквайринг","Возмещение логистики","График выплат","Кешбэк","Изменение комиссии за кешбэк","Доплаты"];
+      const sums=labels.map((_,i)=>[...daily.values()].reduce((v,r)=>v+(r[i]||0),0));
+      for(const [id,v] of daily)if(!items.has(id)&&v.some(Boolean))items.set(id,[null,null]);
+      const rank=([k,a])=>Math.max(...a.map(Math.abs),...(daily.get(k)||[]).map(Math.abs));
+      const entries=[...items].sort((a,b)=>rank(b)-rank(a));
+      const detail=values=>labels.map((label,i)=>Math.abs(values[i])>=.005?label+" "+rub2(values[i]):"").filter(Boolean).join(" · ");
       return `<section class="services72"><b>Услуги WB · ${esc(st.name)}</b>
         ${lines.join("")}
+        ${daily.size?`<div><b>Дневные отчёты реализации</b><br>${detail(sums)}<br>Без продвижения штрафы и удержания составили ${rub2(sums[2]+sums[3])}. В прибыли учтено ${rub2(totals[2]||0)}.</div>`:""}
         <div class="muted small">Сравнение за месяц. В прибыли учтён отчёт о реализации. Отдельные отчёты WB показаны для сверки, даты начислений могут отличаться.</div>
         ${entries.length?`<details class="services-list" open><summary>По артикулам WB · ${int(entries.length)}</summary>
         ${entries.map(([sku,[storage,acceptance]])=>{
           const p=orderProduct(st.id+":"+sku);
           return `<div><b>${sku==="0"?"Без артикула":esc(sku)+(p.offerId?" · "+esc(p.offerId):"")}</b>
-            <br>Хранение ${storage==null?"—":rub2(storage)} · приёмка ${acceptance==null?"—":rub2(acceptance)}</div>`;
+            <br>Хранение ${storage==null?"—":rub2(storage)} · приёмка ${acceptance==null?"—":rub2(acceptance)}
+            ${daily.has(sku)&&detail(daily.get(sku))?`<br>По дням · ${detail(daily.get(sku))}`:""}</div>`;
         }).join("")}</details>`:""}</section>`;
     }).join("");
   }
