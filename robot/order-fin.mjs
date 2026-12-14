@@ -26,7 +26,8 @@ export class OrderFinance {
     }
     const gross = r2(order.price * ((v[F.sold] || 0) - (v[F.ret] || 0)));
     const linked = { ...v, [F.rev]: gross };
-    if (!(rate > 0 && rate <= 1)) rate = order.postingRate;
+    // Процент отправления без самой комиссии остаётся прогнозом.
+    if (!(rate > 0 && rate <= 1)) rate = Number.isFinite(v[F.comm]) ? order.postingRate : null;
     if (rate > 0 && rate <= 1) linked[F.comm] = r2(gross * rate);
     else if (Number.isFinite(netPayout)) linked[F.comm] = r2(gross - netPayout);
     this.charge(ref, pid, date, linked);

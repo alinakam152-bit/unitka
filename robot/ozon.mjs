@@ -182,37 +182,9 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
   }
   // 4. Начисления по дням (финансы)
   log("  начисления");
-  const fin = finAgg();
-  const serviceTypes = new Set();
-  const orderAdTypes = new Set();
-  const orderAdSpend = new Agg(1);
-  const offsets = new Agg(1);
-  const orderAds = { types: orderAdTypes, add: (date, id, spend) => orderAdSpend.add(date, id, { 2: spend }) };
-  try {
-    const res = await post("/v1/finance/accrual/types", {});
-    const types = res?.types ?? res?.result?.types ?? res?.result ?? [];
-    for (const type of Array.isArray(types) ? types : []) {
-      const name = type.name ?? type.type_name ?? "";
-      const id = Number(type.id ?? type.type_id);
-      if (/кросс|непредвид|между склад|вывоз|cross.?dock/i.test(name)) serviceTypes.add(id);
-      if (/оплата за заказ|продвижение за заказ|pay.?per.?order/i.test(name)) orderAdTypes.add(id);
-    }
-  } catch (e) { warnings.push(`Справочник начислений Ozon: ${e.message}`); }
-  const days = eachDay(daysAgo(finDays, now), daysAgo(1, now));
-  for (const d of days) {
-    let last = "";
-    for (let guard = 0; guard < 500; guard++) {
-      const res = await post("/v1/finance/accrual/by-day", { date: d, last_id: last });
-      const page = res?.result ?? res;
-      if (!Array.isArray(page?.accruals)) throw new Error("Не удалось прочитать начисления Ozon за " + d);
-      for (const a of page.accruals) addOzonAccrual(fin, a, (sku) => prod.get(sku)?.pid ?? pid(sku), "*" + store.id, orderFin, serviceTypes, orderAds, offsets);
-      const next = page.last_id || "";
-      if (next && (next === last || guard === 499)) throw new Error("Неполная загрузка начислений Ozon за " + d);
-      last = next;
-      if (!last) break;
-    }
-    out.finTo = d;
-  }
+  const {fin,offsets,orderAdSpend}=await readOzonCharges(post,store,sku=>prod.get(sku)?.pid??pid(sku),
+    orderFin,out.finFrom,daysAgo(1,now),warnings);
+  out.finTo=daysAgo(1,now);
   Object.assign(out, orderFin.result());
   const starFees = new Map(fin.rows().filter(r=>r[1]==="*"+store.id).map(r=>[r[0],r[F.pen]]));
   out.orderOffsets=offsets.rows().map(([d,id,delta])=>[d,id,delta,starFees.get(d)??0]);
@@ -558,4 +530,40 @@ export function addOzonAccrual(fin, a, pid, star = "*", orderFin, serviceTypes =
   if (ref && !a.container_fees && Math.abs(rest)>0.009 && Math.abs(rest-reclassified)<0.005)
     offsets?.add(d,star,{2:rest});
   if (Math.abs(rest) > 0.009) put(star, a.accrued_category === "CONTAINER" || a.container_fees ? F.serviceLogi : F.pen, rest);
+}
+
+
+export async function readOzonCharges(post,store,resolve,orderFin,from,to,warnings) {
+  const fin = finAgg();
+  const serviceTypes = new Set();
+  const orderAdTypes = new Set();
+  const orderAdSpend = new Agg(1);
+  const offsets = new Agg(1);
+  const orderAds = { types: orderAdTypes, add: (date, id, spend) => orderAdSpend.add(date, id, { 2: spend }) };
+  try {
+    const res = await post("/v1/finance/accrual/types", {});
+    const types = res?.types ?? res?.result?.types ?? res?.result ?? [];
+    for (const type of Array.isArray(types) ? types : []) {
+      const name = type.name ?? type.type_name ?? "";
+      const id = Number(type.id ?? type.type_id);
+      if (/кросс|непредвид|между склад|вывоз|cross.?dock/i.test(name)) serviceTypes.add(id);
+      if (/оплата за заказ|продвижение за заказ|pay.?per.?order/i.test(name)) orderAdTypes.add(id);
+    }
+  } catch (e) { warnings.push(`Справочник начислений Ozon: ${e.message}`); }
+  const days = eachDay(from,to);
+  for (const d of days) {
+    let last = "";
+    for (let guard = 0; guard < 500; guard++) {
+      const res = await post("/v1/finance/accrual/by-day", { date: d, last_id: last });
+      const page = res?.result ?? res;
+      if (!Array.isArray(page?.accruals)) throw new Error("Не удалось прочитать начисления Ozon за " + d);
+      for (const a of page.accruals) addOzonAccrual(fin, a, resolve, "*" + store.id, orderFin, serviceTypes, orderAds, offsets);
+      const next = page.last_id || "";
+      if (next && (next === last || guard === 499)) throw new Error("Неполная загрузка начислений Ozon за " + d);
+      last = next;
+      if (!last) break;
+    }
+
+  }
+  return {fin,offsets,orderAdSpend};
 }

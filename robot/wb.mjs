@@ -173,16 +173,9 @@ export async function collectWB(store, token, { http, log, now = new Date(), fin
   log("  отчёт о реализации");
   const fin = finAgg();
   const dFrom = daysAgo(finDays, now), dTo = daysAgo(1, now);
-  let rrdId = 0, maxDate = null;
+  let maxDate=null;
   try {
-    for (let guard = 0; guard < 100; guard++) {
-      const rows = (await http(`${H.finance}/api/finance/v1/sales-reports/detailed`, { method: "POST", headers: auth, body: { dateFrom: dFrom, dateTo: dTo, limit: 100000, rrdId } })) || [];
-      for (const r of rows) addWbFinRow(fin, r, pid, "*" + store.id, orderFin);
-      for (const r of rows) if (r.dateTo && (!maxDate || r.dateTo > maxDate)) maxDate = r.dateTo;
-      if (rows.length < 100000) break;
-      rrdId = rows[rows.length - 1].rrdId;
-      await sleep(pause);
-    }
+    maxDate=await readWbCharges(http,auth,store,orderFin,fin,dFrom,dTo,pause);
   } catch (e) {
     if (!e.limit) throw e;
     warnings.push(`Отчёт о реализации WB: ${e.message}`); // остальное (заказы, реклама, остатки) всё равно соберём
@@ -385,4 +378,21 @@ function findArray(res) {
     if (v && typeof v === "object") { const a = findArray(v); if (a.length) return a; }
   }
   return [];
+}
+
+
+export async function readWbCharges(http,auth,store,orderFin,fin,dFrom,dTo,pause) {
+  const pid=nm=>store.id+":"+nm;
+  let rrdId = 0, maxDate = null;
+  for (let guard = 0; guard < 100; guard++) {
+      const rows = (await http(`${H.finance}/api/finance/v1/sales-reports/detailed`, { method: "POST", headers: auth, body: { dateFrom: dFrom, dateTo: dTo, limit: 100000, rrdId } })) || [];
+      for (const r of rows) addWbFinRow(fin, r, pid, "*" + store.id, orderFin);
+      for (const r of rows) if (r.dateTo && (!maxDate || r.dateTo > maxDate)) maxDate = r.dateTo;
+      if (rows.length < 100000) break;
+      const next=rows.at(-1)?.rrdId;
+      if(!next||next===rrdId||guard===99)throw Error("Неполный отчёт о реализации WB");
+      rrdId=next;
+      await sleep(pause);
+    }
+  return maxDate;
 }

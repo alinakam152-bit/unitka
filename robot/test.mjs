@@ -523,4 +523,37 @@ await t("Ozon: отмена через 8 дней, неполный старый
  assert.equal(data.orders.find(r=>r[1]==="other:1")[2],3);
  assert.deepEqual(data.orderStages,[["2026-12-06","oz:1","cancelled",1,0]]);
 });
+await t("Ozon: продажа без комиссии не превращает ставку отправления в факт",()=>{
+  const f=new OrderFinance(), d="2026-12-10";
+  f.order("t","z:1",d,false,false,200,1,false,.23);
+  f.ozonSale("t","z:1",d,{[F.sold]:1,[F.rev]:200},0,null);
+  assert.equal(f.result().orderEvidence[0][4],0);
+  assert.equal(f.result().orderEvidence[0][11],46);
+});
+await t("WB и Ozon: дневной сбор заменяет прогноз и не дублирует начисления",async()=>{
+  const d="2026-12-10", now=new Date("2026-12-14T05:30:00Z");
+  const stores=[{mp:"wb",id:"w",token:"W"},{mp:"ozon",id:"z",clientId:"C",apiKey:"K"}];
+  const data={stores,products:[],orders:[],fin:[[d,"w:1",500]]};
+  let phase=0;
+  const http=async(url,{body}={})=>{
+    if(url.includes("supplier/orders"))return [{date:d+"T11:00:00",nmId:1,srid:"w1",priceWithDisc:500}];
+    if(url.endsWith("order-feed"))return {data:{orders:[]}};
+    if(url.includes("sales-reports"))return phase===2?[]:[{dateTo:d,nmId:1,srid:"w1",quantity:1,docTypeName:"Продажа",retailPriceWithDisc:500,forPay:phase?390:400,deliveryService:phase?35:0}];
+    if(url.includes("/posting/"))return {result:{has_next:false,postings:url.includes("/fbs/")?[]:[{posting_number:"z1",in_process_at:d+"T11:00:00Z",products:[{sku:1,quantity:1,price:"200"}],financial_data:{products:[{sku:1,commission_percent:23}]}}]}};
+    if(url.endsWith("/types"))return {types:[]};
+    return {accruals:phase===1&&body.date===d?[{date:d,unit_number:"z1",accrued_category:"POSTING",posting:{products:[{sku:1,quantity:1,commission:{seller_price:200,commission:-44,commission_ratio:22},delivery:{services:[{type_id:32,accrued:-20}]}}]}}]:[]};
+  };
+  const run=()=>collectRecentOrders(data,stores,{now,http,env:{W:"demo",C:"demo",K:"demo"},pause:0,log:()=>{}});
+  await run();
+  assert.equal(data.orderEvidence.find(r=>r[1]==="z:1")[11],46);
+  assert.equal(data.orderEvidence.find(r=>r[1]==="w:1")[6],0);
+  phase=1;await run();await run();
+  assert.equal(data.orderFinFbo.length,2);
+  assert.deepEqual(data.orderFinFbo.map(r=>r.slice(5,7)),[[110,35],[44,20]]);
+  assert(data.orderEvidence.every(r=>r[3]===1 && r.length===9));
+  phase=2;await run();
+  assert.deepEqual(data.orderFinFbo.map(r=>r.slice(5,7)),[[110,35],[44,20]]);
+  assert(stores.every(s=>s.chargesWarning));
+  assert.deepEqual(data.fin,[[d,"w:1",500]]);
+});
 console.log(`\nВсе проверки пройдены: ${n}`);
