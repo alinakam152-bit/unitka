@@ -6,7 +6,7 @@ import { OrderFinance } from "./order-fin.mjs";
 import { addWbFinRow, wbSearchPositions, collectWbOrders } from "./wb.mjs";
 import { addOzonAccrual, bucketOf, postingUnitPrice, postingPricePair, ozonOrderReport, ozonFunnel } from "./ozon.mjs";
 import { dailyAds, ozonAdStats, paidOrderStats } from "./ozon-ads.mjs";
-import { collectRecentOrders } from "./recent-orders.mjs";
+import { collectRecentOrders, incompleteDays } from "./recent-orders.mjs";
 import reports from "../rnp-data.js";
 import checks from "../order-check.js";
 import { realizationRows, realizationCsv } from "./ozon.mjs";
@@ -570,5 +570,13 @@ await t("Эквайринг WB исключён из комиссии, Ozon за
     ()=>"oz:2","*oz",f);
   assert.equal(fin.rows().find(r=>r[1]==="oz:2")[F.acq],10);
   assert.deepEqual(f.result().orderFinFbo.find(r=>r[1]==="oz:2").slice(5,7),[100,0]);
+});
+await t("Пропуск артикула не скрывается ростом соседнего товара, отмена сохраняет количество",()=>{
+  const d="2026-12-13",today="2026-12-14";
+  const prev=[[d,"a:1",2,400,0,0],[d,"a:2",1,500],[today,"a:1",1],[d,"b:1",4]];
+  const check=rows=>[...incompleteDays(prev,rows,"a",d,today)];
+  assert.deepEqual(check([[d,"a:1",1,200],[d,"a:2",2,1000]]),[d]);
+  assert.deepEqual(check([[d,"a:1",2,400,1,200],[d,"a:2",1,500]]),[]);
+  assert.deepEqual(check([[d,"a:1",1],[d,"a:1",1],[d,"a:2",1]]),[]);
 });
 console.log(`\nВсе проверки пройдены: ${n}`);

@@ -18,6 +18,23 @@ export function updateRecentOrders(data, store, part, { orderFrom, through, upda
   store.orderWarnings = part.warnings || [];
 }
 
+// Заказ после отмены остаётся в исходном количестве. Новые строки другого
+// артикула не подтверждают полноту дня. Храним единый снимок со всеми схемами.
+export function incompleteDays(previous=[],current=[],store,from,today) {
+  function count(rows) {
+    const totals=new Map();
+    for(const [d,p,q] of rows) {
+      if(d<from || d>=today || !p.startsWith(store+":"))continue;
+      const id=d+"|"+p;
+      totals.set(id,(totals.get(id)||0)+q);
+    }
+    return totals;
+  }
+  const fresh=count(current),keep=new Set();
+  for(const [id,n] of count(previous))if((fresh.get(id)||0)<n)keep.add(id.slice(0,10));
+  return keep;
+}
+
 export async function collectRecentOrders(data, stores, { http, log, now, pause, env }) {
   const through = day(now), updatedAt = now.toISOString();
   let updated = 0;
@@ -64,12 +81,8 @@ export async function collectRecentOrders(data, stores, { http, log, now, pause,
       }
       // Поздняя отмена меняет статус, но заказ остаётся в исходном количестве.
       // Если старый день пришёл частично, сохраняем прежний снимок этого дня.
-      const oldDays=new Map(), newDays=new Map(), keep=new Set();
-      for(const [d,pid,q] of data.orders||[])if(pid.startsWith(store.id+":") && d>=orderFrom && d<recentFrom)
-        oldDays.set(d,(oldDays.get(d)||0)+q);
-      for(const [d,,q] of part.orders)newDays.set(d,(newDays.get(d)||0)+q);
-      for(const [d,n] of oldDays)if((newDays.get(d)||0)<n)keep.add(d);
-      if(keep.size)part.warnings.push("Часть прошлых дней сохранена из предыдущего сбора из-за неполного списка заказов");
+      const keep=incompleteDays(data.orders,part.orders,store.id,orderFrom,through);
+      if(keep.size)part.warnings.push("Неполный список по артикулам. Сохранены предыдущие заказы за "+[...keep].sort().join(", "));
       const currentIds = new Set(products.map((product) => product.pid));
       for (const product of prod.values()) {
         if (!currentIds.has(product.pid)) {
@@ -94,7 +107,7 @@ export async function collectRecentOrders(data, stores, { http, log, now, pause,
         store.chargesCheckedAt=updatedAt;
         store.chargesFrom=orderFrom;
         store.chargesTo=to;
-        store.chargesWarning=partial?"Часть прежних начислений сохранена до полной сверки":"";
+        store.chargesWarning=keep.size?"Неполные заказы, оставили прошлые данные за "+[...keep].sort().join(", "):partial?"Часть прежних начислений сохранена до полной сверки":"";
         log(partial?"  Начисления обновлены частично":"  Начисления сверены");
       } catch {
         store.chargesWarning="Начисления не обновились, сохранены предыдущие данные";
