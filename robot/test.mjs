@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { encrypt, decrypt } from "./crypto.mjs";
 import { finAgg, F, OrdAgg, mskParts } from "./lib.mjs";
 import { OrderFinance } from "./order-fin.mjs";
-import { addWbFinRow, wbSearchPositions } from "./wb.mjs";
+import { addWbFinRow, wbSearchPositions, collectWbOrders } from "./wb.mjs";
 import { addOzonAccrual, bucketOf, postingUnitPrice, postingPricePair, ozonOrderReport, ozonFunnel } from "./ozon.mjs";
 import { ozonAdStats } from "./ozon-ads.mjs";
 import { collectRecentOrders } from "./recent-orders.mjs";
@@ -14,6 +14,17 @@ import { realizationRows, realizationCsv } from "./ozon.mjs";
 let n = 0;
 const t = async (name, fn) => { await fn(); n++; console.log("✓", name); };
 
+await t("Лента WB: один заказ не удваивается, новая штука и отмена попадают в дату создания",async()=>{
+  const date="2026-12-01", createdAt=date+"T22:00:00+03:00";
+  const item={nmId:1,createdAt,isMp:true,status:"order",sellerPrice:200};
+  const http=async url=>url.endsWith("order-feed")?{data:{orders:[
+    {...item,srid:"a"},{...item,srid:"b"},{...item,srid:"b"},{...item,srid:"c",status:"cancel"},
+    {...item,srid:"d",createdAt:"2026-11-30T12:00:00Z"}]}}:
+    [{nmId:1,date:createdAt,priceWithDisc:200,srid:"a"}];
+  const r=await collectWbOrders({id:"w"},"",{http,log:()=>{},orderFrom:date,through:date,pause:0,prod:new Map(),feed:true});
+  assert.deepEqual(r.orders,[[date,"w:1",3,600,1,200,0]]);
+  assert.deepEqual(r.ordersFbs,[[date,"w:1",2,400,1,200,0]]);
+});
 await t("дневной сбор: заменяет выбранные дни, сохраняет финансы и не стирает заказы при сбое", async () => {
   const wb = { id: "wb", name: "WB", mp: "wb", updatedAt: "2026-12-08T01:00:00Z", finTo: "2026-12-07" };
   const ozon = { id: "oz", name: "Ozon", mp: "ozon", updatedAt: wb.updatedAt, finTo: wb.finTo };

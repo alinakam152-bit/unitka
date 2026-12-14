@@ -71,6 +71,25 @@ async function main() {
     writeFileSync(encPath, await encrypt(prev, phrase));
     return;
   }
+  if (args.includes("--wb-links")) {
+    if(!prev) throw Error("Сначала нужен полный сбор");
+    for(const st of stores.filter(s=>s.mp==="wb")) {
+      const part=await collectWB(st,env[st.token],{http,log,now,pause,linkedOnly:true});
+      if(part.warnings.some(w=>w.startsWith("Лента заказов"))) throw Error("Лента WB не обновилась");
+      const meta=prev.stores.find(s=>s.id===st.id);
+      for (const field of [...ORDER_FIELDS,"orderEvidence","orderFinFbo","orderFinFbs","orderAverages"]) {
+        const idx=field==="orderAverages"?0:1;
+        prev[field]=(prev[field]||[]).filter(r=>!r[idx].startsWith(st.id+":")).concat(part[field]||[]);
+      }
+      const known=new Set(prev.products.map(p=>p.pid));
+      prev.products.push(...part.products.filter(p=>!known.has(p.pid)));
+      meta.ordersUpdatedAt=now.toISOString();
+      meta.orderFrom=part.orderFrom;
+    }
+    prev.generatedAt=now.toISOString();
+    writeFileSync(encPath,await encrypt(prev,phrase));
+    return;
+  }
   if (args.includes("--ozon-links")) {
     if (!prev) throw new Error("Сначала нужен полный сбор");
     for (const st of stores.filter(s => s.mp === "ozon")) {

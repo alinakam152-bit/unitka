@@ -1,6 +1,6 @@
 import { OrderFinance } from "./order-fin.mjs";
 // Сбор данных одного магазина Wildberries. Только чтение.
-import { F, finAgg, Agg, OrdAgg, num, day, daysAgo, eachDay, sleep, jwtExpires } from "./lib.mjs";
+import { F, finAgg, Agg, OrdAgg, num, day, daysAgo, eachDay, sleep, jwtExpires, mskParts } from "./lib.mjs";
 
 const H = {
   content: "https://content-api.wildberries.ru",
@@ -12,7 +12,30 @@ const H = {
   market: "https://marketplace-api.wildberries.ru"
 };
 
-export async function collectWbOrders(store, token, { http, log, orderFrom, through, pause, prod, orderFin = new OrderFinance() }) {
+async function orderFeed(http, auth, from, to, pause) {
+  const limit = 5000, fresh = new Map();
+  let snapshotTime, offset = 0;
+  for (let page=0; page<40; page++) {
+    if (page) await sleep(pause);
+    const body = {selectedPeriod: {start:from+"T00:00:00+03:00",end:to+"T23:59:59+03:00"},
+      pagination:{limit, offset, ...(snapshotTime ? {snapshotTime} : {})}};
+    const { data } = await http(H.analytics+"/api/analytics/v1/order-feed", {method:"POST", headers:auth, body});
+    if (!Array.isArray(data?.orders) || (data.currency && data.currency!=="RUB")) throw Error("Формат ленты WB");
+    if (snapshotTime && data.snapshotTime && snapshotTime!==data.snapshotTime) throw Error("Изменился снимок ленты WB");
+    snapshotTime ||= data.snapshotTime;
+    for (const r of data.orders) {
+      const key = String(r.srid || "").trim();
+      if (!key || !r.nmId || !r.createdAt) continue;
+      if (!fresh.has(key) || Date.parse(fresh.get(key).updatedAt)<Date.parse(r.updatedAt)) fresh.set(key,r);
+    }
+    if(data.orders.length<limit) return fresh;
+    if(!snapshotTime) throw Error("Нет снимка ленты WB");
+    offset+=data.orders.length;
+  }
+  throw Error("Лента WB получена частично");
+}
+
+export async function collectWbOrders(store, token, { http, log, orderFrom, through, pause, prod, orderFin = new OrderFinance(), feed = false, warnings=[] }) {
   const auth = { Authorization: token };
   const pid = (nm) => `${store.id}:${nm}`;
   log("  заказы");
@@ -27,8 +50,9 @@ export async function collectWbOrders(store, token, { http, log, orderFrom, thro
       // время заказа WB приходит уже по Москве: "2026-11-15T13:45:00"
       const hour = Number(String(o.date).slice(11, 13));
       const fbs = /продавц/i.test(String(o.warehouseType || ""));
-      if (o.srid && seenOrders.has(o.srid)) continue;
-      if (o.srid) seenOrders.add(o.srid);
+      const ref=String(o.srid || "").trim();
+      if (ref && seenOrders.has(ref)) continue;
+      if (ref) seenOrders.add(ref);
       orderFin.order(o.srid, pid(o.nmId), d, fbs, !!o.isCancel, num(o.priceWithDisc));
       const seller = num(o.priceWithDisc);
       const size = String(o.techSize ?? "").trim();
@@ -41,10 +65,39 @@ export async function collectWbOrders(store, token, { http, log, orderFrom, thro
     dateFrom = next;
     await sleep(pause);
   }
+  if (feed) {
+    const start = [orderFrom, daysAgo(29,new Date(through+"T12:00:00Z"))].sort().at(-1);
+    let rows;
+    try { rows=await orderFeed(http,auth,start,through,pause); }
+    catch(e) {
+      warnings.push("Лента заказов WB недоступна, учтена статистика заказов");
+      log("Лента WB недоступна: "+(e.status||"формат"));
+    }
+    if (rows) {
+      const overlap = [...rows.keys()].some(ref=>seenOrders.has(ref));
+      const statuses = new Set();
+      let added=false;
+      if (overlap) for(const [ref,r] of rows) {
+        if (seenOrders.has(ref)) continue;
+        const { day:d, hour }=mskParts(r.createdAt);
+        if (d<start || d>through || hour<0 || !prod.has(Number(r.nmId))) continue;
+        const status=String(r.status||"").toLowerCase();
+        if (/^[a-z_]{1,22}$/.test(status)) statuses.add(status);
+        if (!["order","sale","cancel","buyout","return","sold"].includes(status)) continue;
+        const price=num(r.sellerPrice);
+        if (!(price>0) || typeof r.isMp!=="boolean") continue;
+        const cancelled=status==="cancel", id=pid(r.nmId);
+        orderFin.order(ref,id,d,r.isMp,cancelled,price);
+        ord.add(d,id,hour,r.isMp,cancelled,price);
+        added=true;
+      }
+      log("Лента WB: совпадение номеров "+overlap+", дополнение "+added+", статусы "+[...statuses].join(","));
+    }
+  }
   return ord.result();
 }
 
-export async function collectWB(store, token, { http, log, now = new Date(), finDays = 90, orderDays = 60, pause = 61000 }) {
+export async function collectWB(store, token, { http, log, now = new Date(), finDays = 90, orderDays = 60, pause = 61000, linkedOnly = false }) {
   const auth = { Authorization: token };
   const pid = (nm) => `${store.id}:${nm}`;
   const warnings = [];
@@ -89,7 +142,7 @@ export async function collectWB(store, token, { http, log, now = new Date(), fin
 
   // 3. Заказы (последние 60 дней — чтобы сравнивать 28 дней с прошлыми 28)
   const orderFin = new OrderFinance();
-  Object.assign(out, await collectWbOrders(store, token, { http, log, orderFrom: out.orderFrom, through: day(now), pause, prod, orderFin }));
+  Object.assign(out, await collectWbOrders(store, token, { http, log, orderFrom: out.orderFrom, through: day(now), pause, prod, orderFin,feed:true,warnings }));
 
   // 4. Отчёт о реализации (финансы)
   log("  отчёт о реализации");
@@ -110,6 +163,10 @@ export async function collectWB(store, token, { http, log, now = new Date(), fin
     warnings.push(`Отчёт о реализации WB: ${e.message}`); // остальное (заказы, реклама, остатки) всё равно соберём
   }
 
+  if(linkedOnly) {
+    if(!maxDate || !out.orders.length || warnings.some(w=>w.startsWith("Отчёт о реализации"))) throw Error("Неполный сбор WB");
+    return {...out, ...orderFin.result(), products:[...prod.values()]};
+  }
   // 5. Реклама по артикулам (статистика кампаний)
   log("  реклама");
   try {

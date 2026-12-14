@@ -7,6 +7,10 @@ on:
     - cron: "20 2-18/2 * * *"   # заказы каждые два часа, с 07:20 до 23:20 по Екатеринбургу
   workflow_dispatch:
     inputs:
+      wb_links:
+        description: "Сверить заказы и начисления WB с лентой"
+        type: boolean
+        default: false
       check_dates:
         description: "Проверить даты заказов без изменения данных (ГГГГ-ММ-ДД через запятую)"
         type: string
@@ -61,6 +65,8 @@ jobs:
         run: |
           if [ -n "$CHECK_DATES" ]; then
             node robot/run.mjs --check-orders
+          elif [ "${{ inputs.wb_links == true }}" = "true" ]; then
+            node robot/run.mjs --wb-links
           elif [ "${{ inputs.realization_only == true }}" = "true" ]; then
             node robot/run.mjs --realization-only
           elif [ "${{ inputs.ozon_links == true }}" = "true" ]; then
