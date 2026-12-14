@@ -98,9 +98,14 @@
   }
   const num = (v, d = 0) => { const n = Number(v); return isFinite(n) ? n : d; };
   let state = loadState();
+  function protectCosts() {
+    if (D && !D.demo && sessionPhrase) return window.UnitkaVault.snapshot(state.costs,state.costHistory,sessionPhrase,decrypt);
+  }
+  document.addEventListener("unitka-backup-error",()=>toast("Копия цен не сохранена. Проверьте место в браузере."));
   const save = () => {
     const saved = ls.set(KEY, JSON.stringify(state));
     if (!saved) toast("Не получилось сохранить в браузере");
+    if(saved) protectCosts();
     return saved;
   };
 
@@ -131,6 +136,7 @@
 
   function setData(data, keepSelection = false) {
     D = data;
+    UNIT = null;
     const prod = new Map(D.products.map((p) => [p.pid, p]));
     const stores = new Map(D.stores.map((s) => [s.id, s]));
     const today = dayStr(new Date(D.generatedAt));
@@ -289,6 +295,7 @@
   }
   function render() {
     if (!D) { nav.hidden = true; return renderLock(); }
+    protectCosts();
     nav.hidden = false;
     const { parts, q } = route();
     const page = parts[0] || "orders";
@@ -664,16 +671,75 @@
   }
 
   // ================= Главная =================
+  function ownerPanel(from,to,pFrom,pTo,finRows,fFrom,fTo) {
+    const cur=ordPeriod(from,to,"all"), prev=ordPeriod(pFrom,pTo,"all");
+    const a=cur.T,b=prev.T;
+    const complete=allOrderAdsCovered(orderAdsCoverage(from,to,cur.pending));
+    const prior=allOrderAdsCovered(orderAdsCoverage(pFrom,pTo,prev.pending));
+    const usable=(r)=>!r.T.unpriced&&!r.rows.some(p=>p.noCost);
+    const ok=usable(cur), salesCompare=pFrom>=IX.ordMin && !b.unpriced, compare=salesCompare && usable(prev);
+    const diff=(x,y,ratio=false)=>x==null||y==null?"—":(x>y?"+":"")+(ratio?nf2.format((x-y)*100)+" п. п.":rub(x-y));
+    const card=(label,x,y,ratio=false)=>`<div><span>${label}</span><strong>${x==null?"—":ratio?pct(x):rub(x)}</strong><small>${diff(x,y,ratio)}</small></div>`;
+    const changes=[
+      ["Заказы после отмен",a.sum-b.sum],["Возвраты",b.refund-a.refund],["Комиссии",b.comm-a.comm],
+      ["Логистика",b.logi-a.logi],["Реклама",b.ads-a.ads],["Себестоимость",b.cogs-a.cogs],
+      ["Налоги и НДС",b.vat+b.tax-a.vat-a.tax],["Внутренние и свои расходы",b.internal+b.ownCosts-a.internal-a.ownCosts],
+      ["Компенсации",a.comp-b.comp]
+    ].sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]));
+    const risks=[];
+    for(const r of finRows) {
+      const flags=r.flags, reasons=[];
+      let severity=0;
+      if(r.missingCostUnits) {reasons.push("Нет себестоимости за часть периода");severity=1;}
+      if(flags.includes("loss")) {reasons.push("Убыток "+rub(-r.profit));severity=3;}
+      if(flags.includes("adsnosale")) {reasons.push("Реклама без выкупов "+rub(r.ads));severity=Math.max(severity,2);}
+      if(flags.includes("drr")) reasons.push("ДРР "+pct(r.drr)+" при пороге "+state.thresholds.drr+"%");
+      if(flags.includes("low")) reasons.push("Маржа "+pct(r.margin)+" ниже "+state.thresholds.margin+"%");
+      if(reasons.length) risks.push({pid:r.pid,severity,amount:Math.max(-r.profit,r.ads),reasons});
+    }
+    const demand=aggOrders(addDays(IX.today,-14),addDays(IX.today,-1)).byP;
+    for(const [pid,o] of demand) {
+      const stock=stockOf(pid),qty=o.qty-o.cq;
+      if(stock==null||qty<=0||stock<0||14*stock/qty>7||IX.stores.get(storeOf(pid))?.stockPartial) continue;
+      const line=risks.find(r=>r.pid===pid)||{pid,severity:0,amount:0,reasons:[]};
+      line.reasons.push(stock?"Остаток "+int(stock)+" шт. ≈ "+Math.ceil(14*stock/qty)+" дн.":"Нет остатка");
+      if(!risks.includes(line))risks.push(line);
+    }
+    risks.sort((x,y)=>y.severity-x.severity||y.amount-x.amount);
+    const issue=({pid,reasons})=>{
+      const p=orderProduct(pid);
+      return `<a href="#/item/${encodeURIComponent(pid)}"><b>${esc(p.offerId||p.name)} <small>${esc(storeName(storeOf(pid)))}</small></b><span>${esc(reasons.join(" · "))}</span></a>`;
+    };
+    return `<section class="panel owner54">
+      <div class="head-row"><h2>Заказы · ${dm(from)} – ${dm(to)}</h2><a href="#/finance/history">История по годам →</a></div>
+      <p class="muted small">Изменение к ${dm(pFrom)} – ${dm(pTo)} · все схемы${to===calendarToday()?" · сегодня день ещё идёт":""}</p>
+      <div class="owner-numbers">
+      ${card("Без отмен",a.unpriced?null:a.sum,salesCompare?b.sum:null)}
+      ${card("Прогноз прибыли",ok?a.profit:null,compare?b.profit:null)}
+      ${card("Маржа",ok?a.rent:null,compare?b.rent:null,true)}
+      ${card("Реклама",complete||a.ads?a.ads:null,prior&&salesCompare&&complete?b.ads:null)}
+      ${card("ДРР",complete&&!a.unpriced?a.drr:null,prior&&salesCompare?b.drr:null,true)}
+      </div>
+      <p class="small muted">Комиссия и логистика подтверждены по ${int(a.fullFact)} из ${int(a.orders)} шт.${!ok?" Пропущены цены или себестоимость.":""}${!complete?" Реклама неполная, прибыль может быть завышена.":""}${!taxRate()?" Налог не указан.":""}</p>
+      ${ok&&compare?`<details><summary>Что изменило прогноз прибыли · ${diff(a.profit,b.profit)}</summary>${complete&&prior?"":"<p>Пока учтены только доступные расходы на рекламу. Итог изменится после обновления.</p>"}<div class="owner-changes">${changes.map(([name,value])=>`<div>${name} <b class="${signCls(value)}">${diff(value,0)}</b></div>`).join("")}</div></details>`:""}
+      </section>
+      <section class="panel risk54"><h2>Товары, требующие внимания · ${int(risks.length)}</h2>
+      <p class="small muted">По отчётам за ${dm(fFrom)} – ${dm(fTo)}. Запас на сегодня оценён по заказам за 14 полных дней, порог 7 дней.</p>
+      ${risks.slice(0,4).map(issue).join("")||"Проблем по доступным данным не найдено"}
+      ${risks.length>4?`<details><summary>Ещё ${risks.length-4}</summary>${risks.slice(4).map(issue).join("")}</details>`:""}</section>`;
+  }
+
+  let homeClosed=false;
   function renderHome() {
     const n = Number(state.view.home) || 28;
     const day = n === 1 ? clampDay(DAY.home || IX.today, IX.ordMin, IX.today) : null;
-    const to = day || IX.today, from = addDays(to, -(n - 1));
+    const to = day || (homeClosed ? addDays(IX.today,-1) : IX.today), from = addDays(to, -(n - 1));
     const pFrom = addDays(from, -n), pTo = addDays(from, -1);
     const cur = aggOrders(from, to), prev = aggOrders(pFrom, pTo);
     const tot = (m) => [...m.byDay.values()].reduce((t, d) => ({ qty: t.qty + d.qty, sum: t.sum + d.sum, cq: t.cq + d.cq, cs: t.cs + d.cs }), { qty: 0, sum: 0, cq: 0, cs: 0 });
     const c = tot(cur), p = tot(prev);
     // Финансы за последние n дней, по которым есть отчёты
-    const fTo = day || IX.finTo, fFrom = addDays(fTo, -(n - 1));
+    const fTo = day || (IX.finTo<to?IX.finTo:to), fFrom = addDays(fTo, -(n - 1));
     const fin = aggFin(fFrom, fTo);
     const rows = [...fin.byP.entries()].map(([pid, a]) => calc(pid, a));
     const fs = rows.reduce((t, r) => ({ rev: t.rev + r.rev, profit: t.profit + r.profit, ads: t.ads + r.ads, units: t.units + r.units, cogs: t.cogs + r.cogs }), { rev: 0, profit: 0, ads: 0, units: 0, cogs: 0 });
@@ -683,7 +749,8 @@
       ${demoNote()}
       <div class="head-row"><h1>Главная</h1>${seg("home", [[1, "1 день"], [7, "7 дней"], [14, "14 дней"], [28, "28 дней"]], n, "Период")}</div>
       ${storeChips()}
-      ${day ? dayPicker("home", day, IX.ordMin, IX.today) : ""}
+      ${day ? dayPicker("home", day, IX.ordMin, IX.today) : seg("home-scope",[["today","По сегодня"],["closed","По вчера"]],homeClosed?"closed":"today","Конец периода заказов")}
+      ${ownerPanel(from,to,pFrom,pTo,rows,fFrom,fTo)}
       <div class="home-grid">
         <div class="home-left">
         <section class="panel chart-panel">
@@ -710,7 +777,7 @@
         </section>
         </div>
         <section class="panel attention">
-          <h2>На что обратить внимание</h2>
+          <h2>Сводка рисков за 28 дней</h2>
           ${attentionList()}
         </section>
       </div>
@@ -1112,10 +1179,10 @@
     const recent = new Map((D.orderAverages || []).map(([pid, comm, logi, count]) => [pid, { comm, logi, count }]));
     const closed = new Map((D.orderMonths || []).map(([month, pid, factor, fees]) =>
       [month + "|" + pid, { factor, fees }]));
-    UNIT = { tag, per, st, recent, closed };
+    UNIT = { tag, per, st, recent, closed, rateFor:window.UnitkaEstimate.rates(D) };
     return UNIT;
   }
-  function ordCalc(pid, o, fact, expenses, evidence) {
+  function ordCalc(pid, o, fact, expenses, evidence, scheme) {
     const U = unitCosts();
     const own = U.per.get(pid), sh = U.st.get(storeOf(pid)) || {};
     const pick = (f) => own?.[f] ?? sh[f] ?? 0;
@@ -1128,7 +1195,8 @@
     const month = ozon ? U.closed.get(priorMonth + "|" + pid) : null;
     const missingCommission = Math.max(0, qty - commQty), missingLogistics = Math.max(0, qty - logiQty);
     const openAmount = Math.max(0, sum - commSum);
-    const rate = missingCommission && openAmount ? month?.fees?.[Math.round(100 * openAmount / missingCommission)] : null;
+    const reportRate = missingCommission && openAmount ? month?.fees?.[Math.round(100 * openAmount / missingCommission)] : null;
+    const rate = reportRate ?? U.rateFor(pid,o.date,missingCommission,openAmount,scheme,ozon);
     const comm = factComm + (rate > 0 && rate < 1 ? openAmount * rate :
       estimate?.comm != null ? missingCommission * estimate.comm : openAmount * pick("commR"));
     const logi = factLogi + missingLogistics * (estimate?.logi ?? pick("logiU"));
@@ -1141,7 +1209,9 @@
     const { ads, internal, comp } = expenses;
     const estimatedPay = income + comp - comm - logi - ads - internal;
     const pre = estimatedPay - ownCosts - cogs;
-    const knownFactor = ozon ? state.orderTaxHistory[priorMonth]?.[pid] ?? month?.factor : null;
+    const currentMonth = o.date.slice(0,7);
+    const knownFactor = ozon ? state.orderTaxHistory[currentMonth]?.[pid] ?? U.closed.get(currentMonth+"|"+pid)?.factor ??
+      state.orderTaxHistory[priorMonth]?.[pid] ?? month?.factor : null;
     const useOzonForecast = ozon && knownFactor == null;
     const grossTaxBase = ozon ? Math.max(0, sum - refund) * (knownFactor ?? 0.8)
       : Math.max(0, (expenses.buyerSum ?? income) + comp);
@@ -1155,8 +1225,8 @@
       fullFact: both + cancelledWithFact + cancelledWithoutCharges, partialFact: Math.max(0, commQty + logiQty - 2 * both),
       netSold, comm, logi, ads, internal, comp, estimatedPay, ownCosts, cogs, vat, taxBase, tax, useOzonForecast, ozon, adsEstimated: expenses.adsEstimated,
       profit: pre - vat - tax, noCost: typeof cost !== "number" && units > 0,
-      fallback: (missingCommission > 0 && estimate?.comm == null) || (missingLogistics > 0 && estimate?.logi == null),
-      noHist: (missingCommission > 0 && estimate?.comm == null && (own?.commR ?? sh.commR) == null) ||
+      fallback: (missingCommission > 0 && !rate && estimate?.comm == null) || (missingLogistics > 0 && estimate?.logi == null),
+      noHist: (missingCommission > 0 && !rate && estimate?.comm == null && (own?.commR ?? sh.commR) == null) ||
         (missingLogistics > 0 && estimate?.logi == null && (own?.logiU ?? sh.logiU) == null) };
   }
   function ordPeriod(from, to, scheme, detail = false) {
@@ -1252,7 +1322,7 @@
       }
       const exact = evidence.get(id);
       const row = ordCalc(pid, order, fact.get(id) || Array(10).fill(0), accounting,
-        exact || (Array.isArray(D.orderEvidence) ? Array(6).fill(0) : null));
+        exact || (Array.isArray(D.orderEvidence) ? Array(6).fill(0) : null), scheme);
       const fbs = byFbs?.get(id);
       row.fbsOrders = scheme === "fbs" ? row.qty : scheme === "fbo" ? 0 : (fbs?.qty ?? 0) - (fbs?.cq ?? 0);
       const product = grouped.get(pid);
@@ -1333,7 +1403,7 @@
     ret: "Возвращённые штуки из отчётов, привязанные к дате оформления исходного заказа.",
     units: "Штуки из отчётов о продажах за вычетом возвращённых штук.",
     rev: "Выручка по отчётам маркетплейса за вычетом возвратов.",
-    comm: "По связанным продажам берём начисления. Для остальных заказов Ozon ищем ставку за предыдущий месяц по тому же товару и цене. Если её нет, берём среднее по последним 10 выкупам.",
+    comm: "По связанным продажам берём начисления. Для остальных заказов Ozon ищем ставку за предыдущий месяц по тому же товару и цене. Затем для WB и Ozon проверяем фактическую ставку за предыдущие 28 дней от 3 шт. На Ozon нужна та же средняя цена, на WB допускаем отклонение до 10%. Дальше используем среднее по выкупам или долю комиссии из отчётов.",
     logi: "Доставка и возврат конкретных заказов. Используем начисления из отчёта и среднюю стоимость доставки по последним 10 выкупленным заказам для оставшихся штук.",
     ads: "Показатели включают весь подтверждённый расход. В таблице Ozon расход дня относится к заказам SKU. WB делит расход дня поровну между размерами карточки. Если известны размеры не всех заказов, используется оценка по штукам.",
     internal: "Начисления из отчётов за выбранные даты. Сюда входят кросс-докинг, непредвиденная логистика, хранение, приёмка, утилизация, подписки, эквайринг, штрафы и другие услуги. Начисления без артикула входят в итог магазина.",
@@ -1341,7 +1411,7 @@
     cogs: "Себестоимость одной штуки из настроек × количество штук с учётом известных возвратов.",
     ownCosts: "Ваши затраты на штуку из настроек, например упаковка или фулфилмент.",
     vat: "НДС по ставке из настроек. Доля НДС в сумме равна ставке, делённой на 100 плюс ставка.",
-    taxBase: "Для Ozon база заказа оценена по коэффициенту товара за предыдущий закрытый месяц. Если истории нет, используется 0,8. Для WB берём оплату покупателя при наличии пар цен, иначе цену продавца. Учитываем возвраты и компенсации. Из базы УСН «Доходы» вычитается выделенный НДС.",
+    taxBase: "Для Ozon база заказа оценена по коэффициенту товара за месяц заказа, если отчёт уже есть, иначе за предыдущий месяц. Если истории нет, используется 0,8. Для WB берём оплату покупателя при наличии пар цен, иначе цену продавца. Учитываем возвраты и компенсации. Из базы УСН «Доходы» вычитается выделенный НДС.",
     tax: "Налог по ставке и базе из настроек. При расчёте базы из доходов вычитается НДС.",
     forecast: "Из суммы после отмен вычитаем возвраты, комиссию, логистику, рекламу, внутренние и свои расходы, себестоимость, НДС и налог. Прибавляем компенсации. Недостающие комиссию и доставку оцениваем по истории выкупов.",
     profit: "Выручка и компенсации по отчётам за период за вычетом фактических начислений площадки, рекламы, себестоимости, своих расходов, НДС и налога.",
@@ -1542,7 +1612,7 @@
           ["factComm", "Комиссия в начислениях, ₽"], ["factLogi", "Логистика в начислениях, ₽"],
           ["commQty", "С начисленной комиссией, шт."], ["commSum", "Цена заказов с комиссией, ₽"],
           ["logiQty", "С начисленной логистикой, шт."], ["commForecast", "Комиссия по прогнозу, ₽"],
-          ["withMonth", "Расчёт налога по данным прошлого месяца Ozon, шт."]];
+          ["withMonth", "Расчёт налога по данным месячного отчёта Ozon, шт."]];
         const heading = ["Строка", "Магазин", "Артикул продавца", "Артикул площадки", ...columns.map(([, label]) => label)];
         const exportRow = (title, store, offer, sku, values) => [title, store, offer, sku, ...columns.map(([field]) => {
           const val = values[field];
@@ -1807,6 +1877,17 @@
         </div>
         <section class="panel ord-kpi">
           <h2>Показатели</h2>
+          <details class="audit54"><summary>Проверка начислений WB и Ozon</summary>
+          ${["wb","ozon"].map(mp=>{
+            const lines=cur.rows.filter(r=>IX.stores.get(storeOf(r.pid))?.mp===mp);
+            if(!lines.length)return "";
+            const sum=f=>lines.reduce((n,r)=>n+r[f],0);
+            return `<p><b>${mp==="wb"?"WB":"Ozon"} · ${int(sum("qty"))} шт. · ${rub2(sum("sum"))}</b><br>
+              Комиссия ${rub2(sum("comm"))} · начислено ${rub2(sum("factComm"))} · прогноз ${rub2(sum("commForecast"))}<br>
+              Логистика · начислено ${rub2(sum("factLogi"))} · прогноз ${rub2(sum("logi")-sum("factLogi"))}<br>
+              Без комиссии в отчёте ${int(Math.max(0,sum("qty")-sum("commQty")))} шт. · без логистики ${int(Math.max(0,sum("qty")-sum("logiQty")))} шт.</p>`;
+          }).join("")}
+          <p>Проверить себестоимость · ${noCost} арт. Без истории ставки или логистики · ${noHist} арт.</p></details>
           <ul class="kv">
             ${L("orders", "Заказы", int(T.orders) + " шт", delta(T.orders, P.orders))}
             ${L("cq", "Отмены", int(T.cq) + " шт", deltaN(T.cq, P.cq), T.orders ? pct(T.cq / T.orders) : "")}
@@ -1834,7 +1915,7 @@
           </ul>
           ${noCost ? `<p class="banner small">Нет себестоимости у ${noCost} ${plural(noCost, "товара", "товаров", "товаров")} — их прибыль завышена. <a href="#/settings?filter=nocost">Указать</a></p>` : ""}
           ${incomplete ? `<p class="banner small">Нет цены у ${int(T.unpriced)} заказанных шт. Сумма заказов и общий прогноз прибыли появятся после загрузки цен.</p>` : ""}
-          ${rows.some((r) => r.ozon) && (taxRate() || vatShare()) ? `<p class="muted small">Оценка налога Ozon по прошлому месяцу — ${int(T.withMonth)} шт.${rows.some((r) => r.useOzonForecast) ? " Без истории применяется коэффициент 0,8." : ""}</p>` : ""}
+          ${rows.some((r) => r.ozon) && (taxRate() || vatShare()) ? `<p class="muted small">Оценка налога Ozon по месячным отчётам — ${int(T.withMonth)} шт.${rows.some((r) => r.useOzonForecast) ? " Без истории применяется коэффициент 0,8." : ""}</p>` : ""}
           ${cur.pending.size ? `<p class="banner small">Расходы на рекламу Ozon могут быть неполными (${[...cur.pending].map(id => esc(storeName(id))).join(", ")}). ${cur.adEstimate ? "До поступления начислений учтены доступные расходы Performance." : "Прибыль может быть завышена."}</p>` : ""}
           ${rows.some(r => !r.ozon) ? '<p class="muted small">Для налога WB учитываем цену покупателя. Где её пока нет, берём цену продавца.</p>' : ""}
           ${noReportNote(to, true)}
@@ -2048,13 +2129,7 @@
         const text=await f.text();
         if (f.name.endsWith(".enc")) return show(await decrypt(text,sessionPhrase));
         const data=window.UnitkaHistory.validate(JSON.parse(text));
-        const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12)), iter=310000;
-        const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(sessionPhrase.normalize("NFC")),"PBKDF2",false,["deriveKey"]);
-        const key=await crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:iter,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["encrypt"]);
-        const packed=await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
-        const encode=bytes=>btoa(Array.from(bytes,c=>String.fromCharCode(c)).join(""));
-        const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,packed);
-        const archive=JSON.stringify({v:1,iter,salt:encode(salt),iv:encode(iv),data:encode(new Uint8Array(cipher))});
+        const archive=await window.UnitkaVault.seal(text,sessionPhrase);
         if (!el.isConnected || await decrypt(archive,sessionPhrase).then(obj=>JSON.stringify(obj)!==JSON.stringify(data))) throw Error();
         show(data);
         download("unitka-history.enc",archive,"application/octet-stream");
@@ -3118,6 +3193,7 @@
         </section>
         <section class="panel">
           <h2>Копия данных</h2>
+          <div id="cost-vault"></div>
           <p class="muted small">Себестоимость, журнал операций, налог и пороги хранятся в браузере. Скачайте копию для восстановления или переноса на телефон.</p>
           <div class="btn-row"><button class="btn primary" data-act="export">Скачать копию данных</button><button class="btn" data-act="import">Загрузить копию</button></div>
         </section>
@@ -3134,6 +3210,14 @@
           <div class="btn-row"><button class="btn danger" data-act="forget">Забыть фразу на этом устройстве</button></div>
         </section>
       </div>`;
+    window.UnitkaVault.panel(app.querySelector("#cost-vault"),sessionPhrase,decrypt,download,async data=>{
+      if(!confirm("Заменить только себестоимость и историю цен выбранной копией? Текущие цены останутся в локальном архиве.")) return;
+      if(!await protectCosts()) return toast("Не удалось сохранить текущую копию. Восстановление отменено.");
+      const before={costs:state.costs,costHistory:state.costHistory};
+      state.costs=cleanCosts(data.costs);state.costHistory=cleanCostHistory(data.costHistory);
+      if(!save()){Object.assign(state,before);return;}
+      render();toast("Себестоимость восстановлена");
+    });
     const num = (id) => { const v = document.getElementById(id).value; return v === "" ? null : Number(v); };
     app.querySelector("#tax-rate").addEventListener("input", () => { state.tax.rate = num("tax-rate"); save(); });
     app.querySelector("#tax-base").addEventListener("change", (e) => { state.tax.base = e.target.value; save(); toast("База налога сохранена"); });
@@ -3146,7 +3230,7 @@
       const art = inp.closest("li").dataset.art;
       if (inp.value === "") delete state.costs[art];
       else { const n = Number(inp.value); if (!(n >= 0)) { toast("Нужно число 0 или больше"); return; } state.costs[art] = n; }
-      save(); inp.closest("li").querySelector("[data-act=cost-del]").disabled = inp.value === ""; toast("Себестоимость сохранена");
+      if(!save()) return; inp.closest("li").querySelector("[data-act=cost-del]").disabled = inp.value === ""; toast("Себестоимость сохранена");
     }));
     const s = app.querySelector("#cost-search");
     s.addEventListener("change", () => { const qq = new URLSearchParams(route().q); s.value ? qq.set("s", s.value) : qq.delete("s"); location.hash = "#/settings?" + qq; });
@@ -3414,6 +3498,7 @@
         if (act in RANGE) RANGE[act] = null;
         state.view[act] = Number(v); listLimit = 50; save(); return render();
       }
+      if (act === "home-scope") { homeClosed=v==="closed";return render(); }
       if (act === "day-set") { DAY[v] = b.dataset.day; return render(); }
       if (act === "day-step") { const cur = app.querySelector(`input[data-day="${v}"]`); if (cur) { DAY[v] = addDays(cur.value, Number(b.dataset.step)); return render(); } }
       if (act === "abc" || act === "report") { state.view[act] = v; save(); return render(); }

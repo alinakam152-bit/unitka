@@ -1,20 +1,22 @@
 /* Юнитка — service worker: приложение открывается без интернета.
    ВАЖНО: при КАЖДОЙ выкладке повышай VERSION (v1 → v2 → v3 ...),
    иначе телефон будет показывать старую версию. */
-const VERSION = "v53";
+const VERSION = "v54";
 const CACHE = "unitka-" + VERSION;
 
 // Файлы приложения — ровно так, как они подключены в index.html
 const APP_FILES = [
   "./",
   "index.html",
-  "style.css?v=33",
+  "style.css?v=34",
   "demo-data.js?v=17",
   "orders-xlsx.js?v=1",
   "order-check.js?v=1",
   "periods.js?v=1",
   "history.js?v=2",
-  "app.js?v=39",
+  "vault.js?v=1",
+  "estimate.js?v=1",
+  "app.js?v=40",
   "finance-data.js?v=1",
   "rnp-data.js?v=17",
   "manifest.webmanifest",
