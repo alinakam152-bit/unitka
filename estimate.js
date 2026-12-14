@@ -145,18 +145,16 @@
       // Независимая сверка остатка с отправлениями без ставки.
       if(at(6)>0 && at(6)<n && at(9)===n-at(6) && at(10)>0 &&
          Math.abs(at(7)+at(10)-sum)<.005 && at(8)>0 && at(8)<at(7)) {
-        const closed=fees?.[Math.round(100*at(7)/at(6))];
-        if(closed>0 && closed<1) {source?.("отчёт месяца");value+=at(7)*closed;}
-        else {source?.("ставка части отправлений");value+=at(8); posting+=at(6);}
+        source?.("ставка части отправлений");value+=at(8);posting+=at(6);
         n-=at(6);sum=at(10);
       }
       const price=Math.round(100*sum/n);
-      const actual=fees?.[price];
-      if(actual>0 && actual<1) {source?.("отчёт месяца");value+=sum*actual;continue;}
       // Ранние данные могут устареть после отмен. Проверяем сумму и количество.
       if(!at(9) && n===count && at(6)===n && Math.abs(at(7)-sum)<.005 && at(8)>0 && at(8)<sum) {
         source?.("ставка отправления");value+=at(8); posting+=n;continue;
       }
+      const actual=fees?.[price];
+      if(actual>0 && actual<1) {source?.("отчёт месяца");value+=sum*actual;continue;}
       const matched=sameDay?.(n,sum,kind);
       const rate=matched ?? prior?.[price] ?? rateFor(n,sum,kind);
       if(rate>0 && rate<1) {
