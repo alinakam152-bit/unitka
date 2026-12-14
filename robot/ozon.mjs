@@ -189,7 +189,7 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
   Object.assign(out, orderFin.result());
   out.ozonReview=review.rows();
   try {
-    out.ozonReturns=await reviewReturns(post,orderFin,sku=>prod.get(sku)?.pid??pid(sku),out.orderFrom,now);
+    out.ozonReturns=await reviewReturns(post,orderFin,sku=>prod.get(sku)?.pid??pid(sku),out.orderFrom,now,out);
     log(out.ozonReturns.length?"Возвраты сверены с отправлениями":"Нет связанных возвратов");
   } catch(e){log("Сверка возвратов недоступна "+(Number(e.status)||"формат"));}
   try {

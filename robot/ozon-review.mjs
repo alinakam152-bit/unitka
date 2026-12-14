@@ -113,7 +113,7 @@ export async function postingFees(post,orders,resolve,review,fin,log){
 }
 
 // Сопоставление возвратов с начислениями. Номера отправлений остаются в памяти.
-export async function reviewReturns(post,orders,resolve,from,until){
+export async function reviewReturns(post,orders,resolve,from,until,details){
   const seen=new Set(), byOrder=new Map(), totals=new Map();
   let last_id=0;
   for(let page=0;page<100;page++){
@@ -131,6 +131,9 @@ export async function reviewReturns(post,orders,resolve,from,until){
       if(!o || o.cancelled || !(o.price>0) || !Number.isSafeInteger(n) || n<=0)continue;
       const item=byOrder.get(id)||{n:0,cleared:0};
       item.n+=n;
+      const date=Date.parse(r.logistic?.return_date);
+      if(!Number.isFinite(date) || date>until.getTime() || r.logistic?.technical_return_moment ||
+        r.logistic?.cancelled_with_compensation_moment || /cancel|reject/i.test(r.visual?.status?.sys_name||""))item.excluded=true;
       if(Number(r.return_clearing_id)>0)item.cleared+=n;
       byOrder.set(id,item);
     }
@@ -139,14 +142,38 @@ export async function reviewReturns(post,orders,resolve,from,until){
     if(!Number.isSafeInteger(next)||next<=0||next===last_id||page===99)throw Error("Курсор возвратов");
     last_id=next;
   }
+  const pending=new Map();
   for(const [id,r] of byOrder){
     const o=orders.orders.get(id),charge=orders.charges.get(id);
     const key=o.date+"|"+o.pid;
     const v=totals.get(key)||[0,0,0,0,0];
+    // Отдельный прогноз на время между физическим возвратом и проводкой.
+    // Только полностью возвращённая позиция с подтверждённой продажей.
+    if(!r.excluded && r.n===o.qty && charge?.sold===o.qty && !charge.ret){
+      const k=key+"|"+Number(o.fbs), a=pending.get(k)||[0,0,0,0,0];
+      a[0]+=r.n; a[1]+=Math.round(o.price*r.n*100);
+      if(charge.priced===o.qty){
+        a[2]+=r.n;a[3]+=Math.round(charge.paid*100);a[4]+=Math.round(charge.co*100);
+      }
+      pending.set(k,a);
+    }
     const booked=Math.min(r.n,charge?.ret||0);
     const extra=r.n<=o.qty && charge?.sold>=r.n ? Math.max(0,r.cleared-booked):0;
     v[0]+=r.n;v[1]+=booked;v[2]+=extra;v[3]+=Math.round(extra*o.price*100);v[4]+=Math.round(r.n*o.price*100);
     totals.set(key,v);
   }
-  return Array.from(totals,([k,[n,booked,extra,amount,total]])=>[...k.split("|"),n,booked,extra,amount/100,total/100]);
+  const rows=Array.from(totals,([k,[n,booked,extra,amount,total]])=>[...k.split("|"),n,booked,extra,amount/100,total/100]);
+  if(details){
+    const refs=new Map(rows.map(r=>[r[0]+"|"+r[1],r]));
+    for(const [scheme,lines] of [details.orderFinFbo,details.orderFinFbs].entries()){
+      for(const [day,pid,...stats] of lines){
+        const key=day+"|"+pid, a=pending.get(key+"|"+scheme);
+        if(!a)continue;
+        const row=refs.get(key);
+        row[7]??=[];
+        row[7].push([scheme,a[0],a[1]/100,a[2],a[3]/100,a[4]/100,stats]);
+      }
+    }
+  }
+  return rows;
 }
