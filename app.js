@@ -2023,6 +2023,21 @@
     }
     return byProduct;
   }
+  function wbUnlinked(from,to){
+    const groups=new Map();
+    for(const [day,pid,kind,amount] of D.wbDeliveryCheck||[]){
+      if(day<from || day>to || !storeOk(pid))continue;
+      if(!groups.has(pid))groups.set(pid,new Map());
+      const rows=groups.get(pid);
+      rows.set(kind,(rows.get(kind)||0)+amount);
+    }
+    const result=new Map();
+    for(const [pid,rows] of groups){
+      const lines=[...rows].filter(([,v])=>Math.abs(v)>=.005).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]));
+      if(lines.length)result.set(pid,"<br>Доставка WB без связи с заказом · "+lines.map(([k,v])=>esc(k)+" "+rub2(v)).join(" · ")+"<br>Для сверки по дате операции. В прибыль по заказам не включена.");
+    }
+    return result;
+  }
   function ozonServices(from,to){
     const groups=new Map();
     const status={same:"заказ в этот день",prior:"заказ раньше",later:"заказ позже",none:"без номера отправления",unknown:"связь не найдена"};
@@ -2031,7 +2046,7 @@
       if(day<from || day>to || !storeOk(pid))continue;
       if(!groups.has(pid))groups.set(pid,new Map());
       const rows=groups.get(pid);
-      const label=(name||"Услуга")+" №"+type+" · "+(types[category]||category)+" · "+(status[state]||"без связи");
+      const label=(field===10 && amount<0 && state==="none"?"Возврат эквайринга по дате операции":name||"Услуга")+" №"+type+" · "+(types[category]||category)+" · "+(status[state]||"без связи");
       rows.set(label,(rows.get(label)||0)+amount);
     }
     const result=new Map();
@@ -2177,6 +2192,7 @@
     else cols.forEach((c, i) => prevMap.set(c, (unit === "qty" ? tp.qty : tp.sum).get(addDays(pFrom, i)) || 0));
     const rows = cur.rows.filter((r) => r.orders > 0).sort((a, b) => b.sum - a.sum);
     const ozonDetails=checking && scheme==="all"?ozonServices(from,to):null;
+    const wbDetails=checking && scheme==="all"?wbUnlinked(from,to):null;
     const byOrder=checking && scheme==="all"?wbFeesByOrder(from,to):null;
     const feeChecks={wb:new Map(),ozon:new Map()};
     if(checking) {
@@ -2312,7 +2328,7 @@
               ${r.acqForecast?`<br>В прогноз комиссии входит эквайринг WB · ${rub2(r.acqForecast)}`:""}
               <br>Логистика по отчёту ${rub2(r.factLogi)} · прогноз ${rub2(r.logi-r.factLogi)}${r.splitShipping?" · с учётом схемы":""}
               ${checking?`<br>Внутренние расходы ${rub2(r.internal)} · учтено в себестоимости ${rub2(r.cogs)}${r.noCost?" (неполная)":""}`:""}
-              ${checking&&scheme==="all"?productFees(cur,r,r.ozon?null:byOrder.get(r.pid))+(r.ozon?(ozonDetails.get(r.pid)||""):"<br>Реклама в заказах "+rub2(r.ads)):""}
+              ${checking&&scheme==="all"?productFees(cur,r,r.ozon?null:byOrder.get(r.pid))+(r.ozon?(ozonDetails.get(r.pid)||""):(wbDetails.get(r.pid)||"")+"<br>Реклама в заказах "+rub2(r.ads)):""}
               ${checking && (taxRate() || vatShare())?`<br>До выделения НДС ${rub2(r.grossTaxBase)} · НДС и налог ${rub2(r.vat+r.tax)}`:""}
               ${checking && r.linkedBase?`<br>В прогнозе по выкупам ${int(r.linkedBase)} шт. · оплата ${rub2(r.buyerPaid)} + софинансирование ${rub2(r.coPaid)}`:""}
               ${r.feeSources.size?`<br>Прогноз комиссии · ${[...r.feeSources].join(", ")}`:""}
