@@ -166,7 +166,25 @@
     }
     return {estimated,totals};
   }
-  const api = { reconcile, dateFromName, pendingAds, allocateAds };
+  // Обе стороны переноса проверяются до выбора периода. Суммы в копейках.
+  function acquiringMoves(data,index) {
+    const moves=new Map();
+    if(!data.wbTransfers?.length)return moves;
+    const source=new Map(data.fin.map(row=>[row[0]+"|"+row[1],cents(row[index]||0)]));
+    const orders=new Set(data.orders.filter(r=>r[2]>0).map(r=>r[0]+"|"+r[1]));
+    const wb=new Set(data.stores.filter(st=>st.mp==="wb").map(st=>st.id));
+    const seen=new Set();
+    function add(id,amount){moves.set(id,(moves.get(id)||0)+amount);}
+    for(const [date,pid,ordered,amount,expected] of data.wbTransfers) {
+      const from=date+"|"+pid,to=ordered+"|"+pid,key=from+"|"+ordered;
+      if(!wb.has(pid.split(":")[0]) || !orders.has(to) || date<=ordered ||
+         !Number.isFinite(amount) || source.get(from)!==cents(expected) || seen.has(key))continue;
+      seen.add(key);
+      add(from,-cents(amount)); add(to,cents(amount));
+    }
+    return moves;
+  }
+  const api = { acquiringMoves, reconcile, dateFromName, pendingAds, allocateAds };
   if (typeof module !== "undefined") module.exports = api;
   else window.UnitkaOrderCheck = api;
 })();

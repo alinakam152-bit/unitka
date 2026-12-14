@@ -168,7 +168,7 @@
     const today = dayStr(new Date(D.generatedAt));
     const finTos = D.stores.filter((s) => s.finTo).map((s) => s.finTo).sort();
     const minOf = (rows) => rows.reduce((m, r) => (r[0] < m ? r[0] : m), today);
-    IX = { prod, stores, today, finTo: finTos[0] || addDays(today, -1), finToMax: finTos[finTos.length - 1] || addDays(today, -1), ordMin: minOf(D.orders), finMin: minOf(D.fin) };
+    IX = { acquiring:window.UnitkaOrderCheck.acquiringMoves(D,F.acq), prod, stores, today, finTo: finTos[0] || addDays(today, -1), finToMax: finTos[finTos.length - 1] || addDays(today, -1), ordMin: minOf(D.orders), finMin: minOf(D.fin) };
     if (!keepSelection) {
       RANGE.ord = null; RANGE.fin = null; RANGE.report = null; RANGE.finance = null; RANGE.analyticsSummary = null; RANGE.analyticsAds = null;
       DAY.home = null; DAY.fin = null; UNIT = null;
@@ -1378,6 +1378,20 @@
       entry.comp += r[F.comp] || 0;
       costs.set(id, entry);
     }
+    const acquiringShift=new Map();
+    for(const [id,cents] of IX.acquiring){
+      const pid=id.slice(11);
+      if(!cents || !inPeriod(id.slice(0,10),pid))continue;
+      const entry=costs.get(id)||expenses();
+      const delta=cents/100;
+      entry.internal+=delta;
+      costs.set(id,entry);
+      if(detail && scheme==="all"){
+        addFacts(internalByStore,storeOf(pid),[0,0,0,delta,0]);
+        addFacts(internalByProduct,pid,[0,0,0,delta,0]);
+        acquiringShift.set(pid,(acquiringShift.get(pid)||0)+delta);
+      }
+    }
     const { fallback, pending } = window.UnitkaOrderCheck.pendingAds(reportStores(), costs, D.funnel,
       D.demo ? null : state.ozonPerformance, from, to);
     for (const [id, spend] of fallback) {
@@ -1464,7 +1478,7 @@
     T.rent = T.sum > 0 ? T.profit / T.sum : null;
     T.roi = T.cogs > 0 ? T.profit / T.cogs : null;
     T.drr = T.sum > 0 ? T.ads / T.sum : null;
-    return { rows, T, copyCheck, costGaps, internalByStore, internalByProduct, storeAdjustments, allocation, pending, adEstimate: fallback.size > 0, evidenceAvailable: Array.isArray(D.orderEvidence) };
+    return { rows, T, acquiringShift, copyCheck, costGaps, internalByStore, internalByProduct, storeAdjustments, allocation, pending, adEstimate: fallback.size > 0, evidenceAvailable: Array.isArray(D.orderEvidence) };
   }
   function ordByTime(from, to, scheme, hourly, scope = state.view.stores) {
     const qty = new Map(), sum = new Map();
@@ -1998,10 +2012,12 @@
     const parts=cur.internalByProduct.get(r.pid);
     const names=["Хранение","Приёмка","Штрафы и удержания","Эквайринг","Прочая логистика"];
     const lines=(parts||[]).flatMap((v,i)=>Math.abs(v)>=.005?[names[i]+" "+rub2(v)]:[]);
-    const operation=lines.length?`<br>По дате операции · ${lines.join(" · ")}`:"";
+    const shift=cur.acquiringShift.get(r.pid)||0;
+    const operation=(lines.length?`<br>В прибыли · ${lines.join(" · ")}`:"")+
+      (Math.abs(shift)>=.005?`<br>Эквайринг по дате операции ${rub2(parts[3]-shift)} · перенос на дату заказа ${rub2(shift)}`:"");
     if(!matched)return operation;
     const [acq,pen,logi,sold,ret]=matched;
-    return operation+`<br>По дате заказа WB · выкупы ${int(sold)} шт. · возвраты ${int(ret)} шт. · эквайринг ${rub2(acq)} · штрафы и удержания ${rub2(pen)} · возмещение логистики ${rub2(logi)}<br>Для сверки. Повторно из прибыли не вычитаем.`;
+    return operation+`<br>Сверка WB по дате заказа · выкупы ${int(sold)} шт. · возвраты ${int(ret)} шт. · эквайринг ${rub2(acq)} · штрафы и удержания ${rub2(pen)} · возмещение логистики ${rub2(logi)}<br>Для сверки. Повторно из прибыли не вычитаем.`;
 
   }
   function wbServicesPanel(cur,shops,from,to) {
@@ -2184,6 +2200,7 @@
       }).join(" / ")}</span></p>` : ""}
       ${stale.length && !D.demo ? `<p class="banner small" role="status">Заказы за выбранный период ещё не полностью загружены: ${stale.map((store) => esc(store.name)).join(", ")}.</p>` : ""}
       ${!returnsTab?gapReport(cur.costGaps):""}
+      ${!returnsTab && cur.acquiringShift.size && rows.some(r=>!r.ozon && r.commQty<r.qty)?'<p class="updated">Эквайринг WB учтён по поступившим начислениям. Пока есть невыкупленные заказы, прибыль предварительная.</p>':""}
       ${noOrdersYet ? '<div class="panel" role="status">За этот период заказы пока не загружены. Проверьте обновление позже или выберите «Вчера».</div>' : returnsTab ? orderReturns(cur.rows, T, from, to) : `
       <div class="ord-grid">
         <div class="ord-visuals">
@@ -2246,7 +2263,7 @@
               const total=amounts.reduce((a,b)=>a+b,0);
               return `<div><b>${esc(st.name)} · ${rub2(total)}</b><br>По заказам ${rub2(total-separate)} · отдельно ${rub2(separate)}${amounts.map((v,i)=>Math.abs(v)>=.005?`<br>${names[i]} · ${rub2(v)}`:"").join("")}</div>`;
             }).join("")}
-            <div><b>Всего эквайринг · ${rub2([...cur.internalByStore.values()].reduce((v,a)=>v+a[3],0))}</b><br>По дате начисления, включая расходы без артикула. Эти суммы уже учтены в прибыли.</div></details>`:""}
+            <div><b>Всего эквайринг · ${rub2([...cur.internalByStore.values()].reduce((v,a)=>v+a[3],0))}</b><br>${cur.acquiringShift.size?`По WB подтверждённый эквайринг отнесён к дате заказа. Изменение за период · ${rub2([...cur.acquiringShift.values()].reduce((a,b)=>a+b,0))}. В финансах сохранена дата операции.`:"По дате начисления, включая расходы без артикула."} Эти суммы уже учтены в прибыли.</div></details>`:""}
           <details class="fees60"${checking?" open":""}><summary>Комиссии и отмены по артикулам</summary>
           ${[...rows].sort((a,b)=>b.commForecast-a.commForecast).map(r=>{
             const p=orderProduct(r.pid), open=r.sum-r.commSum, test=feeChecks[r.ozon?"ozon":"wb"].get(r.pid);
