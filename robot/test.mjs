@@ -440,4 +440,14 @@ await t("Сверка принимает один день и не допуск�
   assert.throws(() => checks.dateFromName("Заказы 21-10-2026 по 22-10-2026.xlsx"));
   assert.throws(() => checks.reconcile([["чужой формат"]],"2026-10-21",[],[],()=>0));
 });
+await t("Ozon: ставка отправления не становится фактом и не дублирует начисления",()=>{
+  const f=new OrderFinance(), d="2026-10-12", id="demo:12";
+  f.order("first",id,d,false,false,200,2,false,.23);
+  f.order("cancel",id,d,false,true,300,1,false,.52);
+  assert.deepEqual(f.result().orderEvidence,[[d,id,0,0,0,0,0,0,0,2,400,92]]);
+  f.charge("first",id,d,{[F.sold]:1,[F.comm]:46});
+  assert.deepEqual(f.result().orderEvidence[0].slice(9),[1,200,46]);
+  f.charge("first",id,d,{[F.sold]:1,[F.comm]:46});
+  assert.deepEqual(f.result().orderEvidence,[[d,id,0,0,2,400,0,0,0]]);
+});
 console.log(`\nВсе проверки пройдены: ${n}`);

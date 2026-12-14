@@ -1222,10 +1222,17 @@
     const month = ozon ? U.closed.get(priorMonth + "|" + pid) : null;
     const missingCommission = Math.max(0, qty - commQty), missingLogistics = Math.max(0, qty - logiQty);
     const openAmount = Math.max(0, sum - commSum);
-    const reportRate = missingCommission && openAmount ? month?.fees?.[Math.round(100 * openAmount / missingCommission)] : null;
-    const rate = reportRate ?? U.rateFor(pid,o.date,missingCommission,openAmount,scheme,ozon);
-    const comm = factComm + (rate > 0 && rate < 1 ? openAmount * rate :
-      estimate?.comm != null ? missingCommission * estimate.comm : openAmount * pick("commR"));
+    const currentMonth = o.date.slice(0,7);
+    const fbs=expenses.fbs, fbsEvidence=expenses.fbsEvidence;
+    const projected=window.UnitkaEstimate.forecast({
+      qty:missingCommission,amount:openAmount,scheme,evidence,fbsEvidence,
+      fbsQty:(fbs?.qty??0)-(fbs?.cq??0)-(fbsEvidence?.[1]??0),
+      fbsSum:(fbs?.sum??0)-(fbs?.cs??0)-(fbsEvidence?.[2]??0),
+      fees:ozon?U.closed.get(currentMonth+"|"+pid)?.fees:null,prior:month?.fees,
+      rateFor:(n,total,kind)=>U.rateFor(pid,o.date,n,total,kind,ozon),
+      average:estimate?.comm,storeRate:pick("commR")
+    });
+    const comm = factComm + projected.value;
     const logi = factLogi + missingLogistics * (estimate?.logi ?? pick("logiU"));
     // У заказа одна цена. Выручка по дате начисления нужна только для восстановления пропущенной цены.
     const income = o.unpriced ? revenue + Math.max(0, sum - coveredSum) : sum - refund;
@@ -1236,7 +1243,6 @@
     const { ads, internal, comp } = expenses;
     const estimatedPay = income + comp - comm - logi - ads - internal;
     const pre = estimatedPay - ownCosts - cogs;
-    const currentMonth = o.date.slice(0,7);
     const knownFactor = ozon ? state.orderTaxHistory[currentMonth]?.[pid] ?? U.closed.get(currentMonth+"|"+pid)?.factor ??
       state.orderTaxHistory[priorMonth]?.[pid] ?? month?.factor : null;
     const useOzonForecast = ozon && knownFactor == null;
@@ -1252,19 +1258,20 @@
       fullFact: both + cancelledWithFact + cancelledWithoutCharges, partialFact: Math.max(0, commQty + logiQty - 2 * both),
       netSold, comm, logi, ads, internal, comp, estimatedPay, ownCosts, cogs, vat, taxBase, tax, useOzonForecast, ozon, adsEstimated: expenses.adsEstimated,
       profit: pre - vat - tax, noCost: typeof cost !== "number" && units > 0,
-      fallback: (missingCommission > 0 && !rate && estimate?.comm == null) || (missingLogistics > 0 && estimate?.logi == null),
-      noHist: (missingCommission > 0 && !rate && estimate?.comm == null && (own?.commR ?? sh.commR) == null) ||
+      fallback: (projected.fallback) || (missingLogistics > 0 && estimate?.logi == null),
+      noHist: (projected.fallback && (own?.commR ?? sh.commR) == null) ||
         (missingLogistics > 0 && estimate?.logi == null && (own?.logiU ?? sh.logiU) == null) };
   }
   function ordPeriod(from, to, scheme, detail = false) {
     const orders = ordRows(from, to, scheme, true);
     const all = scheme === "all" ? orders : ordRows(from, to, "all", true);
-    const byFbs = detail && scheme === "all" ? ordRows(from, to, "fbs", true) : null;
+    const fbsCharges = new Map();
+    const byFbs = scheme === "all" ? ordRows(from, to, "fbs", true) : null;
     const fact = new Map(), evidence = new Map(), costs = new Map(), sizes = new Map(), buyerSums = new Map();
     const inPeriod = (date, pid) => date >= from && date <= to && storeOk(pid);
     function addFacts(map, key, values) {
       const row = map.get(key) || Array(values.length).fill(0);
-      values.forEach((value, idx) => { row[idx] += value ?? 0; });
+      values.forEach((value, idx) => { row[idx] = (row[idx] ?? 0) + (value ?? 0); });
       map.set(key, row);
     }
     const factRows = [...(scheme === "fbs" ? [] : D.orderFinFbo || []), ...(scheme === "fbo" ? [] : D.orderFinFbs || [])];
@@ -1274,7 +1281,10 @@
     }
     for (const [date, pid, fbs, ...stats] of D.orderEvidence || []) {
       const id = date + "|" + pid;
-      if (orders.has(id) && (scheme === "all" || Number(scheme === "fbs") === fbs)) addFacts(evidence, id, stats);
+      if (orders.has(id) && (scheme === "all" || Number(scheme === "fbs") === fbs)) {
+        addFacts(evidence,id,stats);
+        if(fbs) addFacts(fbsCharges,id,stats);
+      }
     }
     for (const [date, pid, , qty, fbs] of D.orderSizes || []) {
       const id = date + "|" + pid;
@@ -1348,6 +1358,7 @@
         accounting.buyerSum = buyerSums.get(id) * net / (full.sum - full.cs);
       }
       const exact = evidence.get(id);
+      accounting.fbs=byFbs?.get(id); accounting.fbsEvidence=fbsCharges.get(id);
       const row = ordCalc(pid, order, fact.get(id) || Array(10).fill(0), accounting,
         exact || (Array.isArray(D.orderEvidence) ? Array(6).fill(0) : null), scheme);
       const fbs = byFbs?.get(id);
@@ -1430,7 +1441,7 @@
     ret: "Возвращённые штуки из отчётов, привязанные к дате оформления исходного заказа.",
     units: "Штуки из отчётов о продажах за вычетом возвращённых штук.",
     rev: "Выручка по отчётам маркетплейса за вычетом возвратов.",
-    comm: "По связанным продажам берём начисления. Для остальных заказов Ozon ищем ставку за предыдущий месяц по тому же товару и цене. Затем для WB и Ozon проверяем фактическую ставку за предыдущие 28 дней от 3 шт. На Ozon нужна та же средняя цена, на WB допускаем отклонение до 10%. Дальше используем среднее по выкупам или долю комиссии из отчётов.",
+    comm: "По связанным продажам берём начисления. Прогноз рассчитываем отдельно для FBO и FBS. На Ozon сначала смотрим закрытый месяц заказа и цену товара, затем ставки отправлений и прошлый месяц. Затем для WB и Ozon проверяем фактическую ставку за предыдущие 28 дней от 3 шт. На Ozon нужна та же средняя цена, на WB допускаем отклонение до 10%. Дальше используем среднее по выкупам или долю комиссии из отчётов.",
     logi: "Доставка и возврат конкретных заказов. Используем начисления из отчёта и среднюю стоимость доставки по последним 10 выкупленным заказам для оставшихся штук.",
     ads: "Показатели включают весь подтверждённый расход. В таблице Ozon расход дня относится к заказам SKU. WB делит расход дня поровну между размерами карточки. Если известны размеры не всех заказов, используется оценка по штукам.",
     internal: "Начисления из отчётов за выбранные даты. Сюда входят кросс-докинг, непредвиденная логистика, хранение, приёмка, утилизация, подписки, эквайринг, штрафы и другие услуги. Начисления без артикула входят в итог магазина.",
@@ -2143,12 +2154,13 @@
     const initial = route().q.get("period")?.split(",");
     const show = data => window.UnitkaHistory.history(el,data,initial,orders);
     try {
+      if(orders && route().q.has("local")) throw Error();
       const res = await fetch(orders?"past-orders.enc":"history.enc", {cache:"no-store"});
       if (!res.ok) throw Error();
       show(await decrypt(await res.text(), sessionPhrase));
       return;
     } catch {
-      el.textContent = "Не удалось открыть архив. Проверьте подключение или откройте локальную копию.";
+      el.textContent = orders && route().q.has("local") ? "Выберите локальный архив заказов для проверки и шифрования." : "Не удалось открыть архив. Проверьте подключение или откройте локальную копию.";
     }
     const file = document.createElement("input");
     file.type="file"; file.accept=".json,.enc"; file.setAttribute("aria-label","Открыть архив");
@@ -2163,7 +2175,7 @@
         const archive=await window.UnitkaVault.seal(text,sessionPhrase);
         if (!el.isConnected || await decrypt(archive,sessionPhrase).then(obj=>JSON.stringify(obj)!==JSON.stringify(data))) throw Error();
         show(data);
-        download(orders?"unitka-past-orders.enc":"unitka-history.enc",archive,"application/octet-stream");
+        download(orders?"unitka-orders-archive.enc":"unitka-history.enc",archive,"application/octet-stream");
       } catch {toast("Не удалось прочитать архив");}
     };
   }
