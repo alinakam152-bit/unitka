@@ -1355,7 +1355,7 @@
       const paid=window.UnitkaEstimate.wbPayment(full.qty-full.cq,full.sum-full.cs,qty,seller,buyer,full.unpriced);
       if(paid!=null)buyerSums.set(id,paid);
     }
-    const internalByStore=new Map(), costGaps=new Map();
+    const internalByStore=new Map(), internalByProduct=new Map(), costGaps=new Map();
     const copyCheck={missing:0,total:0,different:0};
     const expenses = () => ({ ads: 0, internal: 0, comp: 0 });
     const fields = ["ads", "internal", "comp"];
@@ -1370,7 +1370,10 @@
       const correction=offset && Number.isFinite(offset.amount) && Math.abs(r[F.pen]-offset.pen)<.005 ? offset.amount : 0;
       const parts=[r[F.stor]||0,r[F.acc]||0,(r[F.pen]||0)+correction,r[F.acq]||0,r[F.serviceLogi]||0];
       entry.internal+=parts.reduce((sum,x)=>sum+x,0);
-      if(detail && scheme==="all")addFacts(internalByStore,storeOf(r[1]),parts);
+      if(detail && scheme==="all"){
+        addFacts(internalByStore,storeOf(r[1]),parts);
+        addFacts(internalByProduct,r[1],parts);
+      }
       entry.comp += r[F.comp] || 0;
       costs.set(id, entry);
     }
@@ -1460,7 +1463,7 @@
     T.rent = T.sum > 0 ? T.profit / T.sum : null;
     T.roi = T.cogs > 0 ? T.profit / T.cogs : null;
     T.drr = T.sum > 0 ? T.ads / T.sum : null;
-    return { rows, T, copyCheck, costGaps, internalByStore, storeAdjustments, allocation, pending, adEstimate: fallback.size > 0, evidenceAvailable: Array.isArray(D.orderEvidence) };
+    return { rows, T, copyCheck, costGaps, internalByStore, internalByProduct, storeAdjustments, allocation, pending, adEstimate: fallback.size > 0, evidenceAvailable: Array.isArray(D.orderEvidence) };
   }
   function ordByTime(from, to, scheme, hourly, scope = state.view.stores) {
     const qty = new Map(), sum = new Map();
@@ -1899,6 +1902,47 @@
       }
     });
   }
+  function wbAdCalendar(st,audit,from,to) {
+    if(!audit.adHistory && !audit.promotionDays)return "";
+    const fees=new Map(audit.promotionDays||[]), posted=new Map(), spend=new Map();
+    const types=[0,0,0];
+    let undated=0;
+    for(const [date,...values] of audit.adHistory||[]){
+      const sum=values.reduce((n,x)=>n+x,0);
+      if(!date){undated+=sum;continue;}
+      if(date<from||date>to)continue;
+      posted.set(date,sum);
+      values.forEach((v,i)=>types[i]+=v);
+    }
+    for(const r of D.fin){
+      if(r[0]<from||r[0]>to||storeOf(r[1])!==st.id)continue;
+      spend.set(r[0],(spend.get(r[0])||0)+(r[F.ads]||0));
+    }
+    const dates=[];
+    for(let d=from;d<=to;d=addDays(d,1))dates.push(d);
+    const total=m=>dates.reduce((s,d)=>s+(m.get(d)||0),0);
+    const gap=total(fees)-total(posted);
+    const missing=dates.filter(d=>!fees.has(d));
+    const show=v=>v==null?"—":rub2(v);
+    return `<div class="wb-calendar">
+      <b>${audit.adHistory?"Списания с датой · "+rub2(total(posted)):"История списаний недоступна"}</b>
+      ${audit.adHistory?`<br>Баланс ${rub2(types[0])} · счёт ${rub2(types[1])} · другое ${rub2(types[2])}`:""}
+      ${undated?`<br>Без даты за месяц ${rub2(undated)} · в сравнение по дням не входят`:""}
+      ${audit.adHistoryError||audit.dailyError?"<br>Часть данных из предыдущей проверки.":""}
+      ${!missing.length && audit.adHistory?`<br>Удержания минус списания за период · ${rub2(gap)}`:""}
+      <details class="wb-days" open><summary>Реклама по дням · ₽</summary>
+      <div class="wb-day"><b>Дата</b><b>В прибыли</b><b>Списано</b><b>Удержано</b></div>
+      ${dates.map(d=>`<div class="wb-day"><a href="#/orders?tab=check&day=${d}">${dm(d)}</a><span>${show(spend.get(d))}</span><span>${show(audit.adHistory?posted.get(d)||0:null)}</span><span>${show(fees.get(d))}</span></div>`).join("")}
+      </details><small>В прибыли учтена статистика кампаний. Списания из истории рекламы и удержания из реализации показаны для сверки. Прочерк означает отсутствие данных.</small>
+    </div>`;
+  }
+  function wbProductFees(cur,r) {
+    const parts=cur.internalByProduct.get(r.pid);
+    if(!parts)return "";
+    const names=["Хранение","Приёмка","Штрафы и удержания","Эквайринг","Прочая логистика"];
+    const lines=parts.flatMap((v,i)=>Math.abs(v)>=.005?[names[i]+" "+rub2(v)]:[]);
+    return lines.length?`<br>По дате операции · ${lines.join(" · ")}`:"";
+  }
   function wbServicesPanel(cur,shops,from,to) {
     const month=from.slice(0,7);
     if(from!==month+"-01" || addDays(to,1)!==window.UnitkaPeriods.shift(month,1)+"-01")return "";
@@ -1934,6 +1978,7 @@
         ${lines.join("")}
         ${daily.size?`<div><b>Дневные отчёты реализации</b><br>${detail(sums)}<br>Без продвижения штрафы и удержания составили ${rub2(sums[2]+sums[3])}. В прибыли учтено ${rub2(totals[2]||0)}.</div>`:""}
         ${daily.size?`<div><b>Реклама в прибыли · ${rub2(assigned+separate)}</b><br>По заказам ${rub2(assigned)} · отдельно по магазину ${rub2(separate)}<br>В реализации удержано за продвижение ${rub2(sums[4])}. Разница с расходами в прибыли ${rub2(sums[4]-assigned-separate)}. Даты списаний и показов могут различаться. Повторно рекламу не вычитаем.</div>`:""}
+        ${wbAdCalendar(st,audit,from,to)}
         <div class="muted small">Сравнение за месяц. В прибыли учтён отчёт о реализации. Отдельные отчёты WB показаны для сверки, даты начислений могут отличаться.</div>
         ${entries.length?`<details class="services-list" open><summary>По артикулам WB · ${int(entries.length)}</summary>
         ${entries.map(([sku,[storage,acceptance]])=>{
@@ -2150,6 +2195,7 @@
               <br>Комиссия по отчёту ${rub2(r.factComm)} · прогноз ${rub2(r.commForecast)}${rate}
               <br>Логистика по отчёту ${rub2(r.factLogi)} · прогноз ${rub2(r.logi-r.factLogi)}${r.splitShipping?" · с учётом схемы":""}
               ${checking?`<br>Внутренние расходы ${rub2(r.internal)} · учтено в себестоимости ${rub2(r.cogs)}${r.noCost?" (неполная)":""}`:""}
+              ${checking&&!r.ozon&&scheme==="all"?wbProductFees(cur,r)+"<br>Реклама в заказах "+rub2(r.ads):""}
               ${checking && (taxRate() || vatShare())?`<br>До выделения НДС ${rub2(r.grossTaxBase)} · НДС и налог ${rub2(r.vat+r.tax)}`:""}
               ${checking && r.linkedBase?`<br>В прогнозе по выкупам ${int(r.linkedBase)} шт. · оплата ${rub2(r.buyerPaid)} + софинансирование ${rub2(r.coPaid)}`:""}
               ${r.feeSources.size?`<br>Прогноз комиссии · ${[...r.feeSources].join(", ")}`:""}

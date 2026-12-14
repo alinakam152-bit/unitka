@@ -1091,3 +1091,10 @@ main:has(.orders-heading) .lite-check { padding: 1px 9px; margin: 5px 0; font-si
 .order-cost > div { display:flex; gap:10px; justify-content:space-between; padding:6px 0; border-top:1px solid var(--line); font-size:12px; }
 .order-cost > div span { overflow-wrap:anywhere; }
 .order-cost > div b { white-space:nowrap; }
+
+.wb-days {max-height:236px;overflow:auto;margin:8px 0;font-size:12px;font-variant-numeric:tabular-nums}
+.wb-days summary {cursor:pointer;font-weight:600;padding:5px 0}
+.wb-day {display:grid;grid-template-columns:44px repeat(3,minmax(0,1fr));gap:3px;padding:5px 1px;text-align:right;border-top:1px solid var(--line)}
+.wb-day > :first-child {text-align:left}
+.wb-day:first-of-type {position:sticky;top:0;background:var(--panel,#fff)}
+.wb-day a {color:var(--accent);text-decoration:underline}
