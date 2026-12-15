@@ -1,0 +1,103 @@
+name: FBS monitor
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '3-58/5 * * * *'
+permissions:
+  contents: write
+concurrency:
+  group: fbs-snapshot
+  cancel-in-progress: false
+jobs:
+  collect:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.FBS_ENABLED == 'yes')
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Read FBS inventory
+        env:
+          WB: ${{ secrets.WB_KOMILFO_TOKEN }}
+          KEY: ${{ secrets.FBS_TRANSPORT }}
+          GH: ${{ github.token }}
+        run: |
+          node --input-type=module <<'JS'
+          import {randomBytes,createCipheriv} from 'node:crypto'
+          const env=process.env, now=Math.floor(Date.now()/1000)
+          let stage='start'
+          async function read(path,body) {
+            stage=path.split(/[/?]/)[0]
+            await new Promise(r=>setTimeout(r,400))
+            const res=await fetch('https://marketplace-api.wildberries.ru/api/v3/'+path,{
+              method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(18000),
+              headers:{Authorization:env.WB,'Content-Type':'application/json'},body:JSON.stringify(body)})
+            if(!res.ok){stage+=' HTTP '+res.status;throw Error()}
+            return res.json()
+          }
+          function id(v){if(!Number.isSafeInteger(v)||v<=0)throw Error();return String(v)}
+          async function collect(){
+            const wh=(await read('warehouses')).filter(w=>!w.isDeleting&&!w.isProcessing)
+              .map(w=>({id:Number(id(w.id)),name:String(w.name||w.id).slice(0,80)}))
+            if(!wh.length)throw Error()
+            const data={},seen=new Set(),stocks={}
+            let next=0
+            for(let i=0;;i++){
+              if(i>=150)throw Error()
+              const page=await read('orders?limit=1000&next='+next+'&dateFrom='+(now-28*86400)+'&dateTo='+now)
+              if(!Array.isArray(page.orders))throw Error()
+              for(const o of page.orders){
+                if(seen.has(id(o.id)))continue
+                seen.add(id(o.id))
+                const c=id(o.chrtId),w=id(o.warehouseId),n=Number(id(o.nmId)),t=Date.parse(o.createdAt)/1000
+                const row=data[c]??={n,article:String(o.article||'').slice(0,65),counts:{}}
+                if(row.n!==n||!Number.isFinite(t))throw Error()
+                const pair=row.counts[w]??=[0,0]
+                pair[0]++;if(t>=now-7*86400)pair[1]++
+              }
+              if(!page.orders.length||!page.next)break
+              if(page.next===next)throw Error()
+              next=id(page.next)
+            }
+            const codes=Object.keys(data).map(Number)
+            if(!codes.length)throw Error()
+            for(const w of wh){
+              const rows=stocks[w.id]={}
+              for(let i=0;i<codes.length;i+=1000){
+                const chrtIds=codes.slice(i,i+1000)
+                const r=await read('stocks/'+w.id,{chrtIds})
+                for(const s of r.stocks){
+                  const c=id(s.chrtId)
+                  if(c in rows||!data[c]||!Number.isSafeInteger(s.amount)||s.amount<0)throw Error()
+                  rows[c]=s.amount
+                }
+              }
+            }
+            if(!Object.values(stocks).some(r=>Object.keys(r).length))throw Error()
+            return {now,wh,data,stocks}
+          }
+          async function publish(snapshot){
+            stage='encrypt'
+            const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',Buffer.from(env.KEY,'hex'),iv)
+            const payload=Buffer.from(JSON.stringify(snapshot))
+            const padding=Buffer.alloc(65536-payload.length%65536,32)
+            const blob=Buffer.concat([iv,cipher.update(payload),cipher.update(padding),cipher.final(),cipher.getAuthTag()])
+            stage='publish'
+            async function git(path,body,method='POST'){
+              const r=await fetch('https://api.github.com/repos/'+env.GITHUB_REPOSITORY+'/git/'+path,{
+                method,redirect:'error',headers:{Authorization:'Bearer '+env.GH,'Content-Type':'application/json'},
+                body:JSON.stringify(body)})
+              if(!r.ok)throw Error()
+              return r.json()
+            }
+            const tree=await git('trees',{tree:[{path:'snapshot.enc',mode:'100644',type:'blob',content:blob.toString('base64')}]})
+            const commit=await git('commits',{message:'FBS',tree:tree.sha,parents:[]})
+            const ref='heads/fbs-feed'
+            const existing=await git('matching-refs/'+ref,undefined,'GET')
+            if(existing.some(x=>x.ref==='refs/'+ref))await git('refs/'+ref,{sha:commit.sha,force:true},'PATCH')
+            else await git('refs',{ref:'refs/'+ref,sha:commit.sha})
+          }
+          try{
+            const snapshot=await collect()
+            if(env.KEY)await publish(snapshot)
+            console.log(env.KEY?'Encrypted feed updated':'Read check passed. No storage.')
+          }catch{console.error('Failed at '+stage);process.exitCode=1}
+          JS
