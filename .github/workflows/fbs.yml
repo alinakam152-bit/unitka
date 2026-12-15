@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   collect:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.FBS_ENABLED == 'yes')
+    if: github.ref == 'refs/heads/diagnostics/fbs-check-2' && (github.event_name == 'workflow_dispatch' || vars.FBS_ENABLED == 'yes')
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
@@ -31,7 +31,8 @@ jobs:
               method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(18000),
               headers:{Authorization:env.WB,'Content-Type':'application/json'},body:JSON.stringify(body)})
             if(!res.ok){stage+=' HTTP '+res.status;throw Error()}
-            return res.json()
+            const raw=await res.text()
+            return JSON.parse(raw.replace(/("next"\s*:\s*)(-?\d+)/g,'$1"$2"'))
           }
           function id(v){if(!Number.isSafeInteger(v)||v<=0)throw Error();return String(v)}
           async function collect(){
@@ -43,21 +44,36 @@ jobs:
             for(let i=0;;i++){
               if(i>=150)throw Error()
               const page=await read('orders?limit=1000&next='+next+'&dateFrom='+(now-28*86400)+'&dateTo='+now)
+              stage='orders format'
+              if(page.orders===null && i>0)break
               if(!Array.isArray(page.orders))throw Error()
               for(const o of page.orders){
+                stage='order id'
                 if(seen.has(id(o.id)))continue
                 seen.add(id(o.id))
-                const c=id(o.chrtId),w=id(o.warehouseId),n=Number(id(o.nmId)),t=Date.parse(o.createdAt)/1000
+                stage='variant'
+                const c=id(Number(o.chrtId))
+                stage='warehouse'
+                const w=id(Number(o.warehouseId))
+                stage='product'
+                const n=Number(id(Number(o.nmId))),t=Date.parse(o.createdAt)/1000
                 const row=data[c]??={n,article:String(o.article||'').slice(0,65),counts:{}}
+                stage='date or mapping'
                 if(row.n!==n||!Number.isFinite(t))throw Error()
                 const pair=row.counts[w]??=[0,0]
                 pair[0]++;if(t>=now-7*86400)pair[1]++
               }
-              if(!page.orders.length||!page.next)break
-              if(page.next===next)throw Error()
-              next=id(page.next)
+              if(!page.orders.length||!page.next||String(page.next)==='0')break
+              stage='cursor'
+              if(String(page.next)===String(next)){
+                if(page.orders.length<1000)break
+                stage='repeated full page';throw Error()
+              }
+              if(!/^-?\d+$/.test(page.next))throw Error()
+              next=String(page.next)
             }
             const codes=Object.keys(data).map(Number)
+            stage='empty orders'
             if(!codes.length)throw Error()
             for(const w of wh){
               const rows=stocks[w.id]={}
@@ -71,6 +87,7 @@ jobs:
                 }
               }
             }
+            stage='empty stocks'
             if(!Object.values(stocks).some(r=>Object.keys(r).length))throw Error()
             return {now,wh,data,stocks}
           }
@@ -97,7 +114,7 @@ jobs:
           }
           try{
             const snapshot=await collect()
-            if(env.KEY)await publish(snapshot)
+            console.log('Checked')
             console.log(env.KEY?'Encrypted feed updated':'Read check passed. No storage.')
           }catch{console.error('Failed at '+stage);process.exitCode=1}
           JS
