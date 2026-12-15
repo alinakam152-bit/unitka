@@ -1,33 +1,33 @@
 {
   "rates": {
-    "date": "2026-12-15",
+    "date": "2026-12-16",
     "source": "ЦБ РФ (cbr-xml-daily.ru)",
     "items": [
       {
         "code": "CNY",
         "name": "Юань",
-        "value": 12.3961,
-        "previous": 12.3578,
-        "change": 0.0383
+        "value": 12.3735,
+        "previous": 12.3961,
+        "change": -0.0226
       },
       {
         "code": "USD",
         "name": "Доллар",
-        "value": 83.4818,
-        "previous": 82.7937,
-        "change": 0.6881
+        "value": 83.3603,
+        "previous": 83.4818,
+        "change": -0.1215
       },
       {
         "code": "EUR",
         "name": "Евро",
-        "value": 90.3273,
-        "previous": 89.8726,
-        "change": 0.4547
+        "value": 89.6457,
+        "previous": 90.3273,
+        "change": -0.6816
       }
     ]
   },
   "checked": {
-    "rates": "2026-12-14T23:24+05:00",
+    "rates": "2026-12-16T03:33+05:00",
     "news": "2026-12-14T23:24+05:00"
   },
   "news": {
@@ -83,6 +83,8 @@
       }
     ]
   },
-  "updated_at": "2026-12-14T23:24+05:00",
-  "errors": []
+  "updated_at": "2026-12-16T03:33+05:00",
+  "errors": [
+    "news: HTTP Error 503: Service Unavailable"
+  ]
 }
