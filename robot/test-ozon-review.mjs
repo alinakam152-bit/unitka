@@ -96,3 +96,53 @@ assert.equal(postingCommissionRate({price:200,commission:{amount:26,currency:"US
  assert.deepEqual(await check("x"),[[d,p,"2026-11-25",7,7,9,142]]);
  assert.deepEqual(await check("y"),[]);
 }
+
+// Панель возвратов справочная. Даты операций и заказов могут отличаться.
+{
+ const {ozonFeeBreakdown}=createRequire(import.meta.url)("../order-check.js");
+ const ordered="2026-11-25";
+ const move=[d,p,ordered,5.90,30.90,9,143];
+ const snapshot={
+  stores:[{id:"a",mp:"ozon"},{id:"b",mp:"wb"}],orders:[[ordered,p,1]],
+  fin:[[d,p,0,0,0,0,148,0,0,30.9]],ozonMoves:[move,move],
+  ozonReview:[
+   [d,p,32,6,"POSTING","prior",65,"Logistic"],
+   [d,p,6,6,"POSTING","prior",70,"ReturnFlowLogistic"],
+   [d,p,6,6,"POSTING","same",-2,"ReturnFlowLogistic"],
+   [d,p,12,6,"POSTING","prior",15,"Обработка возвратов, отмен и невыкупов партнёрами"],
+   [d,p,143,9,"ITEM","prior",5.9,"CourierDeliveryReinvoiceReturn"],
+   [d,p,142,9,"ITEM","same",5,"CourierDeliveryReinvoice"],
+   [d,p,8,9,"ITEM","same",20,"Штраф"],
+   [d,"b:1",143,9,"ITEM","prior",5.9,"CourierDeliveryReinvoiceReturn"]
+  ]
+ };
+ const before=JSON.stringify(snapshot);
+ const rows=ozonFeeBreakdown(snapshot,d,d);
+ assert.equal(rows.size,1);
+ const r=rows.get(p);
+ assert.deepEqual([r.total,r.reverse,r.handling,r.sc,r.fine,r.courier,r.other,r.partial],[8890,6800,1500,590,2000,500,0,false]);
+ assert.equal(r.ordered.sc,0);
+ assert.equal(ozonFeeBreakdown(snapshot,ordered,ordered).get(p).ordered.sc,590);
+ assert.equal(ozonFeeBreakdown(snapshot,ordered,d).get(p).ordered.sc,590);
+ assert.equal(ozonFeeBreakdown(snapshot,d,d,()=>false).size,0);
+ assert.equal(ozonFeeBreakdown({...snapshot,ozonReview:[]},d,d).get(p).partial,true);
+ assert.equal(JSON.stringify(snapshot),before);
+}
+{
+ // Сверка цепочки от начислений до панели. Идентификаторы условные.
+ const {addOzonAccrual}=await import("./ozon.mjs");
+ const {finAgg}=await import("./lib.mjs");
+ const {ozonFeeBreakdown}=createRequire(import.meta.url)("../order-check.js");
+ const review=new OzonReview(),fin=finAgg(),original=finAgg();
+ review.names.set(32,"Обратная логистика");
+ review.names.set(6,"Обработка возвратов");
+ const source={date:d,accrued_category:"POSTING",total_amount:-85,
+  posting:{posting_number:"demo",products:[{sku:1,delivery:{services:[
+   {type_id:32,accrued:-70},{type_id:6,accrued:-15}]}}]}};
+ addOzonAccrual(original,source,()=>p);
+ addOzonAccrual(fin,source,()=>p,"*a",undefined,new Set(),null,null,review);
+ assert.deepEqual(fin.rows(),original.rows());
+ const parsed=ozonFeeBreakdown({fin:fin.rows(),stores:[{id:"a",mp:"ozon"}],ozonReview:review.rows()},d,d);
+ assert.equal(parsed.get(p).total,8500);
+ assert.equal(parsed.get(p).partial,false);
+}

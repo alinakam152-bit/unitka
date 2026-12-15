@@ -519,7 +519,7 @@ export function addOzonAccrual(fin, a, pid, star = "*", orderFin, serviceTypes =
     }
     const bucket = bucketOf(type);
     const field=serviceTypes.has(type) || (!posting && bucket === F.logi) ? F.serviceLogi : bucket;
-    if(review && [F.acq,F.stor,F.acc,F.pen,F.serviceLogi].includes(field)){
+    if(review && [F.logi,F.acq,F.stor,F.acc,F.pen,F.serviceLogi].includes(field)){
       let linked=ref;
       if(a.accrued_category==="ITEM"){
         const refs=new Set([s.posting_number,item?.posting_number,a.item_fees?.posting_number,

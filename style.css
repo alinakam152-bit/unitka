@@ -1098,3 +1098,23 @@ main:has(.orders-heading) .lite-check { padding: 1px 9px; margin: 5px 0; font-si
 .wb-day > :first-child {text-align:left}
 .wb-day:first-of-type {position:sticky;top:0;background:var(--panel,#fff)}
 .wb-day a {color:var(--accent);text-decoration:underline}
+
+/* Справочная детализация расходов Ozon */
+.oz-fees { margin: 14px 0; border: 1px solid var(--line); background: var(--sheet); border-radius: 16px; overflow:hidden; color: var(--ink); font-size:14px; line-height:1.45; }
+.oz-fees summary { cursor:pointer; padding:15px; display:flex; align-items:center; gap:9px; flex-wrap:wrap; background:var(--accent-soft); color:var(--accent); font-weight:700; }
+.oz-fees summary::before { content:"›"; font-size:21px; line-height:1; }
+.oz-fees[open] summary::before { transform:rotate(90deg); }
+.oz-fees summary strong { margin-left:auto; font-variant-numeric:tabular-nums; }
+.oz-fees p { margin:12px 16px; color:var(--ink-2); font-size:13px; }
+.oz-fees .oz-warn { padding:9px 12px; background:var(--warn-soft); color:var(--warn); border-radius:10px; }
+.oz-fees section { padding:14px 16px; margin:0; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+.oz-fees section small { display:block; font-size:12px; color:var(--ink-2); }
+.oz-fees section h3 { margin:2px 0 10px; font-size:16px; }
+.oz-fees section div { display:flex; gap:12px; justify-content:space-between; margin:6px 0; }
+.oz-fees section b { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.oz-fees section .oz-sum { border-top:1px dashed var(--line); padding-top:8px; color:var(--accent); font-weight:700; margin:10px 0; }
+.oz-fees .oz-separate { margin:16px 0 8px; font-size:13px; font-weight:700; color:var(--ink); }
+@media (min-width:760px) {
+  .oz-fees section div:not(.oz-sum) { border-bottom:1px solid var(--line); padding-bottom:6px; }
+  .oz-fees section div:has(+ .oz-sum) { border-bottom:0; padding-bottom:0; }
+}

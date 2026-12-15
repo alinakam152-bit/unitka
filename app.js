@@ -1023,6 +1023,7 @@
     const abcSum = { A: [0, 0], B: [0, 0], C: [0, 0] };
     for (const r of rows) { abcSum[r[abcKey]][0]++; abcSum[r[abcKey]][1] += Math.max(0, v.abc === "rev" ? r.rev : r.profit); }
     const abcTotal = abcSum.A[1] + abcSum.B[1] + abcSum.C[1] || 1;
+    const visiblePids=new Set(list.map(r=>r.pid));
     const shown = list.slice(0, listLimit);
     const cols = [["name", "Товар"], ["units", "Выкупы, шт"], ["rev", "Выручка"], ["profit", "Чистая прибыль"], ["margin", "Рентаб."], ["roi", "ROI"], ["drr", "ДРР"], ["abc", "ABC"]];
     const th = cols.map(([k, l]) => `<th scope="col"><button data-act="sort" data-k="${k}" ${key === k ? `data-dir="${dir > 0 ? "↑" : "↓"}"` : ""}>${l}</button> ${metricHelp(k, l)}</th>`).join("");
@@ -1047,6 +1048,7 @@
       </section>
       ${afterTaxNote()}
       ${(taxRate() || vatShare()) && D.stores.some((st) => st.mp === "ozon" && (v.stores === "all" || v.stores === st.id)) ? `<p class="banner small">Налог и НДС Ozon оценены по выручке из начислений. Для сверки с LiteStat нужна налоговая база из отчёта реализации.</p>` : ""}
+      ${returnPanel(window.UnitkaOrderCheck.ozonFeeBreakdown(D,from,to,pid=>storeOk(pid) && visiblePids.has(pid)),from,to)}
       <section class="abc">
         <div class="abc-head"><h2>ABC-анализ</h2>${seg("abc", [["profit", "По прибыли"], ["rev", "По выручке"]], v.abc, "ABC")}</div>
         <div class="abc-cards">${["A", "B", "C"].map((L) => `<a class="abc-card ${L}${abcLetter === L ? " on" : ""}" href="${esc(linkTo("abc", abcLetter === L ? "" : L))}">
@@ -2068,15 +2070,43 @@
     }
     return result;
   }
+  function returnPanel(fees,from,to){
+    const items=[...fees].filter(([,v])=>v.reverse||v.handling||v.sc||v.courier||v.fine||v.other||v.unknown.size);
+    const partial=[...fees.values()].some(v=>v.partial);
+    if(!items.length && !partial)return "";
+    const sum=items.reduce((s,[,v])=>s+v.total,0);
+    const line=(label,n)=>n?`<div><span>${label}</span><b>${rub2(n/100)}</b></div>`:"";
+    return `<details class="oz-fees">
+       <summary><span>Ozon · Возвраты и отказы</span><strong>${partial?(sum?"Частично · "+rub2(sum/100):"Нет разбивки"):rub2(sum/100)}</strong></summary>
+       <p>По датам начислений · ${dm(from)}–${dm(to)}. В сумму входят обратная логистика, обработка и доставка до сортировочного центра. Все расходы уже учтены в прибыли.</p>
+       ${partial?'<p class="oz-warn">Данные неполные. Показаны только распознанные услуги. Для старых отчётов нужна новая детализация Ozon.</p>':""}
+       ${items.sort((a,b)=>b[1].total-a[1].total).map(([pid,v])=>{
+         const p=orderProduct(pid);
+         return `<section><small>${esc(storeName(storeOf(pid)))} · ${esc(String(p.sku||pid.split(":")[1]))}</small>
+           <h3>${esc(p.offerId||p.name)}</h3>
+           ${line("Обратная логистика",v.reverse)}
+           ${line("Обработка возвратов и отказов",v.handling)}
+           ${line("Доставка возврата до СЦ",v.sc)}
+           <div class="oz-sum"><span>${v.partial?"Известные расходы":"Возвраты и отказы · итого"}</span><b>${v.partial&&!v.total?"—":rub2(v.total/100)}</b></div>
+           ${v.courier||v.fine||v.other?"<small class='oz-separate'>Другие расходы</small>":""}
+           ${line("Другие курьерские услуги",v.courier)}
+           ${line("Штрафы",v.fine)}
+           ${line("Прочие удержания и корректировки",v.other)}
+           ${v.unknown.size?`<small>Проверить вид услуги · ${[...v.unknown].map(esc).join(", ")}</small>`:""}
+         </section>`;
+       }).join("")}</details>`;
+  }
+
   function ozonServices(from,to){
     const groups=new Map();
     const status={same:"заказ в этот день",prior:"заказ раньше",later:"заказ позже",none:"отправление не подтверждено",unknown:"связь не найдена"};
     const types={POSTING:"отправление",ITEM:"товар",NON_ITEM:"магазин",CONTAINER:"грузоместо"};
     for(const [day,pid,type,field,category,state,amount,name] of D.ozonReview||[]){
-      if(day<from || day>to || !storeOk(pid))continue;
+      if(field===F.logi || day<from || day>to || !storeOk(pid))continue;
       if(!groups.has(pid))groups.set(pid,new Map());
       const rows=groups.get(pid);
-      const label=(field===10 && amount<0 && state==="none"?"Возврат эквайринга по дате операции":name||"Услуга")+" №"+type+" · "+(types[category]||category)+" · "+(status[state]||"без связи");
+      const service=({sc:"Доставка возврата до СЦ",courier:"Курьерские услуги",reverse:"Обратная логистика",handling:"Обработка возвратов и отказов"})[window.UnitkaOrderCheck.ozonFeeKind(type,name)];
+      const label=(field===10 && amount<0 && state==="none"?"Возврат эквайринга по дате операции":service||name||"Услуга")+" №"+type+" · "+(types[category]||category)+" · "+(status[state]||"без связи");
       rows.set(label,(rows.get(label)||0)+amount);
     }
     const result=new Map();
@@ -2086,10 +2116,17 @@
     }
     return result;
   }
-  function productFees(cur,r,matched) {
+  function productFees(cur,r,matched,fees) {
     const parts=cur.internalByProduct.get(r.pid);
     const names=["Хранение","Приёмка","Штрафы и удержания","Эквайринг","Прочая логистика"];
-    const lines=(parts||[]).flatMap((v,i)=>Math.abs(v)>=.005?[names[i]+" "+rub2(v)]:[]);
+    const detail=fees?.ordered;
+    if(r.ozon)names[2]="Удержания и корректировки";
+    const display=parts?.slice();
+    if(detail && display)display[2]-=(detail.sc+detail.courier+detail.fine)/100;
+    const lines=(display||[]).flatMap((v,i)=>Math.abs(v)>=.005?[names[i]+" "+rub2(v)]:[]);
+    if(detail)for(const [key,label] of [["sc","Доставка возврата до СЦ"],["courier","Курьерские услуги"],["fine","Штрафы"]]){
+      if(detail[key])lines.push(label+" "+rub2(detail[key]/100));
+    }
     const shifts=cur.serviceShifts.get(r.pid)||[];
     const shift=(cur.acquiringShift.get(r.pid)||0)+(shifts[3]||0);
     const extra=shifts.flatMap((v,i)=>i!==3 && Math.abs(v)>=.005?[names[i]+" "+rub2(v)]:[]);
@@ -2236,6 +2273,7 @@
       return [stats?"статистика WB · "+int(stats)+" шт.":"",feed?"лента WB · "+int(feed)+" шт.":""].filter(Boolean).join(", ");
     };
     const pendingOzon=checking?rows.filter(r=>r.ozon && r.commQty<r.qty):[];
+    const feeRows=checking && scheme==="all"?window.UnitkaOrderCheck.ozonFeeBreakdown(D,from,to,storeOk):null;
     const ozonDetails=checking && scheme==="all"?ozonServices(from,to):null;
     const extrasByStore=new Map();
     if(checking && scheme==="all" && from===to){
@@ -2380,6 +2418,7 @@
           ${checking && cur.defectFees.size?`<details class="cost-breakdown" open><summary>Возврат брака продавцу WB · ${rub2([...cur.defectFees.values()].reduce((s,v)=>s+v,0))}</summary>
           <div>Учтено во внутренних расходах по дате списания, включая товары без заказов.</div>
           ${[...cur.defectFees].map(([pid,v])=>`<div>${esc(pid.split(":")[1])} · ${rub2(v)}</div>`).join("")}</details>`:""}
+          ${feeRows?returnPanel(feeRows,from,to):""}
           ${checking && scheme==="all"?wbServicesPanel(cur,shops,from,to):""}
           ${checking && scheme==="all" ? `<details class="cost-breakdown"${from===to?" open":""}><summary>Внутренние расходы · ${rub2(T.internal)}</summary>
             <div>По заказам · ${rub2(cur.rows.reduce((a,r)=>a+r.internal,0))}<br>По магазинам отдельно · ${rub2([...cur.storeAdjustments.values()].reduce((a,r)=>a+r.internal,0))}</div>
@@ -2416,7 +2455,7 @@
               ${r.acqForecast?`<br>В прогноз комиссии входит эквайринг WB по оставшимся заказам · ${rub2(r.acqForecast)}`:""}
               <br>Логистика по отчёту ${rub2(r.factLogi)} · прогноз ${rub2(r.logi-r.factLogi)}${r.splitShipping?" · с учётом схемы":""}
               ${checking?`<br>Внутренние расходы ${rub2(r.internal)} · учтено в себестоимости ${rub2(r.cogs)}${r.noCost?" (неполная)":""}`:""}
-              ${checking&&scheme==="all"?productFees(cur,r,r.ozon?null:byOrder.get(r.pid))+(r.ozon?(ozonDetails.get(r.pid)||""):(wbDetails.get(r.pid)||"")+"<br>Реклама в заказах "+rub2(r.ads)):""}
+              ${checking&&scheme==="all"?productFees(cur,r,r.ozon?null:byOrder.get(r.pid),feeRows.get(r.pid))+(r.ozon?(ozonDetails.get(r.pid)||""):(wbDetails.get(r.pid)||"")+"<br>Реклама в заказах "+rub2(r.ads)):""}
               ${checking && (taxRate() || vatShare())?`<br>До выделения НДС ${rub2(r.grossTaxBase)} · НДС и налог ${rub2(r.vat+r.tax)}`:""}
               ${checking && r.ozon && (r.withMonth||r.pendingBase)?`<br>По коэффициенту · ${int(r.withMonth)} шт. · прогноз 80% от ${rub2(r.pendingBase)}`:""}
               ${checking && r.linkedBase?`<br>В прогнозе по выкупам ${int(r.linkedBase)} шт. · оплата ${rub2(r.buyerPaid)} + софинансирование ${rub2(r.coPaid)}`:""}

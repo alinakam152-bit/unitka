@@ -184,7 +184,68 @@
     }
     return moves;
   }
-  function ozonServiceMoves(data){
+  // Расшифровка в копейках. Начисления и переносы не меняют исходные финансы.
+  function ozonFeeKind(type,name=""){
+    const code=String(name).toLowerCase().replace(/^marketplaceserviceitem/,"").replace(/[\s_-]+/g,"");
+    if(+type===143 || /^(courierdeliveryreinvoicereturn|доставкавозвратадосц)/.test(code))return "sc";
+    if(+type===142 || code==="courierdeliveryreinvoice")return "courier";
+    if(/^(обратнаялогистика|returnflowlogistic|reverselogistic|returnlogistic|logisticreturn|logisticreverse)/.test(code))return "reverse";
+    if(/^(обработка(возврат|отмен|невыкуп)|returnprocessing|returnhandling|returnafterdelivtocustomer|returnnotdelivtocustomer|returnpartgoodscustomer|redistributionreturnspvz|pickupreturnprocessing)/.test(code))return "handling";
+    if(/^(штраф|fine|penalty)/.test(code))return "fine";
+    return "";
+  }
+
+  function ozonFeeBreakdown(data,from,to,allowed=()=>true){
+    const shops=new Set(data.stores.filter(s=>s.mp==="ozon").map(s=>s.id));
+    const valid=p=>p[0]!=="*" && shops.has(p.split(":")[0]) && allowed(p);
+    const rows=new Map(), types=new Map(), logistics=new Map();
+    function row(p){
+      if(!rows.has(p))rows.set(p,{reverse:0,handling:0,sc:0,courier:0,fine:0,other:0,
+        total:0,partial:false,unknown:new Set(),ordered:{sc:0,courier:0,fine:0}});
+      return rows.get(p);
+    }
+    for(const [d,p,type,field,,,amount,name] of data.ozonReview||[]){
+      if(![6,9,14].includes(field) || !valid(p) || !Number.isFinite(amount))continue;
+      const kind=ozonFeeKind(type,name);
+      if(kind)types.set(type,kind);
+      if(d<from || d>to)continue;
+      const r=row(p),v=cents(amount),id=d+"|"+p;
+      if(field===6)logistics.set(id,(logistics.get(id)||0)+v);
+      if(kind){
+        r[kind]+=v;
+        if(field===9)r.other-=v;
+        if(field===9 && kind in r.ordered)r.ordered[kind]+=v;
+      }else if(!name || /возврат|return|reverse|обратн/i.test(name)){
+        r.unknown.add(name||"Услуга №"+type);
+      }
+    }
+    for(const line of data.fin){
+      const [d,p]=line;
+      if(d<from || d>to || !valid(p))continue;
+      const id=d+"|"+p;
+      if(line[6] || logistics.has(id)){
+        if(logistics.get(id)!==cents(line[6]||0))row(p).partial=true;
+        logistics.delete(id);
+      }
+      if(line[9])row(p).other+=cents(line[9]);
+    }
+    for(const id of logistics.keys())row(id.slice(11)).partial=true;
+    // Повторяем только принятые приложением переносы для пояснения в заказах.
+    ozonServiceMoves(data,(d,p,ordered,v,field,type)=>{
+      if(field!==9 || !valid(p))return;
+      const kind=types.get(type)||ozonFeeKind(type);
+      if(!["sc","courier","fine"].includes(kind))return;
+      const delta=Number(ordered>=from && ordered<=to)-Number(d>=from && d<=to);
+      if(delta)row(p).ordered[kind]+=delta*v;
+    });
+    for(const r of rows.values()){
+      r.total=r.reverse+r.handling+r.sc;
+      r.partial ||= !!r.unknown.size;
+    }
+    return rows;
+  }
+
+  function ozonServiceMoves(data,onMove){
     const moves=new Map();
     if(!data.ozonMoves?.length)return moves;
     const stores=new Set(data.stores.filter(s=>s.mp==="ozon").map(s=>s.id));
@@ -203,6 +264,7 @@
         ![9,10,14].includes(field) || !Number.isFinite(amount) || !Number.isFinite(source) ||
         cents(source)!==cents(expected) || seen.has(key))continue;
       seen.add(key);
+      onMove?.(date,pid,ordered,cents(amount),field,type);
       add(from,field,-cents(amount));
       add(to,field,cents(amount));
     }
@@ -247,7 +309,7 @@
     }
     return out;
   }
-  const api = { unlinkedCredits, wbDefects, ozonServiceMoves, acquiringMoves, reconcile, dateFromName, pendingAds, allocateAds };
+  const api = { ozonFeeBreakdown, ozonFeeKind, unlinkedCredits, wbDefects, ozonServiceMoves, acquiringMoves, reconcile, dateFromName, pendingAds, allocateAds };
   if (typeof module !== "undefined") module.exports = api;
   else window.UnitkaOrderCheck = api;
 })();
