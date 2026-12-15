@@ -146,3 +146,13 @@ assert.equal(postingCommissionRate({price:200,commission:{amount:26,currency:"US
  assert.equal(parsed.get(p).total,8500);
  assert.equal(parsed.get(p).partial,false);
 }
+
+{
+ const {ozonFeeBreakdown}=createRequire(import.meta.url)("../order-check.js");
+ const fees=[[6,144,"ReturnFlowLogistic"],[6,15,"PickUpPointReturnAcceptance"],[14,32,"SellerReturns"],[14,48,"SellerReturnDelivery"]];
+ const test=items=>ozonFeeBreakdown({stores:[{id:"a",mp:"ozon"}],fin:[[d,p,0,0,0,0,159]],
+   ozonReview:items.map(([field,amount,name],i)=>[d,p,i+1,field,field===6?"POSTING":"ITEM","prior",amount,name])},d,d).get(p);
+ assert.equal(test(fees.slice(0,2)).total,15900);
+ const row=test(fees);
+ assert.deepEqual([row.total,row.partial,row.handling,row.seller,row.sellerDelivery],[23900,false,1500,3200,4800]);
+}

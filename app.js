@@ -2071,14 +2071,14 @@
     return result;
   }
   function returnPanel(fees,from,to){
-    const items=[...fees].filter(([,v])=>v.reverse||v.handling||v.sc||v.courier||v.fine||v.other||v.unknown.size);
+    const items=[...fees].filter(([,v])=>v.reverse||v.handling||v.seller||v.sellerDelivery||v.sc||v.courier||v.fine||v.other||v.unknown.size);
     const partial=[...fees.values()].some(v=>v.partial);
     if(!items.length && !partial)return "";
     const sum=items.reduce((s,[,v])=>s+v.total,0);
     const line=(label,n)=>n?`<div><span>${label}</span><b>${rub2(n/100)}</b></div>`:"";
     return `<details class="oz-fees">
        <summary><span>Ozon · Возвраты и отказы</span><strong>${partial?(sum?"Частично · "+rub2(sum/100):"Нет разбивки"):rub2(sum/100)}</strong></summary>
-       <p>По датам начислений · ${dm(from)}–${dm(to)}. В сумму входят обратная логистика, обработка и доставка до сортировочного центра. Все расходы уже учтены в прибыли.</p>
+       <p>По датам начислений · ${dm(from)}–${dm(to)}. В сумму входят обратная логистика, обработка, доставка до сортировочного центра и услуги возврата продавцу. Все расходы уже учтены в прибыли.</p>
        ${partial?'<p class="oz-warn">Данные неполные. Показаны только распознанные услуги. Для старых отчётов нужна новая детализация Ozon.</p>':""}
        ${items.sort((a,b)=>b[1].total-a[1].total).map(([pid,v])=>{
          const p=orderProduct(pid);
@@ -2087,6 +2087,8 @@
            ${line("Обратная логистика",v.reverse)}
            ${line("Обработка возвратов и отказов",v.handling)}
            ${line("Доставка возврата до СЦ",v.sc)}
+           ${line("Возврат продавцу",v.seller)}
+           ${line("Доставка возврата продавцу",v.sellerDelivery)}
            <div class="oz-sum"><span>${v.partial?"Известные расходы":"Возвраты и отказы · итого"}</span><b>${v.partial&&!v.total?"—":rub2(v.total/100)}</b></div>
            ${v.courier||v.fine||v.other?"<small class='oz-separate'>Другие расходы</small>":""}
            ${line("Другие курьерские услуги",v.courier)}
@@ -2105,7 +2107,7 @@
       if(field===F.logi || day<from || day>to || !storeOk(pid))continue;
       if(!groups.has(pid))groups.set(pid,new Map());
       const rows=groups.get(pid);
-      const service=({sc:"Доставка возврата до СЦ",courier:"Курьерские услуги",reverse:"Обратная логистика",handling:"Обработка возвратов и отказов"})[window.UnitkaOrderCheck.ozonFeeKind(type,name)];
+      const service=({sc:"Доставка возврата до СЦ",courier:"Курьерские услуги",reverse:"Обратная логистика",handling:"Обработка возвратов и отказов",seller:"Возврат продавцу",sellerDelivery:"Доставка возврата продавцу"})[window.UnitkaOrderCheck.ozonFeeKind(type,name)];
       const label=(field===10 && amount<0 && state==="none"?"Возврат эквайринга по дате операции":service||name||"Услуга")+" №"+type+" · "+(types[category]||category)+" · "+(status[state]||"без связи");
       rows.set(label,(rows.get(label)||0)+amount);
     }

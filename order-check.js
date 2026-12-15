@@ -190,6 +190,9 @@
     if(+type===143 || /^(courierdeliveryreinvoicereturn|доставкавозвратадосц)/.test(code))return "sc";
     if(+type===142 || code==="courierdeliveryreinvoice")return "courier";
     if(/^(обратнаялогистика|returnflowlogistic|reverselogistic|returnlogistic|logisticreturn|logisticreverse)/.test(code))return "reverse";
+    if(code==="pickuppointreturnacceptance")return "handling";
+    if(code==="sellerreturns")return "seller";
+    if(code==="sellerreturndelivery")return "sellerDelivery";
     if(/^(обработка(возврат|отмен|невыкуп)|returnprocessing|returnhandling|returnafterdelivtocustomer|returnnotdelivtocustomer|returnpartgoodscustomer|redistributionreturnspvz|pickupreturnprocessing)/.test(code))return "handling";
     if(/^(штраф|fine|penalty)/.test(code))return "fine";
     return "";
@@ -200,7 +203,7 @@
     const valid=p=>p[0]!=="*" && shops.has(p.split(":")[0]) && allowed(p);
     const rows=new Map(), types=new Map(), logistics=new Map();
     function row(p){
-      if(!rows.has(p))rows.set(p,{reverse:0,handling:0,sc:0,courier:0,fine:0,other:0,
+      if(!rows.has(p))rows.set(p,{reverse:0,handling:0,seller:0,sellerDelivery:0,sc:0,courier:0,fine:0,other:0,
         total:0,partial:false,unknown:new Set(),ordered:{sc:0,courier:0,fine:0}});
       return rows.get(p);
     }
@@ -239,7 +242,7 @@
       if(delta)row(p).ordered[kind]+=delta*v;
     });
     for(const r of rows.values()){
-      r.total=r.reverse+r.handling+r.sc;
+      r.total=r.reverse+r.handling+r.sc+r.seller+r.sellerDelivery;
       r.partial ||= !!r.unknown.size;
     }
     return rows;
