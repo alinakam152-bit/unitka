@@ -1,3 +1,4 @@
+import {placementReports} from "./placement.mjs";
 import {OzonReview,postingFees,reviewReturns} from "./ozon-review.mjs";
 import { OrderFinance } from "./order-fin.mjs";
 // Сбор данных одного магазина Ozon. Только чтение.
@@ -271,6 +272,8 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
       for (const [id, values] of transit) if (out.stocks[id]) Object.assign(out.stocks[id], values);
     } catch (e) { warnings.push(`Товары в пути Ozon: ${e.message}`); }
   }
+  if(pause) out.placement=await placementReports(http,headers,
+    url=>readOzonReportFile(fetchFile,url,true),now,log);
   return out;
 }
 
@@ -311,7 +314,7 @@ async function ozonSchemeReport(post, fetchFile, resolve, now, pause, scheme, op
   throw new Error("отчёт ещё формируется");
 }
 
-async function readOzonReportFile(fetchFile, address) {
+export async function readOzonReportFile(fetchFile, address, binary=false) {
   for (let hops = 0; hops < 4; hops++) {
     const url = new URL(address);
     const trusted = ["ozon.ru", "ozone.ru", "ozonusercontent.com", "ozonstatic.ru"].some((name) =>
@@ -328,6 +331,7 @@ async function readOzonReportFile(fetchFile, address) {
     }
     if (!response.ok) throw new Error(`файл отчёта недоступен (HTTP ${response.status})`);
     const bytes = await response.arrayBuffer();
+    if(binary)return bytes;
     try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
     catch { return new TextDecoder("windows-1251").decode(bytes); }
   }

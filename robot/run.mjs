@@ -1,3 +1,4 @@
+import {mergePlacement} from "./placement.mjs";
 import {syncCancellations} from "./ozon-review.mjs";
 // Ночной робот Юнитки.
 //   node robot/run.mjs            — настоящие данные: ключи берутся из переменных окружения (GitHub Secrets)
@@ -265,6 +266,9 @@ async function main() {
       }
     }
     for (const w of meta.warnings) log("  ! " + w);
+    if(st.mp==="ozon"&&!DEMO){
+      meta.placement=mergePlacement(part?.placement,prev?.stores?.find(s=>s.id===st.id)?.placement);
+    }
     data.stores.push(meta);
     if (part) {
       data.products.push(...part.products);
