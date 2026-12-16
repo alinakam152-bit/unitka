@@ -576,7 +576,16 @@
   const afterTaxNote = () => (taxRate() || vatShare() ? `<p class="muted small">Рентабельность и ROI посчитаны от прибыли после ${[vatShare() ? `НДС ${state.vat}%` : "", taxRate() ? `налога ${state.tax.rate}%` : ""].filter(Boolean).join(" и ")}.</p>` : "");
 
   function renderAnalytics(parts, q) {
-    if (parts[1] === "stock") return renderProducts(parts, q);
+    if (parts[1] === "stock") {
+      const view=q.get("view");
+      if (!["supply","storage","sale"].includes(view)) return renderProducts(parts,q);
+      app.innerHTML=demoNote()+sectionHeading("analytics","stock")+storeChips()+window.Stock94.nav(view)+'<div id="stock94"></div>';
+      window.Stock94.mount({root:app.querySelector("#stock94"),view,D,IX,reportStores,ordRows,aggFin,addDays,calc,orderIssue,storeOk,
+        today:calendarToday(),esc,chip,thumb,storeName,rub2,int,dm,dmy,toast,csv,download,decrypt,phrase:sessionPhrase}).catch(()=>{
+          const target=app.querySelector("#stock94");if(target)target.textContent="Не удалось открыть расчёт склада. Обновите страницу.";
+      });
+      return;
+    }
     if (parts[1] === "products") return renderProfit(parts, q);
     if (parts[1] === "ads") return renderAnalyticsAds();
     renderAnalyticsSummary();
@@ -796,13 +805,17 @@
       ${card("Реклама",complete||a.ads?a.ads:null,prior&&salesCompare&&complete?b.ads:null)}
       ${card("ДРР",complete&&!a.unpriced?a.drr:null,prior&&salesCompare?b.drr:null,true)}
       </div>
-      <p class="small muted">Комиссия и логистика подтверждены по ${int(a.fullFact)} из ${int(a.orders)} шт.${!ok?" Пропущены цены или себестоимость.":""}${!complete?" Реклама неполная, прибыль может быть завышена.":""}${!taxRate()?" Налог не указан.":""}</p>
+      <details class="q94method"><summary>${!ok||!complete||!taxRate()?"Прогноз неполный · что учтено":"Как рассчитан прогноз"} · ${int(a.fullFact)} из ${int(a.orders)} шт.</summary>
+      <p class="small muted">Комиссия и логистика подтверждены по ${int(a.fullFact)} из ${int(a.orders)} шт.${!ok?" Пропущены цены или себестоимость.":""}${!complete?" Реклама неполная, прибыль может быть завышена.":""}${!taxRate()?" Налог не указан.":""}</p></details>
       ${ok&&compare?`<details><summary>Что изменило прогноз прибыли · ${diff(a.profit,b.profit)}</summary>${complete&&prior?"":"<p>Пока учтены только доступные расходы на рекламу. Итог изменится после обновления.</p>"}<div class="owner-changes">${changes.map(([name,value])=>`<div>${name} <b class="${signCls(value)}">${diff(value,0)}</b></div>`).join("")}</div></details>`:""}
       </section>
-      <section class="panel risk54"><h2>Товары, требующие внимания · ${int(risks.length)}</h2>
-      <p class="small muted">По отчётам за ${dm(fFrom)} – ${dm(fTo)}. Запас на сегодня оценён по заказам за 14 полных дней, порог 7 дней.</p>
-      ${risks.slice(0,4).map(issue).join("")||"Проблем по доступным данным не найдено"}
-      ${risks.length>4?`<details><summary>Ещё ${risks.length-4}</summary>${risks.slice(4).map(issue).join("")}</details>`:""}</section>`;
+      <section class="panel risk54 quiet94">
+        <div class="q94top"><h2>На контроле</h2><a href="#/analytics/stock?view=storage">Склад и хранение →</a></div>
+        <details><summary>Товары для проверки · ${risks.length}</summary>
+        <p class="small muted">Начисления за ${dm(fFrom)} – ${dm(fTo)}. Остатки по витрине и заказам за 14 полных дней.</p>
+        ${risks.map(issue).join("")||"По доступным данным рисков нет."}</details>
+        ${attentionList()}
+      </section>`;
   }
 
   let homeClosed=false;
@@ -827,7 +840,7 @@
       ${storeChips()}
       ${day ? dayPicker("home", day, IX.ordMin, IX.today) : seg("home-scope",[["today","По сегодня"],["closed","По вчера"]],homeClosed?"closed":"today","Конец периода заказов")}
       ${ownerPanel(from,to,pFrom,pTo,rows,fFrom,fTo)}
-      <div class="home-grid">
+      <div class="home-grid clean94">
         <div class="home-left">
         <section class="panel chart-panel">
           <div class="kpis">
@@ -852,10 +865,6 @@
           <a class="btn" href="#/profit">Прибыль по товарам</a>
         </section>
         </div>
-        <section class="panel attention">
-          <h2>Сводка рисков за 28 дней</h2>
-          ${attentionList()}
-        </section>
       </div>
       ${pubPanel()}`;
   }
@@ -885,18 +894,19 @@
     const fin = aggFin(n28, IX.finTo);
     const rows = [...fin.byP.entries()].map(([pid, a]) => calc(pid, a));
     const ord = aggOrders(addDays(IX.today, -27), IX.today);
-    // ключи и ошибки магазинов
+    // Состояние источников отдельно от бизнес-показателей.
     for (const s of D.stores) {
       if (state.view.stores !== "all" && s.id !== state.view.stores) continue;
       if (s.tokenExpires) {
         const left = Math.round((Date.parse(s.tokenExpires) - Date.parse(IX.today)) / 86400e3);
         if (left <= 30) items.push(["bad", `Ключ API магазина «${s.name}» истекает ${dmy(s.tokenExpires)}`, `${left} ${plural(left, "день", "дня", "дней")}`, null]);
       }
-      if (!s.ok) items.push(["bad", `Магазин «${s.name}»: данные не обновились`, s.warnings[0] || "", null]);
-      else for (const w of s.warnings) items.push(["warn", `Магазин «${s.name}»`, w, null]);
+      if (!s.ok) items.push(["bad", `Магазин «${s.name}»: данные не обновились`, s.warnings?.[0] || "", null]);
+      else for (const w of s.warnings || []) items.push(["warn", `Магазин «${s.name}»`, w, null]);
     }
     const age = (Date.now() - Date.parse(D.generatedAt)) / 3600e3;
     if (!D.demo && age > 36) items.push(["bad", "Данные давно не обновлялись", `последнее обновление ${dmy(dayStr(new Date(D.generatedAt)))}`, null]);
+    const sources = items.splice(0);
     const noCost = new Set(); rows.forEach((r) => r.flags.includes("none") && r.p.offerId && noCost.add(r.p.offerId));
     for (const [pid] of ord.byP) { const p = IX.prod.get(pid); if (p && p.offerId && costFor(pid) == null) noCost.add(p.offerId); }
     if (noCost.size) items.push(["warn", "Себестоимость не указана", `${noCost.size} ${plural(noCost.size, "артикул", "артикула", "артикулов")} с продажами`, "#/settings?filter=nocost"]);
@@ -911,11 +921,14 @@
       const selling = [...ord.byP.entries()].filter(([pid, o]) => storeOf(pid) === s.id && o.qty - o.cq > 0 && stockOf(pid) === 0);
       if (selling.length) items.push(["bad", `Закончились продающиеся товары — «${s.name}»`, `${selling.length} ${plural(selling.length, "товар", "товара", "товаров")} с заказами за 28 дней и нулевым остатком`, `#/products?store=${encodeURIComponent(s.id)}&tab=out&selling=1`]);
     }
-    if (!items.length) return `<p class="muted">Всё спокойно: рисков не нашлось.</p>`;
-    return `<ul class="att">${items.map(([lvl, t, sub, href]) => {
+    const lines = list => `<ul class="att">${list.map(([lvl, t, sub, href]) => {
       const inner = `<span class="dot ${lvl}" aria-hidden="true"></span><span><b>${esc(t)}</b><span class="muted small">${esc(sub)}</span></span>`;
       return `<li>${href ? `<a href="${href}">${inner}<span class="go" aria-hidden="true">›</span></a>` : `<div>${inner}</div>`}</li>`;
     }).join("")}</ul>`;
+    const critical = sources.filter(i=>i[0]==="bad");
+    return `<details><summary>Показатели за 28 дней · ${items.length} ${plural(items.length,"сигнал","сигнала","сигналов")}</summary>${lines(items)}</details>
+      <details class="q94data"><summary>${critical.length ? '<strong>Проверить обновление</strong>' : 'Источники данных'} · ${sources.length ? sources.length+" "+plural(sources.length,"замечание","замечания","замечаний") : "без замечаний"}</summary>
+      ${lines(sources)}<a href="#/settings">Открыть настройки магазинов →</a></details>`;
   }
 
   // ================= Товары (список с остатками) =================
@@ -942,7 +955,7 @@
 
     app.innerHTML = `
       ${demoNote()}
-      ${warehouse ? sectionHeading("analytics", "stock") : ""}
+      ${warehouse ? sectionHeading("analytics", "stock")+window.Stock94.nav("balance") : ""}
       <div class="head-row">${warehouse ? "<h2>Склад МП</h2>" : "<h1>Список товаров</h1>"}<button class="btn" data-act="csv-products">Скачать CSV</button></div>
       ${storeChips()}
       <nav class="tabs">${tabLink("all", "Все", counts.all)}${tabLink("in", "В наличии", counts.in)}${tabLink("out", "Нет в наличии", counts.out)}</nav>
@@ -960,7 +973,7 @@
               <td><div class="name">${thumb(p)}<div><b>${esc(p.name)}</b><span class="muted small">${esc(p.offerId)} · ${esc(p.sku)}</span></div></div></td>
               <td data-l="Магазин">${chip(p.mp)} ${esc(storeName(p.store))}</td>
               <td data-l="Категория" class="col-cat">${esc(p.category || "—")}</td>
-              <td data-l="Остаток" class="${s && s.fbo + s.fbs === 0 ? "num-loss" : ""}">${s ? int(s.fbo + s.fbs) + " шт" : "—"}${s && (warehouse || s.fbs) ? `<span class="muted small"> FBO ${int(s.fbo)} / FBS ${int(s.fbs)}</span>` : ""}</td>
+              <td data-l="Остаток" class="${s && s.fbo + s.fbs === 0 ? "num-loss" : ""}">${s ? int(s.fbo + s.fbs) + " шт" : "—"}${s && (warehouse || s.fbs) ? `<span class="muted small"> ${p.mp==="wb"?"FBW":"FBO"} ${int(s.fbo)} / FBS ${int(s.fbs)}</span>` : ""}</td>
               <td data-l="Заказы 28 дн.">${o ? int(o.qty - o.cq) + " шт" : "0"}</td>
               <td data-l="Цена">${rub(p.price)}</td></tr>`;
           }).join("") || `<tr><td colspan="6" class="muted">Ничего не нашлось</td></tr>`}</tbody>
@@ -2494,11 +2507,12 @@
           </ul>
 
           ${incomplete ? `<p class="banner small">Нет цены у ${int(T.unpriced)} заказанных шт. Сумма заказов и общий прогноз прибыли появятся после загрузки цен.</p>` : ""}
+          <details class="q94method"><summary>${cur.pending.size?"Реклама учтена частично · ":""}Начисления и допущения</summary>
           ${rows.some((r) => r.ozon) && (taxRate() || vatShare()) ? `<p class="muted small">Ozon · по начислениям — ${int(T.linkedBase)} шт. По месячным отчётам — ${int(T.withMonth)} шт.${rows.some((r) => r.useOzonForecast) ? " Прогноз 80% применён к сумме " + rub2(T.pendingBase) + "." : ""}</p>` : ""}
           ${cur.pending.size ? `<p class="banner small">Расходы на рекламу Ozon могут быть неполными (${[...cur.pending].map(id => esc(storeName(id))).join(", ")}). ${cur.adEstimate ? "До поступления начислений учтены доступные расходы Performance." : "Прибыль может быть завышена."}</p>` : ""}
           ${rows.some(r => !r.ozon) ? '<p class="muted small">Для налога WB учитываем цену покупателя. При пропусках оцениваем скидку по тому же товару за день от 3 шт. при разнице цен до 1%. Иначе берём цену продавца.</p>' : ""}
           ${noReportNote(to, true)}
-          ${rows.some((r) => r.fallback) ? `<p class="muted small">При отсутствии истории по выкупам используем средние из отчётов за 28 дней по товару или магазину.${noHist ? ` У ${noHist} товаров нет данных для оценки комиссии или логистики.` : ""}</p>` : ""}
+          ${rows.some((r) => r.fallback) ? `<p class="muted small">При отсутствии истории по выкупам используем средние из отчётов за 28 дней по товару или магазину.${noHist ? ` У ${noHist} товаров нет данных для оценки комиссии или логистики.` : ""}</p>` : ""}</details>
         </section>
       </div>
       <section id="order-list" aria-labelledby="order-list-heading">
@@ -3806,7 +3820,7 @@
           <h2>Магазины</h2>
           <ul class="stores">${D.stores.map((s) => `<li>${chip(s.mp)} <b>${esc(s.name)}</b>
             <span class="muted small">${s.ok ? "обновлено " + dmy(dayStr(new Date(s.updatedAt))) : "не обновилось"}, отчёты по ${dm(s.finTo)}${s.tokenExpires ? ", ключ до " + dmy(s.tokenExpires) : ""}</span>
-            ${s.warnings.map((w) => `<span class="warn-line small">${esc(w)}</span>`).join("")}</li>`).join("")}</ul>
+            ${(s.warnings||[]).map((w) => `<span class="warn-line small">${esc(w)}</span>`).join("")}</li>`).join("")}</ul>
           <p class="muted small">Данные собраны ${new Date(D.generatedAt).toLocaleString("ru-RU", { timeZone: "Asia/Yekaterinburg", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} по Екатеринбургу.</p>
         </section>
         <section class="panel">
