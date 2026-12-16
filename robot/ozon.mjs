@@ -234,6 +234,7 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
   for (const scheme of orderReport.received) log(`    Отчёт об отправлениях ${scheme.toUpperCase()} получен`);
   try {
     out.funnel = await ozonFunnel(post, resolve, now, pause, OZON_FUNNEL_FIELDS, warnings);
+    log("  Воронка Ozon · сопоставлено строк по товару и дню: " + out.funnel.length);
     if (!out.funnel.some(([, , row]) => row.visitors != null || row.uniqueOpens != null))
       warnings.push("Воронка Ozon: за 30 завершённых дней нет сопоставленных данных о посетителях.");
   } catch (e) {
@@ -348,6 +349,7 @@ const OZON_FUNNEL_FIELDS = {
 };
 
 export async function ozonFunnel(post, resolve, now, pause, fields = OZON_FUNNEL_FIELDS, warnings = []) {
+  const from = daysAgo(30, now), to = daysAgo(1, now);
   let noSku = 0, noDate = 0, noValues = 0;
   const metricNumber = value => typeof value === "string" && /^-?\d+(?:[.,]\d+)?$/.test(value.trim())
     ? Number(value.trim().replace(",", ".")) : value;
@@ -357,19 +359,29 @@ export async function ozonFunnel(post, resolve, now, pause, fields = OZON_FUNNEL
   for (let page = 0; page < 30; page++) {
     if (page && pause) await sleep(61000);
     const response = await post("/v1/analytics/data", {
-      date_from: daysAgo(30, now), date_to: daysAgo(1, now), dimension: ["sku", "day"], metrics,
+      date_from: from, date_to: to, dimension: ["sku", "day"], metrics,
       filters: [], sort: [{ key: "ordered_units", order: "DESC" }], limit: 1000, offset: page * 1000
     });
     const data = response?.result?.data ?? response?.data;
     if (!Array.isArray(data)) throw Error("не найден список строк в ответе аналитики");
     for (const item of data) {
-      const sku = String(item.dimensions?.[0]?.id ?? "");
-      const id = resolve(sku);
-      const dim = item.dimensions?.[1];
-      const rawDay = String(dim?.id ?? "");
-      const date = reportDay(rawDay.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3")) || reportDay(dim?.name);
-      if (!id) { noSku++; continue; }
-      if (!date) { noDate++; continue; }
+      const [first, second] = item.dimensions || [];
+      // Дата может идти перед SKU. Название товара не используем как идентификатор.
+      const options = [];
+      let known = false;
+      for (const [product, day] of [[first, second], [second, first]]) {
+        const sku = String(product?.id ?? "").trim();
+        if (!sku) continue;
+        const id = resolve(sku);
+        if (!id) continue;
+        known = true;
+        const raw = String(day?.id ?? "").trim();
+        const date = reportDay(raw.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3")) || reportDay(day?.name);
+        if (date && date >= from && date <= to) options.push({ sku, id, date });
+      }
+      if (!known) { noSku++; continue; }
+      if (options.length !== 1) { noDate++; continue; }
+      const [{ sku, id, date }] = options;
       const values = metrics.map((_, i) => metricNumber(item.metrics?.[i]));
       if (!values.some(Number.isFinite)) { noValues++; continue; }
       const skuDay = date + "|" + sku;

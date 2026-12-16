@@ -422,6 +422,17 @@ await t("WB: позиция относится к одному дню, нуле�
   assert.equal(dates[0], "2026-11-20");
   assert.deepEqual(rows.at(-1), ["2026-11-26", "wb:3", { position: 17 }]);
 });
+await t("РНП Ozon: дата до SKU, повторы, другой магазин и чужой период", async () => {
+  const warnings = [];
+  const line = (a,b) => ({dimensions:[{id:a},{id:b}],metrics:[21]});
+  const rows = await ozonFunnel(async () => ({result:{data:[
+    line("2026-11-25","123"), line("123","2026-11-25"), line("2026-11-25","456"),
+    line("2026-08-03","123"), line("123","2026-11-24")
+  ]}}), sku => sku === "123" ? "oz:123" : null, new Date("2026-11-27T15:00:00Z"),0,
+    {session_view:"visitors"},warnings);
+  assert.deepEqual(rows,[["2026-11-25","oz:123",{visitors:21}],["2026-11-24","oz:123",{visitors:21}]]);
+  assert.match(warnings[0],/товар — 1, дата — 1/);
+});
 await t("РНП Ozon: дата из названия, строковые значения, нули и пропуски", async () => {
   const warnings = [];
   const line = (id, name, metrics) => ({dimensions: [{id: "11"}, {id, name}], metrics});
