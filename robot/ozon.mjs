@@ -233,7 +233,9 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
   }
   for (const scheme of orderReport.received) log(`    Отчёт об отправлениях ${scheme.toUpperCase()} получен`);
   try {
-    out.funnel = await ozonFunnel(post, resolve, now, pause);
+    out.funnel = await ozonFunnel(post, resolve, now, pause, OZON_FUNNEL_FIELDS, warnings);
+    if (!out.funnel.some(([, , row]) => row.visitors != null || row.uniqueOpens != null))
+      warnings.push("Воронка Ozon: за 30 завершённых дней нет сопоставленных данных о посетителях.");
   } catch (e) {
     warnings.push(e.status === 403 ? "Воронка Ozon: расширенная аналитика недоступна для этого магазина" : `Воронка Ozon: ${e.message}`);
     if ([400, 403].includes(e.status)) {
@@ -345,7 +347,10 @@ const OZON_FUNNEL_FIELDS = {
   cancellations: "funnelCancelled", session_view_pdp: "uniqueOpens"
 };
 
-export async function ozonFunnel(post, resolve, now, pause, fields = OZON_FUNNEL_FIELDS) {
+export async function ozonFunnel(post, resolve, now, pause, fields = OZON_FUNNEL_FIELDS, warnings = []) {
+  let noSku = 0, noDate = 0, noValues = 0;
+  const metricNumber = value => typeof value === "string" && /^-?\d+(?:[.,]\d+)?$/.test(value.trim())
+    ? Number(value.trim().replace(",", ".")) : value;
   const metrics = Object.keys(fields), rows = new Map();
   const searchViews = metrics.indexOf("hits_view_search");
   const seen = new Set(), positions = new Map();
@@ -355,12 +360,18 @@ export async function ozonFunnel(post, resolve, now, pause, fields = OZON_FUNNEL
       date_from: daysAgo(30, now), date_to: daysAgo(1, now), dimension: ["sku", "day"], metrics,
       filters: [], sort: [{ key: "ordered_units", order: "DESC" }], limit: 1000, offset: page * 1000
     });
-    const data = response?.result?.data ?? response?.data ?? [];
+    const data = response?.result?.data ?? response?.data;
+    if (!Array.isArray(data)) throw Error("не найден список строк в ответе аналитики");
     for (const item of data) {
       const sku = String(item.dimensions?.[0]?.id ?? "");
       const id = resolve(sku);
-      const date = reportDay(item.dimensions?.[1]?.id);
-      if (!id || !date) continue;
+      const dim = item.dimensions?.[1];
+      const rawDay = String(dim?.id ?? "");
+      const date = reportDay(rawDay.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3")) || reportDay(dim?.name);
+      if (!id) { noSku++; continue; }
+      if (!date) { noDate++; continue; }
+      const values = metrics.map((_, i) => metricNumber(item.metrics?.[i]));
+      if (!values.some(Number.isFinite)) { noValues++; continue; }
       const skuDay = date + "|" + sku;
       if (seen.has(skuDay)) continue;
       seen.add(skuDay);
@@ -368,12 +379,12 @@ export async function ozonFunnel(post, resolve, now, pause, fields = OZON_FUNNEL
       const line = rows.get(key) || [date, id, {}];
       rows.set(key, line);
       for (const [index, metric] of metrics.entries()) {
-        const value = item.metrics?.[index];
+        const value = values[index];
         if (!Number.isFinite(value)) continue;
         const field = fields[metric];
         if (field === "position") {
           if (value > 0) {
-            const weight = Math.max(1, item.metrics[searchViews] ?? 0);
+            const weight = Math.max(1, Number.isFinite(values[searchViews]) ? values[searchViews] : 0);
             const previous = positions.get(key) || { sum: 0, weight: 0 };
             previous.sum += value * weight;
             previous.weight += weight;
@@ -384,7 +395,10 @@ export async function ozonFunnel(post, resolve, now, pause, fields = OZON_FUNNEL
       }
     }
     if (data.length < 1000) break;
+    if (page === 29) warnings.push("Воронка Ozon: достигнут лимит в 30 страниц, возможны пропуски.");
   }
+  if (noSku || noDate || noValues)
+    warnings.push(`Воронка Ozon: пропущены строки. Не найден товар — ${noSku}, дата — ${noDate}, числовые показатели — ${noValues}.`);
   return [...rows.values()];
 }
 

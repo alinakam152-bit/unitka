@@ -3021,12 +3021,19 @@
       const { stock, transit, fromClient, price, delivery, ...fields } = row;
       return { ...fields, manualDelivery: delivery };
     });
-    const pulstatPrices = new Map();
+    const pulstatPrices = new Map(), inactivePrices = new Map();
     for (const [date, pid, , seller, buyer] of priceRows) {
       if (IX.stores.get(storeOf(pid))?.mp !== "ozon" || !visibleStores.has(storeOf(pid))) continue;
+      if (product && product.pid !== pid) continue;
       for (let i = 0; i < 7; i++) {
         const day = addDays(date, i);
         if (!byDate.has(day)) continue;
+        // Семидневное окно сохраняется и в дни без новых операций.
+        if (!byDate.get(day).has(pid)) {
+          if (!inactivePrices.has(day)) inactivePrices.set(day, {});
+          addRnpValues(inactivePrices.get(day), { rollingSeller: seller, rollingBuyer: buyer });
+          continue;
+        }
         const group = day + "|" + pid;
         if (!pulstatPrices.has(group)) pulstatPrices.set(group, {});
         addRnpValues(pulstatPrices.get(group), { seller, buyer });
@@ -3049,7 +3056,7 @@
     });
     collect(D.ads || [], (r) => ({ impressions: r[3], clicks: r[4], wbSpend: r[2], spend: r[2] }));
     const columns = dates.map((date) => {
-      const day = {};
+      const day = { ...inactivePrices.get(date) };
       const sharedOzonAds = sharedOzonAdsDates.has(date);
       const stores = new Map(storeIds.map((id) => {
         const store = IX.stores.get(id);
@@ -3541,8 +3548,12 @@
     const daysWithValue = (value) => columns.filter((column) => value(column) != null).length;
     const positionCoverage = daysWithValue(position);
     const marketplaces = new Set([...positionDays.keys()].map((id) => IX.stores.get(id)?.mp));
-    const missingRows = rows.map(([section, items]) => [section, items
-      .filter(([label]) => (!label.includes(" · WB") || marketplaces.has("wb")) && (!label.includes(" · Ozon") || marketplaces.has("ozon")))
+    const applicable = rows.map(([section, items]) => [section, items.filter(([label]) =>
+      (!label.includes(" · WB") || marketplaces.has("wb")) &&
+      (!label.includes(" · Ozon") || marketplaces.has("ozon")))]);
+    const empty = new Set(applicable.flatMap(([, items]) => items
+      .filter(([, value]) => value(totals) == null && !daysWithValue(value)).map(([label]) => label)));
+    const missingRows = applicable.map(([section, items]) => [section, items
       .map(([label, value]) => [label, daysWithValue(value)])
       .filter(([, filled]) => filled < dates.length)]).filter(([, items]) => items.length);
     const missingCount = missingRows.reduce((count, [, items]) => count + items.length, 0);
@@ -3554,9 +3565,28 @@
       "Прогноз по заказам": "Цены и реклама за выбранные даты, история выкупов и начислений, себестоимость и налог из настроек.",
       "Стоимость запасов": "Снимок остатков, себестоимость или цена продавца."
     };
-    function rowHtml([label, value = () => null, format = int, kind = ""]) {
-      function cell(column, total = false) {
+    const pending = dates.filter((date, i) => columns[i].factUnclosed);
+    function gapReason(section, label, c) {
+      if (label.includes("Соинвест за 7")) return "Нужны обе цены одного заказа Ozon в пределах семи дней.";
+      if (label.includes("Карточки товаров") || label.includes("Оплата за заказ"))
+        return "Нет отдельного значения по этому размещению. Общий расход учитывается по начислениям.";
+      if (label.includes("Уникальные посетители карточки")) return "Нет отдельного числа уникальных посетителей карточки. Открытия могут включать повторные посещения.";
+      if (label.includes("позиция")) return "Проверьте доступность отчёта о позициях в разделе пропусков.";
+      if (section === "Воронка" && /посетител|Частота|CTR общий|CR показы/.test(label) && !c.visitors)
+        return "Нет данных об уникальных посетителях или их число равно нулю.";
+      if (c.factUnclosed && (section === "Прибыль по начислениям" || /^(Продажи|Возвраты|ДРР от продаж|Расход · Ozon)/.test(label)))
+        return "Начисления доступны не по всем выбранным магазинам за этот день.";
+      if (section === "Прогноз по заказам" && c.forecastMissing) return "Не хватает сведений о заказах или расходах на рекламу.";
+      return "Для расчёта нужны данные раздела «" + section + "». " + gapSources[section] +
+        (label.includes("%") ? " При нулевой базе процент не рассчитывается." : "");
+    }
+    function rowHtml([label, value = () => null, format = int, kind = ""], section) {
+      function cell(column, total = false, i) {
         const v = value(column);
+        if (v == null) {
+          const note = (total ? "За период" : dmy(dates[i])) + " · " + label + ". " + gapReason(section, label, column);
+          return `<td class="${total ? "rnp-total" : ""}"><button type="button" class="rnp-dash" title="${esc(note)}" aria-label="${esc(note)}">—</button></td>`;
+        }
         let tone = "";
         if (v != null) {
           if (kind === "drr") tone = v > state.thresholds.drr / 100 ? " rnp-high" : " rnp-good";
@@ -3566,7 +3596,7 @@
         }
         return `<td class="${total ? "rnp-total" : ""}${tone}">${typeof v === "string" ? v : format(v)}</td>`;
       }
-      return `<tr class="rnp-${kind}"><th scope="row">${label}</th>${cell(totals, true)}${columns.map((c) => cell(c)).join("")}</tr>`;
+      return `<tr ${empty.has(label) ? 'data-empty hidden' : ""} class="rnp-${kind}"><th scope="row">${label}</th>${cell(totals, true)}${columns.map((c, i) => cell(c, false, i)).join("")}</tr>`;
     }
     const weekday = new Intl.DateTimeFormat("ru-RU", { weekday: "short", timeZone: "UTC" });
     app.innerHTML = `
@@ -3609,7 +3639,7 @@
         <ul>${positionHistory.map(([date, value]) => `<li><time datetime="${date}">${dmy(date)}</time> · ${value == null ? "Нет данных о позиции" : money2(value)}</li>`).join("")}</ul>
       </details>` : ""}
       <details class="rnp-method pulstat-settings rnp-gaps">
-        <summary>${missingCount ? `Показатели с пропусками · ${int(missingCount)}` : "Показатели за период заполнены"}</summary>
+        <summary>${missingCount ? `Частично заполнено · ${int(missingCount - empty.size)}. Без данных · ${int(empty.size)}` : "Показатели за период заполнены"}</summary>
         <h2>Дни с данными о позиции</h2>
         <ul>${[...positionDays].map(([id, filled]) => `<li>${esc(storeName(id))} · ${mpName(IX.stores.get(id)?.mp)} — ${filled} из ${dates.length} дн.</li>`).join("")}</ul>
         ${marketplaces.has("wb") ? '<p><b>WB.</b> Позиция приходит из API отчёта «Поисковые запросы: ваши товары». Робот проверяет последние 7 завершённых дней и сохраняет историю.</p>' : ""}
@@ -3632,11 +3662,17 @@
         ${archive ? rnpReportControls(stores.length ? stores : D.stores) + pulstatSettings(ozonProducts, product) : ""}
       </details>
       ${missingPulstat.length ? `<p class="muted small">Для прогноза Ozon не хватает ${missingPulstat.join(", ")}. У одного заказа может быть несколько пропусков.</p>` : ""}
+      <div class="rnp-help small">
+        ${pending.length ? `<p><b>Неполные начисления</b> · ${pending.length > 7 ? pending.length + " дн." : pending.map(dm).join(", ")}. Прибыль за эти дни может измениться.</p>` : ""}
+        ${empty.size ? `<button type="button" class="btn" aria-expanded="false" id="rnp-empty">Показать все · скрыто ${empty.size}</button>` : ""}
+        <span>Нажмите на прочерк, чтобы узнать причину.</span>
+        <div role="status" id="rnp-note"></div>
+      </div>
       <div class="rnp-scroll" tabindex="0" role="region" aria-label="Показатели по дням">
         <table class="rnp-table" aria-label="РНП с ${dmy(dateFrom)} по ${dmy(dateTo)}">
           <thead><tr><th scope="col">Показатель</th><th scope="col" class="rnp-total">За период</th>${dates.map((date) =>
-            `<th scope="col"><time datetime="${date}">${dm(date)}.${date.slice(2, 4)}</time><span>${weekday.format(new Date(date))}</span></th>`).join("")}</tr></thead>
-          ${rows.map(([label, items]) => `<tbody><tr class="rnp-section"><th scope="rowgroup">${label}</th><td class="rnp-total"></td><td colspan="${dates.length}"></td></tr>${items.map(rowHtml).join("")}</tbody>`).join("")}
+            `<th scope="col"><time datetime="${date}">${dm(date)}.${date.slice(2, 4)}</time><span>${weekday.format(new Date(date))}${pending.includes(date) ? ' <abbr title="Неполные начисления">＊</abbr>' : ""}</span></th>`).join("")}</tr></thead>
+          ${applicable.filter(([, items]) => items.length).map(([label, items]) => `<tbody ${items.every(([name]) => empty.has(name)) ? "data-empty hidden" : ""}><tr class="rnp-section"><th scope="rowgroup">${label}</th><td class="rnp-total"></td><td colspan="${dates.length}"></td></tr>${items.map(item => rowHtml(item, label)).join("")}</tbody>`).join("")}
         </table>
       </div>
       <details class="rnp-method">
@@ -3647,6 +3683,18 @@
         <p>Показатели воронки и рекламы берутся из отчётов. Уникальные посетители в сводке — сумма по товарам и дням, один человек может входить несколько раз. Переходы в карточку WB выводятся отдельно от уникальных посетителей. Время доставки WB берётся из воронки продаж, время Ozon — из доставленных отправлений с обеими датами.</p>
         <p>В каждой дате показан снимок остатков, итог берётся по последнему снимку каждого товара за период. В пути к покупателю и от него на Ozon показаны данные складов FBO. Оценка стоимости включает товар в пути к покупателю, когда по нему есть данные. Прочерк означает, что данных для расчёта нет.${product ? " Расходы без артикула входят в сводку магазина." : ""}</p>
       </details>`;
+    const note = app.querySelector("#rnp-note");
+    app.querySelector("#rnp-empty")?.addEventListener("click", ({ currentTarget: button }) => {
+      const expand = button.getAttribute("aria-expanded") !== "true";
+      app.querySelectorAll(".rnp-table [data-empty]").forEach(el => el.hidden = !expand);
+      button.setAttribute("aria-expanded", String(expand));
+      button.textContent = expand ? "Скрыть пустые строки" : "Показать все · скрыто " + empty.size;
+      note.textContent = "";
+    });
+    app.querySelector(".rnp-table").addEventListener("click", e => {
+      const button = e.target.closest(".rnp-dash");
+      if (button) note.textContent = button.title;
+    });
     const navigate = () => { location.hash = "#/rnp" + (q.size ? "?" + q : ""); };
     const periodForm = app.querySelector("#rnp-filter-form");
     const start = periodForm.querySelector("#rnp-start");

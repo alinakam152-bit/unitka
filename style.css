@@ -1188,3 +1188,12 @@ main:has(.orders-heading) .lite-check { padding: 1px 9px; margin: 5px 0; font-si
 .clean94 .kpis.four{grid-template-columns:repeat(2,minmax(0,1fr))}
 .clean94 .kpis .v{white-space:normal;overflow-wrap:anywhere}
 .clean94 .fin-mini,.clean94 .chart-panel{min-width:0}
+
+.rnp-help { margin: 10px 0; line-height: 1.45; }
+.rnp-help .btn { margin: 0 8px 6px 0; }
+#rnp-note:not(:empty) { padding: 8px 12px; background: #f0ebff; color: #38285a; border-radius: 8px; }
+.rnp-table .rnp-dash { width: 100%; padding: 4px 0; border: 0; background: transparent; color: #675082; font: inherit; text-align: right; cursor: help; }
+.rnp-dash:is(:hover,:focus) { background: #e8ddff; }
+@media (max-width: 600px) {
+  .rnp-help span { display: block; }
+}

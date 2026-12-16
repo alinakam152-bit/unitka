@@ -422,6 +422,17 @@ await t("WB: позиция относится к одному дню, нуле�
   assert.equal(dates[0], "2026-11-20");
   assert.deepEqual(rows.at(-1), ["2026-11-26", "wb:3", { position: 17 }]);
 });
+await t("РНП Ozon: дата из названия, строковые значения, нули и пропуски", async () => {
+  const warnings = [];
+  const line = (id, name, metrics) => ({dimensions: [{id: "11"}, {id, name}], metrics});
+  const rows = await ozonFunnel(async () => ({result: {data: [
+    line("", "26.11.2026", ["100", "0", ""]), line("20261125", "", [null, "8", "2"]),
+    line("?", "", [1]), line("2026-11-23", "", [null, ""])
+  ]}}), () => "oz:1", new Date("2026-11-27T15:00:00Z"), 0,
+    {hits_view:"views",session_view:"visitors",session_view_pdp:"uniqueOpens"}, warnings);
+  assert.deepEqual(rows, [["2026-11-26","oz:1",{views:100,visitors:0}],["2026-11-25","oz:1",{visitors:8,uniqueOpens:2}]]);
+  assert.match(warnings[0], /дата — 1, числовые показатели — 1/);
+});
 await t("Ozon: позиция по связанным SKU взвешивается по показам, повтор строки не суммируется", async () => {
   const rows = await ozonFunnel(async (path, { metrics }) => {
     assert.equal(path, "/v1/analytics/data");
