@@ -3017,7 +3017,7 @@
     collect(reports, ([, , row]) => ({ ...row, reportOrders: row.orders, reportCancelled: row.cancelled,
       reportDelivered: row.delivered, orders: null, cancelled: null, delivered: null, pairedQty: null, sellerAmount: null, buyerAmount: null }));
     const metrics = combineRnpRows(imports.metrics || [], D.funnel || []);
-    collect(metrics, ([, , row]) => {
+    collect(window.UnitkaReports.orderAdDetails(metrics), ([, , row]) => {
       const { stock, transit, fromClient, price, delivery, ...fields } = row;
       return { ...fields, manualDelivery: delivery };
     });
@@ -3525,7 +3525,7 @@
         [`${archive ? "Полки и рекомендации" : "Карточки товаров · Ozon"} · расход, ₽`, (c) => c.placementSpend],
         ["Поиск · показы", (c) => c.searchAdViews], ["Поиск · клики", (c) => c.searchAdClicks],
         ["Поиск · CTR, %", quotient("searchCtr"), pct], ["Поиск · CPC, ₽", quotient("searchCpc"), money2],
-        ["Поиск · расход, ₽", (c) => c.searchAdSpend], ["Оплата за заказ · расход, ₽", (c) => c.orderAdSpend],
+        ["Поиск · расход, ₽", (c) => c.searchAdSpend], ["Оплата за заказ · Ozon · расход, ₽", (c) => c.orderAdSpend],
         ["Реклама итого, ₽", (c) => c.adsUnclosed && !c.spend ? null : c.spend, int, "emphasis"],
         ["ДРР от заказов, %", orderDrr, pct, "drr"],
         ["ДРР от продаж, %", salesDrr, pct, "drr"]
@@ -3663,6 +3663,7 @@
       </details>
       ${missingPulstat.length ? `<p class="muted small">Для прогноза Ozon не хватает ${missingPulstat.join(", ")}. У одного заказа может быть несколько пропусков.</p>` : ""}
       <div class="rnp-help small">
+        ${totals.fromPerformance ? '<p>Для «Оплаты за заказ» часть сумм взята из Performance по дате заказа. В общий расход повторно не добавляется.</p>' : ""}
         ${pending.length ? `<p><b>Неполные начисления</b> · ${pending.length > 7 ? pending.length + " дн." : pending.map(dm).join(", ")}. Прибыль за эти дни может измениться.</p>` : ""}
         ${empty.size ? `<button type="button" class="btn" aria-expanded="false" id="rnp-empty">Показать все · скрыто ${empty.size}</button>` : ""}
         <span>Нажмите на прочерк, чтобы узнать причину.</span>

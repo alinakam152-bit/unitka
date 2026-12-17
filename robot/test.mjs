@@ -4,7 +4,7 @@ import { encrypt, decrypt } from "./crypto.mjs";
 import { finAgg, F, OrdAgg, mskParts } from "./lib.mjs";
 import { OrderFinance } from "./order-fin.mjs";
 import { addWbFinRow, wbPositionWarning, wbSearchPositions, collectWbOrders } from "./wb.mjs";
-import { addOzonAccrual, bucketOf, postingUnitPrice, postingPricePair, ozonOrderReport, ozonFunnel } from "./ozon.mjs";
+import { collectOzonOrders, addOzonAccrual, bucketOf, postingUnitPrice, postingPricePair, ozonOrderReport, ozonFunnel } from "./ozon.mjs";
 import { dailyAds, ozonAdStats, paidOrderStats } from "./ozon-ads.mjs";
 import { collectRecentOrders, incompleteDays } from "./recent-orders.mjs";
 import reports from "../rnp-data.js";
@@ -101,6 +101,33 @@ await t("отчёт Ozon: новый заголовок, Москва, срав�
   assert.deepEqual(data.rows, [["2026-11-19", "s:1", { orders: 3, knownOrderPrices: 3, reportSellerAmount: 900,
     pairedQty: 2, sellerAmount: 600, buyerAmount: 480, delivered: 2, deliveryDays: 4, deliveryUnits: 2, cancelled: 1 }]]);
   assert.deepEqual(reports.bestPriceRows([["2026-11-19", "s:1", 1, 300, 260]], data.rows), [["2026-11-19", "s:1", 2, 600, 480]]);
+});
+
+await t("РНП: связываем цену только с тем же отправлением, SKU, днём и количеством", async () => {
+  const sellerPrices = new Map(), now=new Date("2026-12-12T12:00:00Z");
+  const http=async url=>({result:{has_next:false,postings:url.includes("/fbs/")?[]:[
+    {posting_number:"demo",in_process_at:"2026-12-11T09:00:00Z",status:"delivered",products:[{sku:1,quantity:1,price:"500"}]}
+  ]}});
+  await collectOzonOrders({id:"s"},"","",{http,log:()=>{},now,orderFrom:"2026-12-01",prod:new Map(),sellerPrices});
+  const parse=line=>reports.parseOzonReport(reports.parseCsv(
+    "Номер отправления;Принят в обработку;Статус;SKU;Количество;Оплачено покупателем;Код валюты покупателя\n"+line
+  ),()=>"s:1",{sellerPrices}).rows[0][2];
+  const row="demo;2026-12-11;Доставлен;1;1;420;RUB";
+  assert.equal(parse(row).sellerAmount,500);
+  assert.equal(parse(row).buyerAmount,420);
+  for (const bad of [row.replace("demo","other"),row.replace("12-11","12-10"),row.replace(";1;1;",";2;1;"),row.replace(";1;1;",";1;2;"),row.replace("RUB","USD"),row.replace("420","600")])
+    assert.equal(parse(bad).pairedQty,undefined);
+});
+await t("РНП: расход из Performance не дублирует начисления и не смешивает магазины",()=>{
+  const d="2026-12-10", row=(id,b)=>[d,id,{perfOrderBatch:b,perfOrderSpend:42}];
+  const rows=[[d,"*a",{paidOrderBatch:3}],row("a:1",3),row("a:2",2),row("b:1",3)];
+  assert.deepEqual(reports.orderAdDetails(rows).map(r=>r[2].orderAdSpend),[undefined,42,undefined,undefined]);
+  rows[0][2].orderAdSpend=0;
+  assert.equal(reports.orderAdDetails(rows)[1][2].orderAdSpend,undefined);
+});
+await t("РНП: один ответ на несколько метрик не превращается в показы",async()=>{
+  await assert.rejects(ozonFunnel(async()=>({data:[{dimensions:[{id:"1"},{id:"2026-12-10"}],metrics:[5]}]}),
+    sku=>sku==="1"?"s:1":null,new Date("2026-12-12T12:00:00Z"),0),/набор показателей/);
 });
 
 await t("Ozon без цены продавца: тариф не является ценой, дубль не меняет итог", () => {

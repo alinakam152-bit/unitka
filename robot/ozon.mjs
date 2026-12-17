@@ -69,7 +69,7 @@ export function postingPricePair(product, financial) {
   };
 }
 
-export async function collectOzonOrders(store, clientId, apiKey, { http, log, now, orderFrom, prod, byOffer, recent = false, orderFin = new OrderFinance() }) {
+export async function collectOzonOrders(store, clientId, apiKey, { http, log, now, orderFrom, prod, byOffer, sellerPrices, recent = false, orderFin = new OrderFinance() }) {
   const headers = { "Client-Id": clientId, "Api-Key": apiKey };
   const post = (path, body) => http(HOST + path, { method: "POST", headers, body });
   const pid = (sku) => `${store.id}:${sku}`;
@@ -89,6 +89,13 @@ export async function collectOzonOrders(store, clientId, apiKey, { http, log, no
       const id = prod.get(sku)?.pid ?? (recent ? byOffer.get(it.offer_id)?.pid : undefined) ?? pid(sku);
       const price = postingUnitPrice(it, p, prices);
       const financial = prices.get(sku);
+      // Ключ живёт только в памяти одного сбора. Дубли и отмены исключаем.
+      if (sellerPrices && p.posting_number && it.sku && d >= daysAgo(36, now)) {
+        const key = JSON.stringify([String(p.posting_number).trim(), sku]);
+        const seller = priceInRubles(it.price, it);
+        sellerPrices.set(key, !sellerPrices.has(key) && !cancelled && seller > 0
+          ? {date:d, pid:id, qty:q, seller} : null);
+      }
       const postingRate = postingCommissionRate(financial,price,q);
       if (orderFin.order(p.posting_number, id, d, fbs, cancelled, price, q,
         cancelled && p.cancellation?.cancelled_after_ship === false, postingRate)) continue;
@@ -181,7 +188,8 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
 
   // 3. Заказы FBO и FBS
   const orderFin = new OrderFinance();
-  const orderData = await collectOzonOrders(store, clientId, apiKey, { http, log, now, orderFrom: out.orderFrom, prod, orderFin });
+  const sellerPrices = new Map();
+  const orderData = await collectOzonOrders(store, clientId, apiKey, { http, log, now, orderFrom: out.orderFrom, prod, orderFin, sellerPrices });
   const { warnings: orderWarnings, ...orderRows } = orderData;
   warnings.push(...orderWarnings);
   Object.assign(out, orderRows);
@@ -225,7 +233,7 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
   out.products = [...new Map([...prod.values()].map((p) => [p.pid, p])).values()];
   const offers = new Map(out.products.map((p) => [p.offerId, p.pid]));
   const resolve = (sku, offer) => prod.get(sku)?.pid || (offer ? offers.get(offer) : null);
-  const orderReport = await ozonOrderReport(post, fetchFile, resolve, now, pause);
+  const orderReport = await ozonOrderReport(post, fetchFile, resolve, now, pause, sellerPrices);
   out.orderReport = orderReport.rows;
   out.orderReportComplete = orderReport.failures.length === 0;
   for (const { scheme, error } of orderReport.failures) {
@@ -239,7 +247,7 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
       warnings.push("Воронка Ozon: за 30 завершённых дней нет сопоставленных данных о посетителях.");
   } catch (e) {
     warnings.push(e.status === 403 ? "Воронка Ozon: расширенная аналитика недоступна для этого магазина" : `Воронка Ozon: ${e.message}`);
-    if ([400, 403].includes(e.status)) {
+    if (e.partialMetrics || [400, 403].includes(e.status)) {
       if (pause) await sleep(pause);
       try { out.funnel = await ozonFunnel(post, resolve, now, pause, { ordered_units: "funnelOrders" }); }
       catch (error) { warnings.push(`Базовая аналитика Ozon: ${error.message}`); }
@@ -280,13 +288,13 @@ export async function collectOzon(store, clientId, apiKey, { http, log, performa
   return out;
 }
 
-export async function ozonOrderReport(post, fetchFile, resolve, now, pause) {
+export async function ozonOrderReport(post, fetchFile, resolve, now, pause, sellerPrices) {
   const from = daysAgo(36, now), to = daysAgo(0, now);
   const seen = new Set(), days = new Map();
   const failures = [], received = [];
   for (const scheme of ["fbo", "fbs"]) {
     try {
-      const rows = await ozonSchemeReport(post, fetchFile, resolve, now, pause, scheme, { from, to, seen });
+      const rows = await ozonSchemeReport(post, fetchFile, resolve, now, pause, scheme, { from, to, seen, sellerPrices });
       received.push(scheme);
       for (const [date, pid, values] of rows) {
         const key = JSON.stringify([date, pid]);
@@ -382,6 +390,11 @@ export async function ozonFunnel(post, resolve, now, pause, fields = OZON_FUNNEL
       if (!known) { noSku++; continue; }
       if (options.length !== 1) { noDate++; continue; }
       const [{ sku, id, date }] = options;
+      // Укороченный массив нельзя привязывать к полному списку по порядку.
+      if (!Array.isArray(item.metrics) || item.metrics.length !== metrics.length) {
+        noValues++;
+        continue;
+      }
       const values = metrics.map((_, i) => metricNumber(item.metrics?.[i]));
       if (!values.some(Number.isFinite)) { noValues++; continue; }
       const skuDay = date + "|" + sku;
@@ -408,6 +421,11 @@ export async function ozonFunnel(post, resolve, now, pause, fields = OZON_FUNNEL
     }
     if (data.length < 1000) break;
     if (page === 29) warnings.push("Воронка Ozon: достигнут лимит в 30 страниц, возможны пропуски.");
+  }
+  if (noValues && !rows.size && metrics.length > 1) {
+    const err = new Error("набор показателей не совпал с запросом, запрашиваем заказы отдельно");
+    err.partialMetrics = true;
+    throw err;
   }
   if (noSku || noDate || noValues)
     warnings.push(`Воронка Ozon: пропущены строки. Не найден товар — ${noSku}, дата — ${noDate}, числовые показатели — ${noValues}.`);

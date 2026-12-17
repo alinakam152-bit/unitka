@@ -55,7 +55,7 @@ function ozonReportTime(value) {
 }
 
 // Храним по дню и товару только агрегаты, без номеров отправлений и данных покупателей.
-function parseOzonReport(rows, findProduct, { from, to, seen = new Set() } = {}) {
+function parseOzonReport(rows, findProduct, { from, to, seen = new Set(), sellerPrices } = {}) {
   const columns = {
     date: ["принят в обработку", "дата заказа"], sku: ["sku"], offer: ["артикул"],
     seller: ["предельная цена", "ваша цена"], buyer: ["оплачено покупателем"],
@@ -91,7 +91,11 @@ function parseOzonReport(rows, findProduct, { from, to, seen = new Set() } = {})
     const add = (field, value) => { row[field] = (row[field] || 0) + value; };
     if (/отмен|cancel/.test(status)) { add("cancelled", qty); continue; }
     add("orders", qty);
-    const seller = reportNumber(get("seller")), buyer = reportNumber(get("buyer"));
+    const buyer = reportNumber(get("buyer"));
+    let seller = reportNumber(get("seller"));
+    const match = sellerPrices?.get(id);
+    if (!get("seller") && match && match.date === date && match.pid === pid &&
+        match.qty === qty && qty === 1 && buyer > 0 && buyer <= match.seller) seller = match.seller;
     const rubles = ["sellerCurrency", "buyerCurrency"].every((field) => !get(field) || /^(rub|rur|₽)$/i.test(get(field)));
     if (seller > 0 && (!get("sellerCurrency") || /^(rub|rur|₽)$/i.test(get("sellerCurrency")))) {
       add("knownOrderPrices", qty);
@@ -239,7 +243,24 @@ function parseRnpInputs(rows, findProduct) {
   return { rows: [...result], unmatched };
 }
 
-const reports = { parseCsv, reportDay, reportHeader, reportNumber, indexRnpRows, parseOzonReport, bestPriceRows, RNP_METRICS, parseRnpMetrics, parseRnpInputs };
+// Детализация Performance заменяет пропуск только в пределах одного магазина и дня.
+// Если есть начисление, даже общее, не добавляем к нему детализацию.
+function orderAdDetails(rows) {
+  const charged = new Set(), batches = new Map();
+  const key = (d, pid) => d + "|" + (pid.startsWith("*") ? pid.slice(1) : pid.split(":")[0]);
+  for (const [d,pid,r] of rows) {
+    if (Number.isFinite(r.orderAdSpend)) charged.add(key(d,pid));
+    if (pid.startsWith("*") && r.paidOrderBatch) batches.set(key(d,pid), r.paidOrderBatch);
+  }
+  return rows.map(([d,pid,r]) => {
+    const k = key(d,pid);
+    if (!charged.has(k) && !pid.startsWith("*") && r.perfOrderSpend > 0 &&
+        r.perfOrderBatch && batches.get(k) === r.perfOrderBatch)
+      return [d,pid,{...r,orderAdSpend:r.perfOrderSpend,fromPerformance:1}];
+    return [d,pid,r];
+  });
+}
+const reports = { orderAdDetails, parseCsv, reportDay, reportHeader, reportNumber, indexRnpRows, parseOzonReport, bestPriceRows, RNP_METRICS, parseRnpMetrics, parseRnpInputs };
 if (typeof module !== "undefined" && module.exports) module.exports = reports;
 else window.UnitkaReports = reports;
 })();
