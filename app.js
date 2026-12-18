@@ -618,7 +618,7 @@
         ["Заказано без отмен", hasOrders && (T.qty === 0 || T.unpriced < T.qty) ? rub2(T.sum) : "—"],
         ["Прогноз прибыли", T.qty > 0 ? rub2(T.profit) : "—", true, T.profit],
         ["Рентабельность по заказам", pct(T.rent)],
-        ["ДРР по заказам", pct(adsIncomplete || T.unpriced ? null : T.drr)]
+        [adsIncomplete && T.ads ? "ДРР заказов · оценка" : "ДРР по заказам", pct((adsIncomplete && !T.ads) || T.unpriced ? null : T.drr)]
       ])}
       ${unavailable.length ? `<p class="banner small">Данные о заказах по ${dmy(to)} доступны не полностью · ${unavailable.map((s) => esc(s.name)).join(", ")}.</p>` : ""}
       ${issues.length ? `<p class="banner small">${issues.join(" ")}</p>` : ""}
@@ -707,14 +707,14 @@
               const last = wb ? updated && addDays(updated, -1) : s.finTo;
               const sourceFailed = s.warnings?.some((w) => wb ? w.startsWith("Реклама WB:") : /^(Финансы|Показаны прошлые данные)/.test(w));
               const hasCoverage = first && last && first <= to && last >= from && !sourceFailed && (!wb || Array.isArray(D.ads));
-              const complete = hasCoverage && first <= from && last >= to;
+              const complete = wb ? orderAdsCovered(s,from,to) : hasCoverage && first <= from && last >= to;
               const traffic = row.hasTraffic || wb && complete && !row.hasSpend;
               return `<tr><th scope="row">${chip(s.mp)} ${esc(s.name)}</th>
-                <td>${row.hasSpend || hasCoverage ? rub2(row.spend) : "—"}</td>
+                <td>${row.hasSpend || complete ? rub2(row.spend) : "—"}</td>
                 <td>${int(traffic ? row.impressions : null)}</td><td>${int(traffic ? row.clicks : null)}</td>
                 <td>${pct(traffic && row.impressions > 0 ? row.clicks / row.impressions : null)}</td>
                 <td>${int(row.orders)}</td>
-                <td>${complete ? "Весь период" : hasCoverage ? `${dm(first > from ? first : from)}–${dm(last < to ? last : to)}` : row.hasSpend ? "Неполные данные" : "Нет данных"}</td></tr>`;
+                <td>${complete ? "Весь период" : wb && s.wbAdsWarning ? esc(s.wbAdsWarning) : wb && s.wbAdsAt ? "Срез " + dm(dayStr(new Date(s.wbAdsAt))) + " · неполно" : hasCoverage ? `${dm(first > from ? first : from)}–${dm(last < to ? last : to)}` : row.hasSpend ? "Неполные данные" : "Нет данных"}</td></tr>`;
             }).join("") || '<tr><td colspan="7">Нет магазинов</td></tr>'}</tbody>
           </table>
         </div>
@@ -803,7 +803,7 @@
       ${card("Прогноз прибыли",ok?a.profit:null,compare?b.profit:null)}
       ${card("Маржа",ok?a.rent:null,compare?b.rent:null,true)}
       ${card("Реклама",complete||a.ads?a.ads:null,prior&&salesCompare&&complete?b.ads:null)}
-      ${card("ДРР",complete&&!a.unpriced?a.drr:null,prior&&salesCompare?b.drr:null,true)}
+      ${card(!complete&&a.ads?"ДРР · оценка":"ДРР",(complete||a.ads)&&!a.unpriced?a.drr:null,complete&&prior&&salesCompare?b.drr:null,true)}
       </div>
       <details class="q94method"><summary>${!ok||!complete||!taxRate()?"Прогноз неполный · что учтено":"Как рассчитан прогноз"} · ${int(a.fullFact)} из ${int(a.orders)} шт.</summary>
       <p class="small muted">Комиссия и логистика подтверждены по ${int(a.fullFact)} из ${int(a.orders)} шт.${!ok?" Пропущены цены или себестоимость.":""}${!complete?" Реклама неполная, прибыль может быть завышена.":""}${!taxRate()?" Налог не указан.":""}</p></details>
@@ -995,6 +995,13 @@
     const { from, to } = finPeriod();
     const fin = aggFin(from, to, { allocate: false });
     const rows = [...fin.byP.entries()].map(([pid, a]) => calc(pid, a)).filter((r) => r.rev !== 0 || r.ads !== 0 || r.units !== 0 || r.mpCost !== 0);
+    const sharedAds=new Set(fin.leftovers.filter(l=>l.ads).map(l=>l.storeId));
+    for(const r of rows){
+      const st=IX.stores.get(storeOf(r.pid));
+      if(sharedAds.has(storeOf(r.pid))||!orderAdsCovered(st,from,to)||!(st.finTo>=to)){
+        r.drr=null;r.flags=r.flags.filter(f=>f!=="drr");
+      }
+    }
     // ABC: A — первые 80% суммы, B — следующие 15%, C — остальное
     for (const key of ["rev", "profit"]) {
       const sorted = rows.filter((r) => r[key] > 0).sort((a, b) => b[key] - a[key]);
@@ -1057,7 +1064,7 @@
         <div class="main"><div class="k">Чистая прибыль ${metricHelp("profit", "Чистая прибыль")}</div><div class="v">${rub(tot.profit)}</div></div>
         <div><div class="k">Рентабельность ${metricHelp("margin", "Рентабельность")}</div><div class="v">${pct(tot.rev > 0 ? tot.profit / tot.rev : null)}</div><div class="s muted small">прибыль ÷ выручка</div></div>
         <div><div class="k">ROI ${metricHelp("roi", "ROI")}</div><div class="v">${pct(tot.cogs > 0 ? tot.profit / tot.cogs : null)}</div><div class="s muted small">прибыль ÷ себестоимость</div></div>
-        <div><div class="k">ДРР ${metricHelp("drr", "ДРР")}</div><div class="v">${pct(tot.rev > 0 ? tot.ads / tot.rev : null)}</div></div>
+        <div><div class="k">ДРР выкупов ${metricHelp("drr", "ДРР")}</div><div class="v">${pct(tot.rev > 0 && reportStores().every(st=>st.finTo>=to&&orderAdsCovered(st,from,to)) ? tot.ads / tot.rev : null)}</div></div>
       </section>
       ${afterTaxNote()}
       ${(taxRate() || vatShare()) && D.stores.some((st) => st.mp === "ozon" && (v.stores === "all" || v.stores === st.id)) ? `<p class="banner small">Налог и НДС Ozon оценены по выручке из начислений. Для сверки с LiteStat нужна налоговая база из отчёта реализации.</p>` : ""}
@@ -1451,6 +1458,12 @@
         acquiringShift.set(pid,(acquiringShift.get(pid)||0)+delta);
       }
     }
+    // Расход текущего дня WB есть в статистике, но ещё не в начислениях.
+    const liveDays=new Map(reportStores().filter(st=>st.mp==="wb"&&st.wbAdsAt).map(st=>[st.id,dayStr(new Date(st.wbAdsAt))]));
+    for(const [date,pid,amount] of D.ads||[]) if(liveDays.get(storeOf(pid))===date && inPeriod(date,pid)){
+      const id=date+"|"+pid, cost=costs.get(id)||expenses();
+      cost.ads=amount; costs.set(id,cost);
+    }
     const { fallback, pending } = window.UnitkaOrderCheck.pendingAds(reportStores(), costs, D.funnel,
       D.demo ? null : state.ozonPerformance, from, to);
     for (const [id, spend] of fallback) {
@@ -1629,15 +1642,58 @@
     { main: ["profit", "Прибыль", rub2], label: "Расчёт прибыли",
       columns: ORDER_EXPENSES.filter(([id]) => id !== "profit").map(([id, label]) => [id, label, rub2]) },
     { main: ["margin", "Рентабельность", pct] },
-    { main: ["drr", "ДРР", pct] },
+    { main: ["drr", "ДРР заказов", pct] },
+    { main: ["salesDrr", "ДРР выкупов", pct] },
   ];
   const ORDER_COLUMNS = ORDER_COLUMN_GROUPS.flatMap(({ main, columns = [] }) => [main, ...columns]);
   function orderAdsCovered(store, from, to) {
     if (!store) return false;
     if (store.mp === "ozon") return store.finTo >= to && (!store.finFrom || store.finFrom <= from);
+    if(store.wbAdsWarning) return false;
     const updated = store.updatedAt && dayStr(new Date(store.updatedAt));
+    if(store.wbAdsAt && Array.isArray(D.ads)){
+      const last=dayStr(new Date(store.wbAdsAt));
+      if(to>=last)return false;
+      for(let d=from;d<=to;d=addDays(d,1)){
+        if(store.wbAdsDays?.includes(d))continue;
+        if(!updated || d>=updated || d<addDays(updated,-90) || store.warnings?.some(w=>w.startsWith("Реклама WB:")))return false;
+      }
+      return true;
+    }
     return Boolean(updated && to < updated && from >= addDays(updated, -90) && Array.isArray(D.ads) &&
       !store.warnings?.some((w) => w.startsWith("Реклама WB:")));
+  }
+  function drrBreakdown(report,from,to,scheme,coverage){
+    const fin=aggFin(from,to,{allocate:false}), byPid=new Map();
+    let revenue=0,spend=0,complete=true;
+    const stores=reportStores().map(st=>{
+      const id=st.id, rows=report.rows.filter(r=>storeOf(r.pid)===id);
+      const sum=rows.reduce((t,r)=>t+r.sum,0), unpriced=rows.some(r=>r.unpriced);
+      const ads=rows.reduce((t,r)=>t+r.ads,0)+(report.storeAdjustments.get(id)?.ads||0);
+      const covered=coverage.get(id);
+      const available=covered||ads>0;
+      const orders=sum>0&&!unpriced&&available?ads/sum:null;
+      const billed=scheme==="all"&&covered&&st.finTo>=to&&(!st.finFrom||st.finFrom<=from);
+      const shared=fin.leftovers.find(l=>l.storeId===id);
+      let rev=shared?.rev||0, charge=shared?.ads||0;
+      for(const [pid,r] of fin.byP)if(storeOf(pid)===id){
+        rev+=r.rev;charge+=r.ads;
+        if(billed && !shared?.ads && r.rev>0)byPid.set(pid,r.ads/r.rev);
+      }
+      revenue+=rev;spend+=charge;complete=complete&&billed;
+      const issue=st.mp==="wb" ? st.wbAdsWarning ||
+        (st.warnings?.some(w=>w.startsWith("Реклама WB:"))?"Ошибка сбора рекламы WB":
+        "Нет полного отчёта WB"+(st.wbAdsAt||st.updatedAt?" · срез "+dm(dayStr(new Date(st.wbAdsAt||st.updatedAt))):"")) :
+        (report.pending.has(id)&&ads>0?"Оценка по Performance · ждём начисления":"Расходы Ozon неполные");
+      const status=covered?"":issue;
+      return `<div class="drr-shop"><div><b>${esc(st.name)}</b><small>${esc(mpName(st.mp))} · ${available?rub2(ads):"нет данных о расходах"}</small></div>
+        <strong>${orders!=null&&!covered?"≈ ":""}${pct(orders)}</strong><strong>${pct(billed&&rev>0?charge/rev:null)}</strong>
+        ${status?`<small class="drr-gap">${esc(status)}</small>`:""}</div>`;
+    });
+    const total=complete&&revenue>0?spend/revenue:null;
+    return {byPid,total,html:`<section class="drr-panel"><h3>Доля рекламных расходов</h3>
+      <div class="drr-shop drr-label"><span>Магазин</span><span>Заказы</span><span>Выкупы</span></div>
+      ${stores.join("")}<p>≈ предварительно по известным расходам. ДРР заказов рассчитан без отмен. ${scheme==="all"?"ДРР выкупов — по начислениям за эти даты с учётом возвратов. По товару скрыт, если расходы магазина не разделены по артикулам.":"Для ДРР выкупов выберите все схемы."}</p></section>`};
   }
   function orderAdsCoverage(from, to, pending) {
     return new Map(reportStores().map((store) => [store.id, !pending.has(store.id) && orderAdsCovered(store, from, to)]));
@@ -1653,7 +1709,8 @@
       fullFact: evidenceAvailable ? row.fullFact : null, partialFact: evidenceAvailable ? row.partialFact : null,
       coverage: evidenceAvailable && row.orders > 0 ? Math.min(1, row.fullFact / row.orders) : null,
       sum: row.unpriced ? null : row.sum, profit: row.unpriced ? null : row.profit, margin: ratio(row.profit),
-      ads: adsCovered || row.ads ? row.ads : null, drr: adsCovered ? ratio(row.ads) : null };
+      ads: adsCovered || row.ads ? row.ads : null, drr: adsCovered || row.ads>0 ? ratio(row.ads) : null,
+      drrStatus: !adsCovered && !row.ads ? "Нет данных" : !adsCovered || row.adsEstimated ? "Оценка" : "По отчёту" };
   }
   const orderProduct = (pid) => IX.prod.get(pid) || { name: pid, offerId: "", store: storeOf(pid), mp: "", sku: "" };
   function bindOrderTable(report, from, to, covered) {
@@ -1666,14 +1723,16 @@
     const prev = host.querySelector('[data-order-page="-1"]'), next = host.querySelector('[data-order-page="1"]');
     const expandedColumns = new Set(route().q.get("tab")==="check"?["profit"]:[]);
     const fullAds = allOrderAdsCovered(covered);
+    const sales=report.drrSales;
     const rows = report.rows.filter((r) => r.orders > 0).map((row) => ({
-      item: orderProduct(row.pid), value: orderTableMetrics(row, covered.get(storeOf(row.pid)), report.evidenceAvailable)
+      item: orderProduct(row.pid), value: {...orderTableMetrics(row, covered.get(storeOf(row.pid)), report.evidenceAvailable),salesDrr:sales.byPid.get(row.pid)??null}
     }));
     const fbsOrders = rows.some(({value}) => value.fbsOrders == null) ? null : rows.reduce((sum, {value}) => sum + value.fbsOrders, 0);
     const orderAmounts = new Set(ORDER_EXPENSES.map(([field]) => field));
     const byOrders = Object.fromEntries([...orderAmounts].map((field) => [field, rows.reduce((total, { value }) => total + (value[field] ?? 0), 0)]));
     const total = orderTableMetrics({ ...report.T, fbsOrders }, fullAds, report.evidenceAvailable);
     const orderTotal = orderTableMetrics({ ...report.T, ...byOrders, fbsOrders }, fullAds, report.evidenceAvailable);
+    total.salesDrr=sales.total;
     const storeFees = [...report.storeAdjustments].flatMap(([id, row]) => {
       if (![row.ads, row.internal, row.comp].some((v) => Math.abs(v) >= 0.005)) return [];
       const estimate = row.comp - row.ads - row.internal;
@@ -1688,7 +1747,7 @@
         field === "profit" && value != null && values.qty > 0 && (values.fullFact == null || values.fullFact < values.orders || values.adsEstimated || values.useOzonForecast || !fullAds)
         ? '<span class="muted small order-value-note">с прогнозом</span>' : "";
       return `<td class="${field === "profit" && value != null ? signCls(value) : ""}">${value == null ? "—" :
-        field === "coverage" ? `<span class="order-coverage"><progress max="1" value="${Math.min(1, value)}" aria-label="Доля фактических данных"></progress>${pct(value)}</span>` : format(value)}${field==="ads"&&values.ozon&&values.adsEstimated?'<span class="muted small order-value-note">оценка</span>':""}${forecast}</td>`;
+        field === "coverage" ? `<span class="order-coverage"><progress max="1" value="${Math.min(1, value)}" aria-label="Доля фактических данных"></progress>${pct(value)}</span>` : format(value)}${field==="ads"&&values.ozon&&values.adsEstimated?'<span class="muted small order-value-note">оценка</span>':""}${field==="drr" && value!=null && values.drrStatus==="Оценка"?'<span class="muted small order-value-note">оценка</span>':""}${forecast}</td>`;
     }).join("");
     const closedGroups = new Set(["order-store-rows"]);
     const summary = (label, value, group = "", note = "") => `<tr class="order-total"><th scope="row">${group ?
@@ -1701,7 +1760,7 @@
     if (adNote) adNote.hidden = fullAds;
     let sort = "sum", descending = true, page = 0, found = rows;
     function renderHead() {
-      const priority = ["profit","qty","sum","margin","drr","coverage","scheme","refund"];
+      const priority = ["profit","qty","sum","margin","drr","salesDrr","coverage","scheme","refund"];
       const groups = window.matchMedia("(max-width: 720px)").matches
         ? [...ORDER_COLUMN_GROUPS].sort((a,b) => priority.indexOf(a.main[0]) - priority.indexOf(b.main[0]))
         : ORDER_COLUMN_GROUPS;
@@ -1792,7 +1851,7 @@
         host.querySelector(".order-list-scroll").scrollTop = 0;
       }
       if (button.hasAttribute("data-order-xlsx")) {
-        const columns = [...ORDER_COLUMNS, ["covered", "Связано с продажами и возвратами, шт."],
+        const columns = [...ORDER_COLUMNS, ["drrStatus","Статус рекламы"], ["covered", "Связано с продажами и возвратами, шт."],
           ["coveredSum", "Цена связанных заказов, ₽"], ["revenue", "Продажи за вычетом возвратов в начислениях, ₽"],
           ["factComm", "Комиссия в начислениях, ₽"], ["factLogi", "Логистика в начислениях, ₽"],
           ["commQty", "С начисленной комиссией, шт."], ["commSum", "Цена заказов с комиссией, ₽"],
@@ -1801,7 +1860,7 @@
         const heading = ["Строка", "Магазин", "Артикул продавца", "Артикул площадки", ...columns.map(([, label]) => label)];
         const exportRow = (title, store, offer, sku, values) => [title, store, offer, sku, ...columns.map(([field]) => {
           const val = values[field];
-          const factor = ["coverage", "margin", "drr", "buy", "buyWithCancels"].includes(field) ? 100 : 1;
+          const factor = ["coverage", "margin", "drr", "salesDrr", "buy", "buyWithCancels"].includes(field) ? 100 : 1;
           return typeof val === "number" ? Math.round(val * factor * 100) / 100 : val;
         })];
         const table = [[`Заказы за ${dmy(from)} — ${dmy(to)}`], heading, exportRow("Итого", "", "", "", total),
@@ -2261,6 +2320,7 @@
     const T = cur.T, P = prev.T;
     const adsCoverage = orderAdsCoverage(from, to, cur.pending);
     const adsComplete = allOrderAdsCovered(adsCoverage);
+    cur.drrSales=drrBreakdown(cur,from,to,scheme,adsCoverage);
     const previousAdsComplete = allOrderAdsCovered(orderAdsCoverage(pFrom, pTo, prev.pending));
     const incomplete = T.unpriced > 0;
     const status = T.fullFact >= T.orders && T.orders > 0 ? "по отчётам" : T.covered > 0 || T.fullFact || T.partialFact ? "факт и прогноз" : "прогноз";
@@ -2500,12 +2560,13 @@
             ${L("forecast", "Прогноз прибыли", `<b class="${signCls(T.profit)}">${incomplete ? "—" : rub2(T.profit)}</b>`, incomplete || P.unpriced ? "" : delta(T.profit, P.profit))}
             ${L("rent", "Рентабельность", pct(incomplete ? null : T.rent))}
             ${L("roi", "ROI", pct(incomplete ? null : T.roi))}
-            ${L("orderDrr", "ДРР", pct(incomplete || !adsComplete ? null : T.drr))}
+            ${L("orderDrr", "ДРР заказов", pct(incomplete || (!adsComplete && !T.ads) ? null : T.drr), "", adsComplete?"":T.ads?"оценка · расходы неполные":"нет данных о расходах")}
             ${L("daily", "Заказов в день", `${incomplete ? "—" : rub(T.sum / n)} / ${int(T.qty / n)} шт`)}
             ${L("buy", "Выкупаемость", pct(T.buy), "", "по завершённым заказам")}
             ${L("buy", "Выкупаемость с отменами", pct(T.buyWithCancels))}
           </ul>
 
+          ${cur.drrSales.html}
           ${incomplete ? `<p class="banner small">Нет цены у ${int(T.unpriced)} заказанных шт. Сумма заказов и общий прогноз прибыли появятся после загрузки цен.</p>` : ""}
           <details class="q94method"><summary>${cur.pending.size?"Реклама учтена частично · ":""}Начисления и допущения</summary>
           ${rows.some((r) => r.ozon) && (taxRate() || vatShare()) ? `<p class="muted small">Ozon · по начислениям — ${int(T.linkedBase)} шт. По месячным отчётам — ${int(T.withMonth)} шт.${rows.some((r) => r.useOzonForecast) ? " Прогноз 80% применён к сумме " + rub2(T.pendingBase) + "." : ""}</p>` : ""}
@@ -2540,7 +2601,7 @@
           <p>Если Ozon не указал артикул, распределяем расход по сумме заказов магазина за день. Такие суммы отмечены как оценка. Пока нет начислений, используем Performance.</p></details>` : ""}
         ${!adsComplete || rows.some(r => !r.ozon && r.adsEstimated) ? `<details class="order-ad-info"><summary>${!adsComplete ? "Реклама учтена частично" : "Распределение рекламы"}</summary>
           ${rows.some(r => !r.ozon && r.adsEstimated) ? "Для части товаров WB реклама распределена по размерам пропорционально заказам. Общая сумма учтена полностью." : ""}
-          <span class="order-ad-note">ДРР показан только там, где за весь период есть данные.</span></details>` : ""}
+          <span class="order-ad-note">Оценка учитывает известные расходы. Прочерк означает, что для расчёта не хватает данных или нет положительной суммы.</span></details>` : ""}
         <p class="muted small order-count" role="status"></p>
         <div class="order-phone-totals" aria-label="Итоги за выбранный период"></div>
         <p class="muted small order-scroll-hint">Ещё показатели →</p>
@@ -2575,7 +2636,7 @@
   const reportStores = () => D.stores.filter((s) => state.view.stores === "all" || s.id === state.view.stores);
   const hasReportDates = (from, to) => reportStores().some((s) => s.finTo >= from && (!s.finFrom || s.finFrom <= to));
   const reportAdsMissing = () => reportStores().some((s) => s.mp === "wb" &&
-    (s.warnings || []).some((w) => w.startsWith("Реклама WB:")));
+    (s.wbAdsWarning || (s.warnings || []).some((w) => w.startsWith("Реклама WB:"))));
   const monthLabel = (date) => new Date(date + "T00:00:00Z").toLocaleDateString("ru-RU", {
     month: "long", year: "numeric", timeZone: "UTC"
   });
@@ -3066,8 +3127,7 @@
         const warnings = store.warnings || [];
         const ordersCovered = ordersDay && date <= ordersDay && date >= (store.orderFrom || addDays(ordersDay, -60)) && !orderIssue(store);
         const finCovered = store.finTo && date <= store.finTo && date >= (store.finFrom || addDays(store.finTo, -89));
-        const wbAdsCovered = store.mp === "wb" && updated && date < updated && date >= addDays(updated, -90) &&
-          Array.isArray(D.ads) && !warnings.some((warning) => warning.startsWith("Реклама WB:"));
+        const wbAdsCovered = store.mp === "wb" && orderAdsCovered(store,date,date);
         return [id, { values: {}, finCovered, ordersCovered, adsCovered: store.mp === "ozon" ? finCovered && !sharedOzonAds : wbAdsCovered }];
       }));
       for (const [pid, row] of byDate.get(date)) {

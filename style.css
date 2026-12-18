@@ -1197,3 +1197,11 @@ main:has(.orders-heading) .lite-check { padding: 1px 9px; margin: 5px 0; font-si
 @media (max-width: 600px) {
   .rnp-help span { display: block; }
 }
+.drr-panel{margin:14px 0;padding:16px;background:var(--sheet);border:1px solid var(--line);border-radius:16px;font-variant-numeric:tabular-nums}
+.drr-panel h3{margin:0 0 8px;font-size:16px}
+.drr-shop{display:grid;grid-template-columns:minmax(0,1.8fr) 1fr 1fr;text-align:right;align-items:center;font-size:14px;gap:4px;padding:10px 0;border-bottom:1px solid var(--line)}
+.drr-shop>:first-child{text-align:left;overflow-wrap:anywhere}
+.drr-panel small,.drr-panel p,.drr-label{display:block;color:var(--ink-2);font-size:12px;line-height:1.45}
+.drr-panel p{margin:10px 0 0}
+.drr-panel .drr-label{display:grid}
+.drr-panel .drr-gap{grid-column:1/-1;color:#98560c;text-align:left}

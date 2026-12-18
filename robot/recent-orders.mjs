@@ -1,7 +1,7 @@
 import { dailyAds, ozonAdStats, paidOrderStats } from "./ozon-ads.mjs";
 import { OrderFinance } from "./order-fin.mjs";
-import { day, daysAgo, finAgg } from "./lib.mjs";
-import { collectWbOrders, readWbCharges } from "./wb.mjs";
+import { day, daysAgo, finAgg, F, eachDay } from "./lib.mjs";
+import { collectWbOrders, readWbCharges, readWbAds } from "./wb.mjs";
 import { collectOzonOrders, readOzonCharges } from "./ozon.mjs";
 
 export const ORDER_FIELDS = ["orders", "ordersFbs", "ordH", "orderPrices", "orderStages", "orderSizes"];
@@ -50,6 +50,7 @@ export async function collectRecentOrders(data, stores, { http, log, now, pause,
       if (product.offerId) byOffer.set(product.offerId, byOffer.has(product.offerId) ? null : product);
     }
     const options = { http, log, now, pause, orderFin, orderFrom, through, prod, byOffer, recent: true };
+    if(store.mp==="wb" && env[config.token]) await refreshWbAds(data,store,env[config.token],{http,now,pause,log});
     try {
       let part;
       if (store.mp === "wb") {
@@ -176,4 +177,34 @@ export function mergeCharges(data,store,part,from,to,keep=new Set()) {
     result[field]=(data[field]||[]).filter(r=>!replace(r)).concat(part[field].filter(replace));
   Object.assign(data,result);
   return Boolean(blocked.size||keep.size);
+}
+
+
+
+// Заменяем только рекламу за проверенные даты. Остальные статьи и магазины сохраняются.
+export async function refreshWbAds(data,store,token,{http,now,pause,log}) {
+  const from=daysAgo(10,now), to=day(now);
+  try {
+    const rows=await readWbAds(store,token,{http,now,pause,finDays:10});
+    const mine=r=>r[1].startsWith(store.id+":") && r[0]>=from && r[0]<=to;
+    if(rows.some(r=>!mine(r))) throw Error("Дата вне периода");
+    const active=new Set(rows.filter(r=>r[2]>0).map(r=>r[0]));
+    if((data.ads||[]).some(r=>mine(r)&&r[2]>0&&!active.has(r[0]))) throw Error("Пропали расходы за день");
+    const fin=finAgg();
+    for(const r of data.fin||[]) if(mine(r)){
+      const copy=r.slice();copy[F.ads]=0;
+      fin.add(r[0],r[1],Object.fromEntries(copy.slice(2).map((v,i)=>[i+2,v])));
+    }
+    for(const [d,pid,amount] of rows) if(d<to) fin.add(d,pid,{[F.ads]:amount});
+    const updatedFin=(data.fin||[]).filter(r=>!mine(r)).concat(fin.rows()).sort((a,b)=>a[0].localeCompare(b[0]));
+    const updatedAds=(data.ads||[]).filter(r=>!mine(r)).concat(rows).sort((a,b)=>a[0].localeCompare(b[0]));
+    data.fin=updatedFin;data.ads=updatedAds;
+    store.wbAdsDays=eachDay(from,to);
+    store.wbAdsAt=now.toISOString();
+    store.wbAdsWarning="";
+    log("  Реклама WB обновлена по "+to+", текущий день предварительный");
+  } catch(e) {
+    store.wbAdsWarning="Не обновилась реклама WB"+(e.status?" · HTTP "+e.status:"")+" · сохранён прошлый срез";
+    log(store.wbAdsWarning);
+  }
 }

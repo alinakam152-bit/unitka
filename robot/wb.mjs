@@ -193,24 +193,7 @@ export async function collectWB(store, token, { http, log, now = new Date(), fin
   // 5. Реклама по артикулам (статистика кампаний)
   log("  реклама");
   try {
-    const cnt = await http(`${H.adv}/adv/v1/promotion/count`, { headers: auth });
-    const since = daysAgo(finDays + 2, now);
-    const ids = [];
-    for (const g of cnt?.adverts || []) for (const a of g.advert_list || [])
-      if (g.status === 9 || g.status === 11 || String(a.changeTime).slice(0, 10) >= since) ids.push(a.advertId);
-    const adsAgg = new Agg(5); // spend, views, clicks, orders, ordersSum
-    // окна не длиннее 30 дней, по 50 кампаний
-    for (let start = finDays; start > 0; start -= 30) {
-      const begin = daysAgo(start, now), end = daysAgo(Math.max(start - 29, 0), now);
-      for (let i = 0; i < ids.length; i += 50) {
-        const part = ids.slice(i, i + 50).join(",");
-        const res = await http(`${H.adv}/adv/v3/fullstats?ids=${part}&beginDate=${begin}&endDate=${end}`, { headers: auth });
-        for (const c of res || []) for (const d of c.days || []) for (const app of d.apps || []) for (const n of app.nms || [])
-          adsAgg.add(String(d.date).slice(0, 10), pid(n.nmId), { 2: num(n.sum), 3: num(n.views), 4: num(n.clicks), 5: num(n.orders), 6: num(n.sum_price) });
-        await sleep(pause / 3);
-      }
-    }
-    out.ads = adsAgg.rows();
+    out.ads = await readWbAds(store,token,{http,now,finDays,pause});
     for (const a of out.ads) fin.add(a[0], a[1], { [F.ads]: a[2] });
   } catch (e) { warnings.push(`Реклама WB: ${e.message}`); }
 
@@ -419,4 +402,35 @@ export async function readWbCharges(http,auth,store,orderFin,fin,dFrom,dTo,pause
       await sleep(pause);
     }
   return maxDate;
+}
+
+export async function readWbAds(store,token,{http,now,finDays,pause}) {
+    const auth={Authorization:token}, pid=nm=>store.id+":"+nm;
+    const cnt = await http(`${H.adv}/adv/v1/promotion/count`, { headers: auth });
+    const since = daysAgo(finDays + 2, now);
+    if (!Array.isArray(cnt?.adverts) && cnt?.all !== 0) throw Error("Нет списка кампаний");
+    const ids = [];
+    for (const g of cnt?.adverts || []) for (const a of g.advert_list || [])
+      if (g.status === 9 || g.status === 11 || String(a.changeTime).slice(0, 10) >= since) { if(a.advertId && !ids.includes(a.advertId)) ids.push(a.advertId); }
+    const adsAgg = new Agg(5); // spend, views, clicks, orders, ordersSum
+    // окна не длиннее 30 дней, по 50 кампаний
+    for (let start = finDays; start > 0; start -= 30) {
+      const begin = daysAgo(start, now), end = daysAgo(Math.max(start - 29, 0), now);
+      for (let i = 0; i < ids.length; i += 50) {
+        const part = ids.slice(i, i + 50).join(",");
+        const res = await http(`${H.adv}/adv/v3/fullstats?ids=${part}&beginDate=${begin}&endDate=${end}`, { headers: auth });
+        if (!Array.isArray(res)) throw Error("Нет статистики кампаний");
+        for (const c of res) for (const d of c.days || []) {
+          let amount=0;
+          for (const app of d.apps || []) for (const n of app.nms || []) {
+          if (!n.nmId || n.sum==null || !Number.isFinite(Number(n.sum))) throw Error("Нет расхода по артикулу");
+          amount+=num(n.sum);
+          adsAgg.add(String(d.date).slice(0, 10), pid(n.nmId), { 2: num(n.sum), 3: num(n.views), 4: num(n.clicks), 5: num(n.orders), 6: num(n.sum_price) });
+          }
+          if (d.sum!=null && Math.abs(num(d.sum)-amount)>.05) throw Error("Сумма по товарам расходится с кампанией");
+        }
+        if(i+50<ids.length || start>30) await sleep(pause / 3);
+      }
+    }
+    return adsAgg.rows();
 }
