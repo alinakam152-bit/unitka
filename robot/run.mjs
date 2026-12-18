@@ -194,6 +194,14 @@ async function main() {
   }
   if (ORDERS_ONLY) {
     if (!prev) throw new Error("Для дневного обновления нужен файл после полного сбора");
+    // Резервный запуск не повторяет недавно собранные заказы.
+    if (args.includes("--if-stale") && prev.stores.length && prev.stores.every(s => {
+      const age = now.getTime() - Date.parse(s.ordersUpdatedAt || s.updatedAt);
+      return age >= 0 && age < 15 * 60 * 1000;
+    })) {
+      log("Заказы всех магазинов свежее 15 минут, резервный сбор не нужен");
+      return;
+    }
     await collectRecentOrders(prev, stores, { http, log, now, pause, env });
     writeFileSync(encPath, await encrypt(prev, phrase));
     log("Обновлены заказы в data.enc");

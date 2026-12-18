@@ -1,0 +1,11 @@
+name: Резервное обновление заказов
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "4,19,34,49 * * * *"
+permissions:
+  contents: write
+jobs:
+  backup:
+    uses: ./.github/workflows/update.yml
+    secrets: inherit

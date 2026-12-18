@@ -1,6 +1,11 @@
 # Сервер отслеживает только этот workflow. Полный сбор — в full.yml.
 name: Обновить заказы
 on:
+  workflow_call:
+    inputs:
+      if_stale:
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       orders_only:
@@ -43,7 +48,7 @@ jobs:
           OZON_MALINOF_PERFORMANCE_CLIENT_SECRET: ${{ secrets.OZON_MALINOF_PERFORMANCE_CLIENT_SECRET }}
           OZON_MANGUSTIN_PERFORMANCE_CLIENT_ID: ${{ secrets.OZON_MANGUSTIN_PERFORMANCE_CLIENT_ID }}
           OZON_MANGUSTIN_PERFORMANCE_CLIENT_SECRET: ${{ secrets.OZON_MANGUSTIN_PERFORMANCE_CLIENT_SECRET }}
-        run: node robot/run.mjs --orders-only
+        run: node robot/run.mjs --orders-only ${{ inputs.if_stale && '--if-stale' || '' }}
       - name: Сохранить данные с проверкой параллельных изменений
         env:
           UNITKA_PHRASE: ${{ secrets.UNITKA_PHRASE }}
