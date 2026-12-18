@@ -1,34 +1,34 @@
 {
   "rates": {
-    "date": "2026-12-17",
+    "date": "2026-12-18",
     "source": "ЦБ РФ (cbr-xml-daily.ru)",
     "items": [
       {
         "code": "CNY",
         "name": "Юань",
-        "value": 12.4212,
-        "previous": 12.3735,
-        "change": 0.0477
+        "value": 12.3969,
+        "previous": 12.4212,
+        "change": -0.0243
       },
       {
         "code": "USD",
         "name": "Доллар",
-        "value": 83.7233,
-        "previous": 83.3603,
-        "change": 0.363
+        "value": 83.2852,
+        "previous": 83.7233,
+        "change": -0.4381
       },
       {
         "code": "EUR",
         "name": "Евро",
-        "value": 89.8602,
-        "previous": 89.6457,
-        "change": 0.2145
+        "value": 89.1485,
+        "previous": 89.8602,
+        "change": -0.7117
       }
     ]
   },
   "checked": {
-    "rates": "2026-12-17T14:12+05:00",
-    "news": "2026-12-17T14:12+05:00"
+    "rates": "2026-12-18T14:05+05:00",
+    "news": "2026-12-18T14:05+05:00"
   },
   "news": {
     "source": "Google Новости",
@@ -38,22 +38,22 @@
         "label": "Wildberries",
         "items": [
           {
+            "title": "Селлерам Wildberries запретили поставки почти на все склады",
+            "source": "Вёрстка",
+            "link": "https://news.google.com/rss/articles/CBMiigFBVV95cUxQeEZTRVVOa1lpdzk1OVJ4ZFVKcjlzSmJsUGZYMEVneFVYaTdfQ001LVRZVFdLS1RiSUxkaVJET2VPSTV4R2hMRWsyb042NGw1bE9kdGtURW4xRUFxSWY5MkpDM2VRWXZ0cFJYNUtpRWNkLVJZakx5dk5NbXBhTjJ3VEszcFJuWTFNZ1E?oc=5",
+            "date": "2026-12-18T12:59+05:00"
+          },
+          {
+            "title": "Фиолетовая корона: экосистема и банк Вайлдберриз",
+            "source": "Банки.ру",
+            "link": "https://news.google.com/rss/articles/CBMiVkFVX3lxTFBFamJoRVE2UEVRNDNManlGcEwwZUpGd0dxN1hzamJkdkVmdnZxOS1nbmk1UVhlQ2pGZTdDelluTVZfS0VMVFdiY2NmU285NmlhSmg3NUNB?oc=5",
+            "date": "2026-12-17T05:38+05:00"
+          },
+          {
             "title": "Продавцы Wildberries не верят, что получат выплаты за товары, сгоревшие во время атак дронов",
             "source": "Голос Америки",
             "link": "https://news.google.com/rss/articles/CBMib0FVX3lxTE1BRzlFQlNVei0yTkVRd29kU09nLTY0ZzZ6OGRDOWZfVnAzdHhNZUdsdmx3TEVPWXNrT2Ztc3RVTXFlOHBaZ1VrUWk1VkdhNnV2Z3hCZktHTExLdG05elhpdFJRZXNUN3pPTjAtbDJCRdIBckFVX3lxTE1kM25WMHVoRWtCZ3d6eV9mNDVHX094TF94OUdGY3NwRGktMmlqYkdrVTFINk9xWWZCb05UaXAwMVRhb0Flams2c2Y1WHdXRDRPemFuZWZDbHpmVHV1QkdqYzF0bjc5T18wY1VXaGdOQnZIZw?oc=5",
             "date": "2026-12-17T04:35+05:00"
-          },
-          {
-            "title": "Ozon и Wildberries в опасности. Продавцы десятками тысяч уходят из-за высоких налогов, комиссий и ударов по складам",
-            "source": "CNews.ru",
-            "link": "https://news.google.com/rss/articles/CBMihwFBVV95cUxPVnZ6TmllR3NEQmdfMWczdHA3a3JBOHA1ckFRNDFlUmlwaG1kRVVaWExQYlZjSFVfN0tIbzZDQjViejVlSWNqX2NmcndaTmtGRHRPZTY3NmIxZmlwdHFQNTJCbDhyQmExa2pKWmRJdk9ZdTlGVVNRRDFVeDRRamtWRC1lcVlkWmM?oc=5",
-            "date": "2026-12-16T12:13+05:00"
-          },
-          {
-            "title": "Селлерам Wildberries запретили поставки почти на все склады",
-            "source": "Вёрстка",
-            "link": "https://news.google.com/rss/articles/CBMiigFBVV95cUxQeEZTRVVOa1lpdzk1OVJ4ZFVKcjlzSmJsUGZYMEVneFVYaTdfQ001LVRZVFdLS1RiSUxkaVJET2VPSTV4R2hMRWsyb042NGw1bE9kdGtURW4xRUFxSWY5MkpDM2VRWXZ0cFJYNUtpRWNkLVJZakx5dk5NbXBhTjJ3VEszcFJuWTFNZ1E?oc=5",
-            "date": "2026-12-16T02:33+05:00"
           }
         ]
       },
@@ -62,27 +62,27 @@
         "label": "Ozon",
         "items": [
           {
-            "title": "Зарубежные товары на Ozon и Wildberries подорожают, а доставка замедлится",
-            "source": "ForPost",
-            "link": "https://news.google.com/rss/articles/CBMiowFBVV95cUxQS1BCTlhlWmpDTjBvT0FoTmNTNDJzc2RUdHNPZmgxWEFVcjRLSXZ2MzZpZmNjdF96UEZ6WEJIb1plcVFETjgyUmR1NFV3dklvZkJOWDlxcWhEaGttMXBvUGtqMFdELVRJajdKRmJMYlc0SF9QZHlPVGJBWWtLYXFoWm5ZS2pwUUdGNXViR3c2a2pnTE1RbjZySUxrTVVUNVpxZXd3?oc=5",
-            "date": "2026-12-17T12:16+05:00"
+            "title": "Продавец Ozon добился компенсации в суде за необоснованную утилизацию товаров",
+            "source": "Агентство Бизнес Новостей",
+            "link": "https://news.google.com/rss/articles/CBMitAFBVV95cUxQM2lGU3N3bjJ3ZnY0V3ROeUFyZUNwbDVOTlQ1UVBzdEVtUGNWZkwxbGFJY2FvZTQ5bmV0WmtoQjBtYUU0SzlBTG1UczBxVHY1R1VDTExBYXFTTEVsdk13a0tyaWhscGM1dl9nd1Bsb0huaV82Q3FZUFhpcWxnSlNkbE5SelpxcDRfOE1BM1dJRFlSWE9mdnpVTDdjd0M4dUxkMnJ3SlM3YzNTUFhXMVlUbmdBdDM?oc=5",
+            "date": "2026-12-18T13:10+05:00"
           },
           {
-            "title": "Отзыв об акции Озон «100% за обзор»",
-            "source": "Банки.ру",
-            "link": "https://news.google.com/rss/articles/CBMiVkFVX3lxTFAtWndseXpuN1FxTTZVWWFCX0F6VU5kMkVONXMyYjQxYlZyRWFxdllma2tfMHhHcUFwN0sxSFk3WDducVZJbHJnLWZXRlE4ZmNNSGJhelF3?oc=5",
-            "date": "2026-12-16T00:11+05:00"
+            "title": "Ozon тестирует автопредзаказы для FBS-продавцов в выходные",
+            "source": "Techora.ru",
+            "link": "https://news.google.com/rss/articles/CBMijAFBVV95cUxNbWVUX3FOMzM1WHN0YTRnRjcxV3hicDkySnpKbGxYOWJOU0xBMURkZkowLXZVWmNvZEFqSmYtNlNGeVlORU5fajJlWlFkbkRzaWtKN1QxUzRZam1IbnU3dnhZNUszLW9SdThjbGpPVmx2VkVnQTA5U3lGUHdMa1NJWTd4ZnB3cHpNSHcxLQ?oc=5",
+            "date": "2026-12-18T12:57+05:00"
           },
           {
-            "title": "Массовый отток селлеров с маркетплейсов: почему это произошло и как мы изменили подход к торговле, убрав главные риски",
-            "source": "Sostav.ru",
-            "link": "https://news.google.com/rss/articles/CBMiUkFVX3lxTFAwSnN2MG1NdGRGYVlHQWRtRWdXSGQ1RjJiOGs3VXNaZ05aU0NzNEJ6alFjSWNVb1JKbXl4T29rMmNtSERobENvRmpsNTFDZGYxRUE?oc=5",
-            "date": "2026-12-15T19:42+05:00"
+            "title": "Как оспорить штраф Wildberries и Ozon: судебная практика",
+            "source": "Т-Бизнес секреты",
+            "link": "https://news.google.com/rss/articles/CBMibEFVX3lxTE5fV0p1Y05wQUpvNkplaXNKV1d5Z0tsTnkwcFZLREllcXI0LW1rN1BPcDlhcnVJUF9qRC1rMFVsLUI1NWVQandTUmJYMUFPZzJTZjZ0WVNOMmtySEdoSVI4MWJTWTBEc0pjS3JpMQ?oc=5",
+            "date": "2026-12-17T14:23+05:00"
           }
         ]
       }
     ]
   },
-  "updated_at": "2026-12-17T14:12+05:00",
+  "updated_at": "2026-12-18T14:05+05:00",
   "errors": []
 }
