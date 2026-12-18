@@ -145,10 +145,13 @@
     const stream = new Blob([pt]).stream().pipeThrough(new DecompressionStream("gzip"));
     return JSON.parse(await new Response(stream).text());
   }
+  let dataTag = "", lastDownload = 0;
+  const fileTag = res => res.headers.get("etag") || res.headers.get("last-modified") || "";
   async function fetchEnc() {
-    const res = await fetch("data.enc?" + Date.now(), { cache: "no-store" });
+    const res = await fetch("data.enc?" + Date.now(), { cache: "no-store", signal: AbortSignal.timeout(30000) });
     if (!res.ok) throw Object.assign(new Error("nofile"), { code: "nofile" });
-    return res.text();
+    const text = await res.text();
+    return {text, tag:fileTag(res)};
   }
 
   // ================= Данные =================
@@ -165,7 +168,7 @@
     UNIT = null;
     const prod = new Map(D.products.map((p) => [p.pid, p]));
     const stores = new Map(D.stores.map((s) => [s.id, s]));
-    const today = dayStr(new Date(D.generatedAt));
+    const today = dayStr(new Date(Math.max(Date.parse(D.generatedAt),Date.parse(D.ordersGeneratedAt)||0)));
     const finTos = D.stores.filter((s) => s.finTo).map((s) => s.finTo).sort();
     const minOf = (rows) => rows.reduce((m, r) => (r[0] < m ? r[0] : m), today);
     IX = { credits:window.UnitkaOrderCheck.unlinkedCredits(D,F.acq), wbDefects:window.UnitkaOrderCheck.wbDefects(D), serviceMoves:window.UnitkaOrderCheck.ozonServiceMoves(D), acquiring:window.UnitkaOrderCheck.acquiringMoves(D,F.acq), wbLinked:new Set((D.wbTransfers||[]).map(r=>storeOf(r[1]))), prod, stores, today, finTo: finTos[0] || addDays(today, -1), finToMax: finTos[finTos.length - 1] || addDays(today, -1), ordMin: minOf(D.orders), finMin: minOf(D.fin) };
@@ -181,7 +184,10 @@
   // Общая копия доступна только для чтения. Не записываем её в настройки устройства.
   let sharedCosts = null;
   async function openShop(phrase) {
-    const data = await decrypt(await fetchEnc(), phrase);
+    const file = await fetchEnc();
+    const data = await decrypt(file.text, phrase);
+    dataTag=file.tag;
+    lastDownload=Date.now();
     let copy = null;
     try {
       const res = await fetch("costs.enc", {cache:"no-store", signal:AbortSignal.timeout(8000)});
@@ -413,32 +419,56 @@
     } catch (e) { toast("Не получилось открыть выдуманные данные"); }
   }
 
-  let lastOrderCheck=0;
+  let lastOrderCheck=0, checkingOrders=false;
+  const ekbStamp = new Intl.DateTimeFormat("ru-RU", {timeZone:"Asia/Yekaterinburg",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+  function orderStatus(stores) {
+    if (D.demo) return "";
+    const dates=stores.map(orderSnapshot).map(t=>Date.parse(t)).filter(Number.isFinite);
+    const oldest=dates.length?Math.min(...dates):null;
+    const label=oldest ? ekbStamp.format(new Date(oldest))+" Екб" : "нет выгрузки";
+    const note=dates.length<stores.length ? " · не все магазины" : new Set(dates).size>1 ? " · самый ранний сбор" : "";
+    return `<div class="order-sync"><span>Сбор заказов · ${label}${note}</span><button type="button" class="btn" data-act="orders-refresh">Проверить обновление</button></div>`;
+  }
   function canAutoUpdate(){
+    const [page="orders",part]=route().parts;
     return !document.hidden && navigator.onLine && D && !D.demo && sessionPhrase &&
-      ["orders","home"].includes(route().parts[0]||"orders") &&
-      !document.querySelector("dialog[open],.lite-check[open]") &&
+      (["orders","home","rnp"].includes(page) || (page==="analytics" && !["stock","products"].includes(part))) &&
+      !document.querySelector("dialog[open],.lite-check[open],#rnp-reports[open],#rnp-filter-form[data-edited]") &&
       !document.activeElement?.matches("input,textarea,select,[contenteditable]") &&
       !document.querySelector("#order-list input[type=search]")?.value;
   }
   function checkWhenVisible(){
-    if(canAutoUpdate() && Date.now()-lastOrderCheck>=15*60*1000)refreshOrders(null);
+    if(canAutoUpdate() && Date.now()-lastOrderCheck>=3000)refreshOrders(null);
   }
   document.addEventListener("visibilitychange",checkWhenVisible);
-  window.setInterval(checkWhenVisible,15*60*1000);
+  for(const event of ["pageshow","online","focus","hashchange"])window.addEventListener(event,checkWhenVisible);
+  window.setInterval(checkWhenVisible,60000);
   async function refreshOrders(button) {
     const phrase = sessionPhrase, current = D;
-    if (!phrase) return;
+    if (!phrase || checkingOrders) return;
+    if(!navigator.onLine){if(button)toast("Нет сети. Показаны сохранённые данные");return}
+    checkingOrders=true;
     lastOrderCheck=Date.now();
     const page=location.hash;
+    const valid=()=>D===current && page===location.hash && phrase===sessionPhrase && (button || canAutoUpdate());
     if(button) {button.disabled=true;button.textContent="Проверяю…";}
     try {
-      const data = await decrypt(await fetchEnc(), phrase);
-      if (D !== current || page!==location.hash || (!button && !canAutoUpdate())) return;
+      if(!button && dataTag && Date.now()-lastDownload<15*60000){
+        const info=await fetch("data.enc?check="+Date.now(),{method:"HEAD",cache:"no-store",signal:AbortSignal.timeout(10000)});
+        if(!valid() || (info.ok && fileTag(info)===dataTag))return;
+      }
+      const file=await fetchEnc();
+      if(!valid())return;
+      const data = await decrypt(file.text, phrase);
+      if(!valid())return;
+      dataTag=file.tag;
+      lastDownload=Date.now();
       const latest=s=>Math.max(Date.parse(s.publishedAt)||0,Date.parse(s.servicesGeneratedAt)||0,Date.parse(s.ordersGeneratedAt)||0,Date.parse(s.generatedAt)||0);
       if (latest(data) > latest(current)) {
+        const pos=[...app.querySelectorAll(".rnp-scroll,.order-list-scroll")].map(el=>[el.scrollLeft,el.scrollTop]);
         setData(data, true);
         render();
+        app.querySelectorAll(".rnp-scroll,.order-list-scroll").forEach((el,i)=>{if(pos[i])el.scrollTo(...pos[i])});
         toast("Заказы и расчёт прибыли обновлены");
       } else if(button) {
         toast("Более свежей выгрузки пока нет");
@@ -446,6 +476,7 @@
     } catch {
       if (button && D === current) toast("Не удалось проверить обновление. Показаны сохранённые данные");
     } finally {
+      checkingOrders=false;
       if(button) {button.disabled=false;button.textContent="Проверить обновление";}
     }
   }
@@ -609,6 +640,7 @@
     ].filter(Boolean);
     app.innerHTML = `${demoNote()}
       ${sectionHeading("analytics", "summary")}
+      ${orderStatus(reportStores())}
       <div class="finance-filters">
         <div class="finance-filter-line">${storeChips()}${seg("analyticsSummary", [[7, "7 дней"], [14, "14 дней"], [28, "28 дней"]], RANGE.analyticsSummary ? "custom" : preset, "Период")}</div>
         ${rangePicker("analyticsSummary", from, to, IX.ordMin)}
@@ -677,6 +709,7 @@
     }
     app.innerHTML = `${demoNote()}
       ${sectionHeading("analytics", "ads")}
+      ${orderStatus(reportStores())}
       <div class="head-row"><h2>Реклама</h2></div>
       <div class="finance-filters">
         <div class="finance-filter-line">${storeChips()}</div>
@@ -839,6 +872,7 @@
       <div class="head-row"><h1>Главная</h1>${seg("home", [[1, "1 день"], [7, "7 дней"], [14, "14 дней"], [28, "28 дней"]], n, "Период")}</div>
       ${storeChips()}
       ${day ? dayPicker("home", day, IX.ordMin, IX.today) : seg("home-scope",[["today","По сегодня"],["closed","По вчера"]],homeClosed?"closed":"today","Конец периода заказов")}
+      ${orderStatus(reportStores())}
       ${ownerPanel(from,to,pFrom,pTo,rows,fFrom,fTo)}
       <div class="home-grid clean94">
         <div class="home-left">
@@ -3663,6 +3697,7 @@
       ${demoNote()}
       ${sectionHeading("analytics", "rnp")}
       <div class="head-row"><h2>РНП</h2></div>
+      ${orderStatus(product ? stores.filter(s=>s.id===storeOf(product.pid)) : stores)}
       <form class="rnp-filters" id="rnp-filter-form">
         ${quickDays(dateFrom, dateTo)}
         <label class="field">Площадка или магазин<select id="rnp-scope">
@@ -3764,6 +3799,7 @@
     const rangeError = periodForm.querySelector("#rnp-range-error");
     for (const field of [start, end]) {
       field.addEventListener("input", () => {
+        periodForm.dataset.edited="1";
         quick.value = "custom";
         rangeError.hidden = true;
       });
@@ -3782,6 +3818,7 @@
         start.focus();
         return;
       }
+      delete periodForm.dataset.edited;
       if (quick.value === "custom") {
         q.set("from", start.value);
         q.delete("period");

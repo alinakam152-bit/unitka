@@ -1,14 +1,14 @@
 /* Юнитка — service worker: приложение открывается без интернета.
    ВАЖНО: при КАЖДОЙ выкладке повышай VERSION (v1 → v2 → v3 ...),
    иначе телефон будет показывать старую версию. */
-const VERSION = "v99";
+const VERSION = "v100";
 const CACHE = "unitka-" + VERSION;
 
 // Файлы приложения — ровно так, как они подключены в index.html
 const APP_FILES = [
   "./",
   "index.html",
-  "style.css?v=45",
+  "style.css?v=46",
   "demo-data.js?v=17",
   "orders-xlsx.js?v=1",
   "order-check.js?v=10",
@@ -17,7 +17,7 @@ const APP_FILES = [
   "vault.js?v=1",
   "estimate.js?v=16",
   "warehouse.js?v=2",
-  "app.js?v=85",
+  "app.js?v=86",
   "finance-data.js?v=1",
   "rnp-data.js?v=19",
   "manifest.webmanifest",
@@ -31,12 +31,21 @@ self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(APP_FILES)).then(() => self.skipWaiting()));
 });
 
+const DATA_FILES = ["data.enc", "costs.enc", "data.json", "history.enc", "past-orders-v2.enc"];
 self.addEventListener("activate", (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("unitka-") && k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  e.waitUntil((async () => {
+    const current=await caches.open(CACHE);
+    const old=(await caches.keys()).filter(k=>k.startsWith("unitka-")&&k!==CACHE);
+    for(const name of DATA_FILES){
+      if(await current.match(name)) continue;
+      for(const key of [...old].reverse()){
+        const saved=await caches.match(name,{cacheName:key});
+        if(saved){await current.put(name,saved);break;}
+      }
+    }
+    await Promise.all(old.map(k=>caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener("fetch", (e) => {
@@ -55,7 +64,7 @@ self.addEventListener("fetch", (e) => {
   }
 
   // 2) Данные data.enc и открытые data.json: сначала интернет, без сети — последние сохранённые
-  const dataFile = ["data.enc", "costs.enc", "data.json", "history.enc", "past-orders-v2.enc"].find((n) => url.pathname.endsWith("/" + n));
+  const dataFile = DATA_FILES.find((n) => url.pathname.endsWith("/" + n));
   if (same && dataFile) {
     e.respondWith(
       fetch(req).then((res) => { if (res.ok) putCopy(dataFile, res); return res; })
