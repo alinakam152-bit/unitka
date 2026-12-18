@@ -1,48 +1,24 @@
-# Ночное обновление данных Юнитки: забрать отчёты WB и Ozon, посчитать, зашифровать, сохранить data.enc.
-name: Обновить данные
-
+# Сервер отслеживает только этот workflow. Полный сбор — в full.yml.
+name: Обновить заказы
 on:
-  schedule:
-    - cron: "0 0 * * *"         # полный сбор в 05:00 по Екатеринбургу
-    - cron: "20 2-18/2 * * *"   # заказы каждые два часа, с 07:20 до 23:20 по Екатеринбургу
   workflow_dispatch:
     inputs:
-      wb_services:
-        description: "Сверить хранение и приёмку WB за закрытый месяц (ГГГГ-ММ)"
-        type: string
-        default: ""
-      wb_links:
-        description: "Сверить заказы и начисления WB с лентой"
-        type: boolean
-        default: false
-      check_dates:
-        description: "Проверить даты заказов без изменения данных (ГГГГ-ММ-ДД через запятую)"
-        type: string
-        default: ""
-      realization_only:
-        description: "Обновить только закрытые месяцы Ozon"
-        type: boolean
-        default: false
-      ozon_links:
-        description: "Пересчитать только начисления по заказам Ozon"
-        type: boolean
-        default: false
       orders_only:
-        description: "Обновить только заказы"
+        description: "Обновить заказы"
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: write
 
 concurrency:
-  group: update-data
+  group: unitka-orders
   cancel-in-progress: false
 
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
         # После ожидания предыдущего сбора нужен уже обновлённый data.enc.
@@ -53,9 +29,6 @@ jobs:
           node-version: 22
       - name: Забрать данные и зашифровать
         env:
-          ORDERS_ONLY: ${{ github.event.schedule == '20 2-18/2 * * *' || inputs.orders_only == true }}
-          WB_SERVICES: ${{ inputs.wb_services }}
-          CHECK_DATES: ${{ inputs.check_dates }}
           UNITKA_PHRASE: ${{ secrets.UNITKA_PHRASE }}
           WB_KOMILFO_TOKEN: ${{ secrets.WB_KOMILFO_TOKEN }}
           OZON_FORYOU_CLIENT_ID: ${{ secrets.OZON_FORYOU_CLIENT_ID }}
@@ -70,31 +43,11 @@ jobs:
           OZON_MALINOF_PERFORMANCE_CLIENT_SECRET: ${{ secrets.OZON_MALINOF_PERFORMANCE_CLIENT_SECRET }}
           OZON_MANGUSTIN_PERFORMANCE_CLIENT_ID: ${{ secrets.OZON_MANGUSTIN_PERFORMANCE_CLIENT_ID }}
           OZON_MANGUSTIN_PERFORMANCE_CLIENT_SECRET: ${{ secrets.OZON_MANGUSTIN_PERFORMANCE_CLIENT_SECRET }}
-        run: |
-          if [ -n "$WB_SERVICES" ]; then
-            node robot/run.mjs --wb-services
-          elif [ -n "$CHECK_DATES" ]; then
-            node robot/run.mjs --check-orders
-          elif [ "${{ inputs.wb_links == true }}" = "true" ]; then
-            node robot/run.mjs --wb-links
-          elif [ "${{ inputs.realization_only == true }}" = "true" ]; then
-            node robot/run.mjs --realization-only
-          elif [ "${{ inputs.ozon_links == true }}" = "true" ]; then
-            node robot/run.mjs --ozon-links
-          elif [ "$ORDERS_ONLY" = "true" ]; then
-            node robot/run.mjs --orders-only
-          else
-            node robot/run.mjs
-          fi
-      - name: Сохранить data.enc
+        run: node robot/run.mjs --orders-only
+      - name: Сохранить данные с проверкой параллельных изменений
+        env:
+          UNITKA_PHRASE: ${{ secrets.UNITKA_PHRASE }}
         run: |
           git config user.name "unitka-robot"
           git config user.email "unitka-robot@users.noreply.github.com"
-          git add data.enc
-          if git diff --cached --quiet; then exit 0; fi
-          git commit -m "Данные за $(date -u +%Y-%m-%d)"
-          for attempt in 1 2 3; do
-            git pull --rebase && git push && exit 0
-            if [ "$attempt" -lt 3 ]; then sleep 5; fi
-          done
-          exit 1
+          node robot/publish-data.mjs orders

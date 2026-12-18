@@ -435,7 +435,7 @@
     try {
       const data = await decrypt(await fetchEnc(), phrase);
       if (D !== current || page!==location.hash || (!button && !canAutoUpdate())) return;
-      const latest=s=>Math.max(Date.parse(s.servicesGeneratedAt)||0,Date.parse(s.ordersGeneratedAt)||0,Date.parse(s.generatedAt)||0);
+      const latest=s=>Math.max(Date.parse(s.publishedAt)||0,Date.parse(s.servicesGeneratedAt)||0,Date.parse(s.ordersGeneratedAt)||0,Date.parse(s.generatedAt)||0);
       if (latest(data) > latest(current)) {
         setData(data, true);
         render();

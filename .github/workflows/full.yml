@@ -1,0 +1,86 @@
+# Ночное обновление данных Юнитки: забрать отчёты WB и Ozon, посчитать, зашифровать, сохранить data.enc.
+name: Полный сбор и сверки
+
+on:
+  schedule:
+    - cron: "0 0 * * *"         # полный сбор в 05:00 по Екатеринбургу
+  workflow_dispatch:
+    inputs:
+      wb_services:
+        description: "Сверить хранение и приёмку WB за закрытый месяц (ГГГГ-ММ)"
+        type: string
+        default: ""
+      wb_links:
+        description: "Сверить заказы и начисления WB с лентой"
+        type: boolean
+        default: false
+      check_dates:
+        description: "Проверить даты заказов без изменения данных (ГГГГ-ММ-ДД через запятую)"
+        type: string
+        default: ""
+      realization_only:
+        description: "Обновить только закрытые месяцы Ozon"
+        type: boolean
+        default: false
+      ozon_links:
+        description: "Пересчитать только начисления по заказам Ozon"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        # После ожидания предыдущего сбора нужен уже обновлённый data.enc.
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Забрать данные и зашифровать
+        env:
+          WB_SERVICES: ${{ inputs.wb_services }}
+          CHECK_DATES: ${{ inputs.check_dates }}
+          UNITKA_PHRASE: ${{ secrets.UNITKA_PHRASE }}
+          WB_KOMILFO_TOKEN: ${{ secrets.WB_KOMILFO_TOKEN }}
+          OZON_FORYOU_CLIENT_ID: ${{ secrets.OZON_FORYOU_CLIENT_ID }}
+          OZON_FORYOU_API_KEY: ${{ secrets.OZON_FORYOU_API_KEY }}
+          OZON_MALINOF_CLIENT_ID: ${{ secrets.OZON_MALINOF_CLIENT_ID }}
+          OZON_MALINOF_API_KEY: ${{ secrets.OZON_MALINOF_API_KEY }}
+          OZON_MANGUSTIN_CLIENT_ID: ${{ secrets.OZON_MANGUSTIN_CLIENT_ID }}
+          OZON_MANGUSTIN_API_KEY: ${{ secrets.OZON_MANGUSTIN_API_KEY }}
+          OZON_FORYOU_PERFORMANCE_CLIENT_ID: ${{ secrets.OZON_FORYOU_PERFORMANCE_CLIENT_ID }}
+          OZON_FORYOU_PERFORMANCE_CLIENT_SECRET: ${{ secrets.OZON_FORYOU_PERFORMANCE_CLIENT_SECRET }}
+          OZON_MALINOF_PERFORMANCE_CLIENT_ID: ${{ secrets.OZON_MALINOF_PERFORMANCE_CLIENT_ID }}
+          OZON_MALINOF_PERFORMANCE_CLIENT_SECRET: ${{ secrets.OZON_MALINOF_PERFORMANCE_CLIENT_SECRET }}
+          OZON_MANGUSTIN_PERFORMANCE_CLIENT_ID: ${{ secrets.OZON_MANGUSTIN_PERFORMANCE_CLIENT_ID }}
+          OZON_MANGUSTIN_PERFORMANCE_CLIENT_SECRET: ${{ secrets.OZON_MANGUSTIN_PERFORMANCE_CLIENT_SECRET }}
+        run: |
+          if [ -n "$WB_SERVICES" ]; then
+            node robot/run.mjs --wb-services
+          elif [ -n "$CHECK_DATES" ]; then
+            node robot/run.mjs --check-orders
+          elif [ "${{ inputs.wb_links == true }}" = "true" ]; then
+            node robot/run.mjs --wb-links
+          elif [ "${{ inputs.realization_only == true }}" = "true" ]; then
+            node robot/run.mjs --realization-only
+          elif [ "${{ inputs.ozon_links == true }}" = "true" ]; then
+            node robot/run.mjs --ozon-links
+          else
+            node robot/run.mjs
+          fi
+      - name: Сохранить данные с проверкой параллельных изменений
+        env:
+          UNITKA_PHRASE: ${{ secrets.UNITKA_PHRASE }}
+        run: |
+          git config user.name "unitka-robot"
+          git config user.email "unitka-robot@users.noreply.github.com"
+          node robot/publish-data.mjs full
