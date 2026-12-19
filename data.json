@@ -1,34 +1,34 @@
 {
   "rates": {
-    "date": "2026-12-18",
+    "date": "2026-12-19",
     "source": "ЦБ РФ (cbr-xml-daily.ru)",
     "items": [
       {
         "code": "CNY",
         "name": "Юань",
-        "value": 12.3969,
-        "previous": 12.4212,
-        "change": -0.0243
+        "value": 12.3702,
+        "previous": 12.3969,
+        "change": -0.0267
       },
       {
         "code": "USD",
         "name": "Доллар",
-        "value": 83.2852,
-        "previous": 83.7233,
-        "change": -0.4381
+        "value": 83.4458,
+        "previous": 83.2852,
+        "change": 0.1606
       },
       {
         "code": "EUR",
         "name": "Евро",
-        "value": 89.1485,
-        "previous": 89.8602,
-        "change": -0.7117
+        "value": 89.3788,
+        "previous": 89.1485,
+        "change": 0.2303
       }
     ]
   },
   "checked": {
-    "rates": "2026-12-18T14:05+05:00",
-    "news": "2026-12-18T14:05+05:00"
+    "rates": "2026-12-19T13:51+05:00",
+    "news": "2026-12-19T13:51+05:00"
   },
   "news": {
     "source": "Google Новости",
@@ -37,6 +37,12 @@
         "mp": "wb",
         "label": "Wildberries",
         "items": [
+          {
+            "title": "«МойСклад»: как изменилось поведение селлеров Wildberries и Ozon после периода летних атак?",
+            "source": "Retail.ru",
+            "link": "https://news.google.com/rss/articles/CBMizAFBVV95cUxNY3h5bUllSkc4cTBIdkZMZXBQVUtMd3IxZTlDNjRjTHhGM1RuUDJodzl4TnRFX0ctNWV5bHBZOHZVSjhNYnYzb3gxVWptbkxieW5PVzNGOHJKOG85cXFGTHAzSTBYM2RmVFpMT1JjdVUwajRPTGNKLVRGcDVWU1M5QlFpUW1USXlwSERJMzB3NnB6dEJ5cDhzbHVnVGxqUUdCa1lrdm5rTnkxaTZxbHA4RUdnYjJQcC1HSlJQTDJwS2ZadlJEcFZ4Rm1vcGw?oc=5",
+            "date": "2026-12-18T14:57+05:00"
+          },
           {
             "title": "Селлерам Wildberries запретили поставки почти на все склады",
             "source": "Вёрстка",
@@ -47,13 +53,7 @@
             "title": "Фиолетовая корона: экосистема и банк Вайлдберриз",
             "source": "Банки.ру",
             "link": "https://news.google.com/rss/articles/CBMiVkFVX3lxTFBFamJoRVE2UEVRNDNManlGcEwwZUpGd0dxN1hzamJkdkVmdnZxOS1nbmk1UVhlQ2pGZTdDelluTVZfS0VMVFdiY2NmU285NmlhSmg3NUNB?oc=5",
-            "date": "2026-12-17T05:38+05:00"
-          },
-          {
-            "title": "Продавцы Wildberries не верят, что получат выплаты за товары, сгоревшие во время атак дронов",
-            "source": "Голос Америки",
-            "link": "https://news.google.com/rss/articles/CBMib0FVX3lxTE1BRzlFQlNVei0yTkVRd29kU09nLTY0ZzZ6OGRDOWZfVnAzdHhNZUdsdmx3TEVPWXNrT2Ztc3RVTXFlOHBaZ1VrUWk1VkdhNnV2Z3hCZktHTExLdG05elhpdFJRZXNUN3pPTjAtbDJCRdIBckFVX3lxTE1kM25WMHVoRWtCZ3d6eV9mNDVHX094TF94OUdGY3NwRGktMmlqYkdrVTFINk9xWWZCb05UaXAwMVRhb0Flams2c2Y1WHdXRDRPemFuZWZDbHpmVHV1QkdqYzF0bjc5T18wY1VXaGdOQnZIZw?oc=5",
-            "date": "2026-12-17T04:35+05:00"
+            "date": "2026-12-18T02:25+05:00"
           }
         ]
       },
@@ -61,6 +61,12 @@
         "mp": "ozon",
         "label": "Ozon",
         "items": [
+          {
+            "title": "Ozon начал делать предзаказы у продавцов, чтобы оформлять товары в праздники",
+            "source": "RB.RU",
+            "link": "https://news.google.com/rss/articles/CBMizwFBVV95cUxNMTRsQ3ZBdzJObGxReUs5LUJzQzR3dWJSODdqNTFUTFRnU3UwUENpRERnMmRDa004XzVtZUxvRGswWFd2TUZGSzZWZE12SXR3QWx1aFZoSTR1TmFrZk1EblFhcE9rNVp2cUNCYlpwanB0NzlDcGpYd01SczdPUzRrVXF6aEZyZnFxNllJaHlxZGxKSFViLUlRWThseU9taHkzdDRPUmFmLVZLNV9SbzV5MFNaRFFyNk4xUWRoNnZRSjF6QjJDejZ2bFNwMWNIUWc?oc=5",
+            "date": "2026-12-18T20:30+05:00"
+          },
           {
             "title": "Продавец Ozon добился компенсации в суде за необоснованную утилизацию товаров",
             "source": "Агентство Бизнес Новостей",
@@ -72,17 +78,11 @@
             "source": "Techora.ru",
             "link": "https://news.google.com/rss/articles/CBMijAFBVV95cUxNbWVUX3FOMzM1WHN0YTRnRjcxV3hicDkySnpKbGxYOWJOU0xBMURkZkowLXZVWmNvZEFqSmYtNlNGeVlORU5fajJlWlFkbkRzaWtKN1QxUzRZam1IbnU3dnhZNUszLW9SdThjbGpPVmx2VkVnQTA5U3lGUHdMa1NJWTd4ZnB3cHpNSHcxLQ?oc=5",
             "date": "2026-12-18T12:57+05:00"
-          },
-          {
-            "title": "Как оспорить штраф Wildberries и Ozon: судебная практика",
-            "source": "Т-Бизнес секреты",
-            "link": "https://news.google.com/rss/articles/CBMibEFVX3lxTE5fV0p1Y05wQUpvNkplaXNKV1d5Z0tsTnkwcFZLREllcXI0LW1rN1BPcDlhcnVJUF9qRC1rMFVsLUI1NWVQandTUmJYMUFPZzJTZjZ0WVNOMmtySEdoSVI4MWJTWTBEc0pjS3JpMQ?oc=5",
-            "date": "2026-12-17T14:23+05:00"
           }
         ]
       }
     ]
   },
-  "updated_at": "2026-12-18T14:05+05:00",
+  "updated_at": "2026-12-19T13:51+05:00",
   "errors": []
 }
