@@ -27,8 +27,8 @@
     ]
   },
   "checked": {
-    "rates": "2026-12-20T13:57+05:00",
-    "news": "2026-12-20T13:57+05:00"
+    "rates": "2026-12-20T20:05+05:00",
+    "news": "2026-12-20T20:05+05:00"
   },
   "news": {
     "source": "Google Новости",
@@ -62,10 +62,10 @@
         "label": "Ozon",
         "items": [
           {
-            "title": "Что успеть заказать на Wildberries и Ozon до боя курантов: список товаров, которые подорожают",
-            "source": "Банки Юга.ру",
-            "link": "https://news.google.com/rss/articles/CBMiUkFVX3lxTE1PRmd5RUJ1RHFQUENreGt2aXJsYTd4R2FkQThBWDZPRFdxWGE4X2NOXzFrd29UUkFCYk8yUTc2Q1RDMFdmdjdEQ3hOTENmM1MyalHSAVJBVV95cUxNT0ZneUVCdURxUFBDa3hrdmlybGE3eEdhZEE4QVg2T0RXcVhhOF9jTl8xa3dvVFJBQmJPMlE3NkNUQzBXZnY3REN4TkxDZjNTMmpR?oc=5",
-            "date": "2026-12-19T20:22+05:00"
+            "title": "Ozon снизил комиссии для продавцов с оборотом до 2 млн рублей",
+            "source": "Клерк.ру",
+            "link": "https://news.google.com/rss/articles/CBMiTkFVX3lxTE95WHdOWko3UDk3cUpMU1FjSFZBbmxkT0R2VWtRNTNjbUZrLVJ4RHhpT3prQ3RJNzdITWxwMjlLLXF0QS1obHQ2UkdRUFJ2dw?oc=5",
+            "date": "2026-12-20T18:06+05:00"
           },
           {
             "title": "Отзыв об акции Озон «100% за обзор»",
@@ -83,6 +83,6 @@
       }
     ]
   },
-  "updated_at": "2026-12-20T13:57+05:00",
+  "updated_at": "2026-12-20T20:05+05:00",
   "errors": []
 }
