@@ -1,6 +1,6 @@
 /* Юнитка — этап 1.
    Данные приходят из зашифрованного файла data.enc (его ночью делает робот robot/run.mjs).
-   Расшифровка — только здесь, в браузере, по фразе. Цены устройства приоритетнее общей зашифрованной копии. */
+   Расшифровка — только здесь, в браузере, по фразе. Цены синхронизируются отдельно от заказов. */
 (function () {
   "use strict";
   const { parseCsv, parseOzonReport, bestPriceRows, indexRnpRows, reportDay, RNP_METRICS, parseRnpMetrics, parseRnpInputs } = window.UnitkaReports;
@@ -54,6 +54,8 @@
     try {
       const raw = JSON.parse(ls.get(KEY) || "null");
       if (raw) {
+        if (Number.isSafeInteger(raw.costSync?.rev) && raw.costSync.base && raw.costSync.pending)
+          s.costSync=raw.costSync;
         s.costs = cleanCosts(raw.costs);
         s.costHistory = cleanCostHistory(raw.costHistory);
         s.ozonPerformance = cleanPerformance(raw.ozonPerformance);
@@ -99,28 +101,30 @@
   const num = (v, d = 0) => { const n = Number(v); return isFinite(n) ? n : d; };
   let state = loadState();
   // При смене магазина старая вкладка не должна вернуть устаревшие цены.
-  const pricesOf = s => JSON.stringify([s.costs,s.costHistory]);
+  const pricesOf = s => JSON.stringify([s.costs,s.costHistory,s.costSync]);
   let priceRevision=pricesOf(state);
   window.addEventListener("storage",e=>{
-    if(e.key!==KEY || !e.newValue)return;
+    if(e.key!==KEY || !e.newValue || D?.demo)return;
     const fresh=loadState();
     if(pricesOf(fresh)===priceRevision)return;
     state.costs=fresh.costs;
-    state.costHistory=fresh.costHistory;
+    state.costHistory=fresh.costHistory; state.costSync=fresh.costSync;
     priceRevision=pricesOf(fresh);
+    if(fresh.costSync?.ref && D && !D.demo)sharedCosts=window.UnitkaCostSync.expand(fresh.costSync.ref);
     if(D && !D.demo) {render();toast("Цены обновлены из другой вкладки");}
   });
   function protectCosts() {
     if (D && !D.demo && sessionPhrase) return window.UnitkaVault.snapshot(state.costs,state.costHistory,sessionPhrase,decrypt);
   }
   document.addEventListener("unitka-backup-error",()=>toast("Копия цен не сохранена. Проверьте место в браузере."));
-  const save = () => {
+  const save = (fromSync=false) => {
+    if(D?.demo)return true;
     const stored=ls.get(KEY);
     if(stored) {
       const current=loadState();
       if(pricesOf(current)!==priceRevision) {
         const conflict=pricesOf(state)!==priceRevision;
-        state.costs=current.costs; state.costHistory=current.costHistory;
+        state.costs=current.costs; state.costHistory=current.costHistory; state.costSync=current.costSync;
         priceRevision=pricesOf(current);
         if(conflict) {
           queueMicrotask(()=>{ render();toast("Цены изменились в другой вкладке. Проверьте последнее значение."); });
@@ -128,10 +132,12 @@
         }
       }
     }
+    const priceChanged=pricesOf(state)!==priceRevision;
     const saved = ls.set(KEY, JSON.stringify(state));
     if(saved) priceRevision=pricesOf(state);
     if (!saved) toast("Не получилось сохранить в браузере");
     if(saved) protectCosts();
+    if(saved && priceChanged && !fromSync)costSync.changed();
     return saved;
   };
 
@@ -181,8 +187,33 @@
   const addDays = (s, n) => new Date(Date.parse(s + "T00:00:00Z") + n * 86400e3).toISOString().slice(0, 10);
   const storeOf = (pid) => (pid[0] === "*" ? pid.slice(1) : pid.slice(0, pid.indexOf(":")));
   const storeOk = (pid) => state.view.stores === "all" || storeOf(pid) === state.view.stores;
-  // Общая копия доступна только для чтения. Не записываем её в настройки устройства.
+  // Исторический файл остаётся резервным источником для дат без локальной цены.
   let sharedCosts = null;
+  const costSync = window.UnitkaCostSync.connect({
+    active:()=>!!(sessionPhrase && D && !D.demo),
+    canSeed:()=>!!sharedCosts,
+    acceptBase:meta=>{
+      if(pricesOf(loadState())===priceRevision){state.costSync=meta;save(true);}
+    },
+    read:()=>({meta:state.costSync,data:state,fallback:sharedCosts||{costs:{},costHistory:{}}}),
+    version:()=>JSON.stringify([state.costSync,window.UnitkaCostSync.flatten(state)]),
+    open:blob=>decrypt(blob,sessionPhrase),
+    seal:text=>window.UnitkaVault.seal(text,sessionPhrase),
+    backup:protectCosts, esc:s=>esc(s), rub:v=>rub2(v),
+    apply:(values,meta,force)=>{
+      const before={costs:state.costs,costHistory:state.costHistory,costSync:state.costSync};
+      if(pricesOf(loadState())!==priceRevision)return false;
+      const redraw=force || !before.costSync || JSON.stringify(before.costSync.pending)!==JSON.stringify(meta.pending)
+        || JSON.stringify([before.costs,before.costHistory])!==JSON.stringify([values.costs,values.costHistory]);
+      if(redraw && !force && (document.activeElement?.matches("input:not([type=file]),textarea,select") ||
+         app.querySelector("form input[type=file]")?.files?.length || document.querySelector("dialog[open]")))return false;
+      Object.assign(state,values,{costSync:meta});
+      if(!save(true)){Object.assign(state,before);return false;}
+      if(meta.ref)sharedCosts=window.UnitkaCostSync.expand(meta.ref);
+      if(redraw){UNIT=null;render();}
+      return true;
+    }
+  });
   async function openShop(phrase) {
     const file = await fetchEnc();
     const data = await decrypt(file.text, phrase);
@@ -199,9 +230,10 @@
           copy = {at:obj.at, costs:cleanCosts(obj.data.costs), costHistory:cleanCostHistory(obj.data.costHistory)};
       }
     } catch { /* Без копии доступны локальные цены. */ }
-    sharedCosts = copy;
+    sharedCosts = state.costSync?.ref ? window.UnitkaCostSync.expand(state.costSync.ref) : copy;
     setData(data);
     sessionPhrase = phrase;
+    costSync.queue(0);
   }
   function copyCost(pid, date, offer) {
     if (!sharedCosts || D.demo) return null;
@@ -365,6 +397,14 @@
       analytics: renderAnalytics, report: renderReport, finance: renderFinance, rnp: renderRnp, settings: renderSettings }[page] || renderHome;
     fn(parts, q);
     showSyncState();
+    if(!D.demo && (page==="orders" || page==="analytics" || page==="home")){
+      const label=document.createElement("a");
+      label.href="#/settings";label.className="cost-status muted small";
+      const field=document.createElement("span");field.setAttribute("data-sync-status","");
+      field.textContent=costSync.status();label.append(field);
+      const target=app.querySelector(".day-total,.inventory,.order-sync");
+      if(target)target.after(label);
+    }
   }
   window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); });
 
@@ -414,7 +454,10 @@
   }
   async function openDemo() {
     try {
-      setData(await decrypt(window.UNITKA_DEMO, window.UNITKA_DEMO_PHRASE));
+      const sample=await decrypt(window.UNITKA_DEMO, window.UNITKA_DEMO_PHRASE);
+      costSync.reset();
+      state=JSON.parse(JSON.stringify(DEFAULTS));
+      setData(sample);
       sessionPhrase = null;
       location.hash = "#/"; render(); toast("Открыты выдуманные товары");
     } catch (e) { toast("Не получилось открыть выдуманные данные"); }
@@ -1619,7 +1662,7 @@
         exact || (Array.isArray(D.orderEvidence) ? Array(6).fill(0) : null), scheme);
       if(detail && row.qty>row.ret){
         const units=row.qty-row.ret;
-        if(sharedCosts && !D.demo){
+        if(sharedCosts && !D.demo && !state.costSync){
           const price=copyCost(pid,order.date,card?.offerId);
           if(price==null)copyCheck.missing+=units;
           else copyCheck.total+=price*units;
@@ -2370,7 +2413,7 @@
   }
   function orderCostPanel({T,rows,copyCheck:c,costGaps},from,to) {
     const partial=costGaps.size>0;
-    const source=D.demo ? "Демонстрационные цены" : !sharedCosts ? "Общая копия недоступна. Используются только цены устройства." :
+    const source=D.demo ? "Демонстрационные цены" : state.costSync ? esc(costSync.status()) : !sharedCosts?.at ? "Общая копия недоступна. Используются только цены устройства." :
       "Копия от "+dmy(sharedCosts.at.slice(0,10))+" · "+(c.different ?
         "на устройстве отличаются цены для "+int(c.different)+" шт. В копии "+rub2(c.total)+(c.missing?" (неполная сумма)":"") :
         "цены за период совпадают с копией");
@@ -4003,7 +4046,8 @@
       <div class="set-grid">
         <section class="panel wide">
           <h2>Себестоимость за 1 шт</h2>
-          ${sharedCosts&&!D.demo?`<p class="small">Общая копия от ${dmy(sharedCosts.at.slice(0,10))} · ручных цен ${Object.keys(sharedCosts.costs).length} · записей истории ${Object.values(sharedCosts.costHistory).reduce((n,h)=>n+Object.keys(h).length,0)}. Если на этом устройстве нет цены на дату заказа, используем копию. Правки сохраняются только на этом устройстве.</p>`:""}
+          ${D.demo ? "" : costSync.panel(q.get("connect")==="1")}
+          ${!D.demo?'<p class="muted small">Себестоимость и история цен общие для всех подключённых устройств. Датированные цены действуют с указанного дня. При отключении сети изменения сохраняются здесь до подключения.</p>':""}
           <p class="muted small">По артикулу продавца — одна цифра для всех магазинов. Сохраняется сразу.
             Быстрее всего: скачайте таблицу, заполните колонку «себестоимость» в Excel и загрузите обратно (CSV или XLSX).</p>
           <div class="btn-row">
@@ -4085,7 +4129,7 @@
         <section class="panel">
           <h2>Копия данных</h2>
           <div id="cost-vault"></div>
-          <p class="muted small">Себестоимость, журнал операций, налог и пороги хранятся в браузере. Скачайте копию для восстановления или переноса на телефон.</p>
+          <p class="muted small">Журнал операций, налог и пороги хранятся в этом браузере. Скачайте копию для восстановления или переноса на телефон.</p>
           <div class="btn-row"><button class="btn primary" data-act="export">Скачать копию данных</button><button class="btn" data-act="import">Загрузить копию</button></div>
         </section>
         <section class="panel">
@@ -4101,8 +4145,9 @@
           <div class="btn-row"><button class="btn danger" data-act="forget">Забыть фразу на этом устройстве</button></div>
         </section>
       </div>`;
+    if(!D.demo)costSync.bind(app);
     window.UnitkaVault.panel(app.querySelector("#cost-vault"),sessionPhrase,decrypt,download,async data=>{
-      if(!confirm("Заменить только себестоимость и историю цен выбранной копией? Текущие цены останутся в локальном архиве.")) return;
+      if(!confirm("Заменить только себестоимость и историю цен выбранной копией на всех подключённых устройствах? Текущие цены останутся в локальном архиве.")) return;
       if(!await protectCosts()) return toast("Не удалось сохранить текущую копию. Восстановление отменено.");
       const before={costs:state.costs,costHistory:state.costHistory};
       state.costs=cleanCosts(data.costs);state.costHistory=cleanCostHistory(data.costHistory);
@@ -4283,7 +4328,7 @@
   function importJson(text) {
     let d; try { d = JSON.parse(text); } catch (e) { toast("Это не файл копии Юнитки"); return; }
     if (!d || d.app !== "unitka" || !d.settings) { toast("Это не файл копии Юнитки"); return; }
-    if (!confirm("Загрузить настройки из копии? Если в файле есть история себестоимости, журнал операций и данные Ozon Performance, они тоже будут загружены.")) return;
+    if (!confirm("Загрузить настройки из копии? Цены изменятся на всех подключённых устройствах. Если в файле есть история себестоимости, журнал операций и данные Ozon Performance, они тоже будут загружены.")) return;
     const s = d.settings;
     state.costs = cleanCosts(s.costs);
     if (Object.hasOwn(s, "costHistory")) state.costHistory = cleanCostHistory(s.costHistory);
@@ -4375,7 +4420,7 @@
         return;
       }
       if (act === "demo") return openDemo();
-      if (act === "lock") { D = null; IX = null; sharedCosts = null; sessionPhrase = null; location.hash = "#/"; return render(); }
+      if (act === "lock") { costSync.reset();state=loadState();priceRevision=pricesOf(state); D = null; IX = null; sharedCosts = null; sessionPhrase = null; location.hash = "#/"; return render(); }
       if (act === "today-all") {
         RANGE.ord=null;
         Object.assign(state.view,{stores:"all",ordScheme:"all",ord:1,ordUnit:"rub"});

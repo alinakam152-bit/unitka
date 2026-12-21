@@ -1233,3 +1233,10 @@ main:has(.orders-heading) .lite-check { padding: 1px 9px; margin: 5px 0; font-si
 .sync-warning:not(:empty) { color:var(--loss); font-weight:650 }
 .inv-gaps { overflow-wrap:anywhere; font-size:14px }
 .orders-actions [data-act="orders-refresh"]:disabled::before { content:"Проверяю…" }
+
+.price-sync { padding:12px; background:var(--accent-soft); border-radius:12px; font-size:14px; overflow-wrap:anywhere }
+.price-sync .btn { padding:9px 12px; margin:4px; white-space:normal }
+.price-sync summary { cursor:pointer; padding:8px 0; font-weight:650 }
+.price-choice { margin-top:8px; border-top:1px solid var(--line); padding-top:8px }
+.price-choice b { display:block }
+.cost-status { display:block; margin:6px 0 12px; text-decoration:underline; text-underline-offset:3px }
