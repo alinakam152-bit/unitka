@@ -1223,3 +1223,13 @@ main:has(.orders-heading) .lite-check { padding: 1px 9px; margin: 5px 0; font-si
   .inv-label span:nth-child(-n+2) { display:none }
   .inv-label { font-size:12px }
 }
+
+.day-total { margin:10px 0; padding:14px 16px; border-radius:14px; background:var(--accent-soft); font-size:13px; font-variant-numeric:tabular-nums; line-height:1.55 }
+.day-sum,.today-shops div { display:flex; align-items:baseline; gap:3px 12px; flex-wrap:wrap; justify-content:space-between }
+.day-sum strong { font-size:clamp(21px,6vw,28px); color:var(--accent); overflow-wrap:anywhere }
+.day-total .btn { margin:6px 0; white-space:normal; min-height:44px }
+.today-shops summary,.inv-gaps summary { padding:9px 0; cursor:pointer; font-weight:650; color:var(--accent) }
+.today-shops div { padding:6px 0; border-top:1px solid var(--line) }
+.sync-warning:not(:empty) { color:var(--loss); font-weight:650 }
+.inv-gaps { overflow-wrap:anywhere; font-size:14px }
+.orders-actions [data-act="orders-refresh"]:disabled::before { content:"Проверяю…" }

@@ -147,8 +147,8 @@
   }
   let dataTag = "", lastDownload = 0;
   const fileTag = res => res.headers.get("etag") || res.headers.get("last-modified") || "";
-  async function fetchEnc() {
-    const res = await fetch("data.enc?" + Date.now(), { cache: "no-store", signal: AbortSignal.timeout(30000) });
+  async function fetchEnc(refresh = false) {
+    const res = await fetch("data.enc?" + (refresh ? "refresh=" : "") + Date.now(), { cache: "no-store", signal: AbortSignal.timeout(30000) });
     if (!res.ok) throw Object.assign(new Error("nofile"), { code: "nofile" });
     const text = await res.text();
     return {text, tag:fileTag(res)};
@@ -364,6 +364,7 @@
     const fn = { home: renderHome, orders: renderOrders, products: renderProducts, profit: renderProfit, item: renderItem,
       analytics: renderAnalytics, report: renderReport, finance: renderFinance, rnp: renderRnp, settings: renderSettings }[page] || renderHome;
     fn(parts, q);
+    showSyncState();
   }
   window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); });
 
@@ -434,10 +435,10 @@
     return !document.hidden && navigator.onLine && D && !D.demo && sessionPhrase &&
       (["orders","home","rnp"].includes(page) || (page==="analytics" && !["stock","products"].includes(part))) &&
       !document.querySelector("dialog[open],.lite-check[open],#rnp-reports[open],#rnp-filter-form[data-edited]") &&
-      !document.activeElement?.matches("input,textarea,select,[contenteditable]") &&
-      !document.querySelector("#order-list input[type=search]")?.value;
+      !document.activeElement?.matches("input,textarea,select,[contenteditable]");
   }
   function checkWhenVisible(){
+    showSyncState();
     if(canAutoUpdate() && Date.now()-lastOrderCheck>=3000)refreshOrders(null);
   }
   document.addEventListener("visibilitychange",checkWhenVisible);
@@ -455,28 +456,38 @@
     try {
       if(!button && dataTag && Date.now()-lastDownload<15*60000){
         const info=await fetch("data.enc?check="+Date.now(),{method:"HEAD",cache:"no-store",signal:AbortSignal.timeout(10000)});
-        if(!valid() || (info.ok && fileTag(info)===dataTag))return;
+        if(!valid())return;
+        if(info.ok && fileTag(info)===dataTag){syncFailed=false;return;}
       }
-      const file=await fetchEnc();
+      const file=await fetchEnc(true);
       if(!valid())return;
       const data = await decrypt(file.text, phrase);
       if(!valid())return;
+      const latest=s=>Math.max(Date.parse(s.publishedAt)||0,Date.parse(s.servicesGeneratedAt)||0,Date.parse(s.ordersGeneratedAt)||0,Date.parse(s.generatedAt)||0);
+      if (latest(data) < latest(current)) throw Error("Older snapshot");
+      syncFailed=false;
       dataTag=file.tag;
       lastDownload=Date.now();
-      const latest=s=>Math.max(Date.parse(s.publishedAt)||0,Date.parse(s.servicesGeneratedAt)||0,Date.parse(s.ordersGeneratedAt)||0,Date.parse(s.generatedAt)||0);
       if (latest(data) > latest(current)) {
         const pos=[...app.querySelectorAll(".rnp-scroll,.order-list-scroll")].map(el=>[el.scrollLeft,el.scrollTop]);
+        const query=app.querySelector("#order-list input[type=search]")?.value;
+        const shopsOpen=app.querySelector(".today-shops")?.open;
         setData(data, true);
         render();
+        const search=app.querySelector("#order-list input[type=search]");
+        if(query && search){search.value=query;search.dispatchEvent(new Event("input"));}
+        if(shopsOpen && app.querySelector(".today-shops"))app.querySelector(".today-shops").open=true;
         app.querySelectorAll(".rnp-scroll,.order-list-scroll").forEach((el,i)=>{if(pos[i])el.scrollTo(...pos[i])});
         toast("Заказы и расчёт прибыли обновлены");
       } else if(button) {
         toast("Более свежей выгрузки пока нет");
       }
     } catch {
+      if(D===current)syncFailed=true;
       if (button && D === current) toast("Не удалось проверить обновление. Показаны сохранённые данные");
     } finally {
       checkingOrders=false;
+      showSyncState();
       if(button) {button.disabled=false;button.textContent="Проверить обновление";}
     }
   }
@@ -624,12 +635,12 @@
   function stockSummary(stores) {
     const keys = ["fbo", "fbs", "toClient", "fromClient"];
     const buckets = keys.map(() => ({ qty: 0, cost: 0, retail: 0, seen: 0, gaps: 0, noCost: 0, noPrice: 0 }));
-    const dates = new Set(), warnings = [];
+    const dates = new Set(), warnings = [], gaps = [];
     const selected = new Map(stores.map(s => [s.id, s]));
     for (const store of stores) {
       if (!storeHasStocks(store.id)) warnings.push(esc(store.name) + " — нет остатков");
       else {
-        if (store.updatedAt) dates.add(dmy(dayStr(new Date(store.updatedAt))));
+        if (store.updatedAt) dates.add(ekbStamp.format(new Date(store.updatedAt))+" Екб");
         if (store.stockPartial || store.warnings?.some(w => /^Остатки.*WB:/.test(w)))
           warnings.push(esc(store.name) + " — неполные остатки");
       }
@@ -639,6 +650,12 @@
       if (!store) continue;
       const price = IX.prod.get(pid)?.price;
       const cost = costFor(pid, store.updatedAt ? dayStr(new Date(store.updatedAt)) : IX.today);
+      const units = keys.reduce((n,k)=>n+(Number.isFinite(stock?.[k])?stock[k]:0),0);
+      if (units > 0 && (!Number.isFinite(cost) || !(price > 0))) {
+        const product = IX.prod.get(pid);
+        const reason = [!Number.isFinite(cost) && "себестоимости", !(price > 0) && "цены"].filter(Boolean).join(" и ");
+        gaps.push(`<p>${esc(store.name)} · <a href="#/item/${encodeURIComponent(pid)}">${esc(String(product?.offerId || product?.sku || pid))}</a> · ${int(units)} шт. без ${reason}</p>`);
+      }
       keys.forEach((key, i) => {
         const b = buckets[i], n = stock?.[key];
         if (!Number.isFinite(n)) { b.gaps++; return; }
@@ -673,7 +690,8 @@
       ${row("В пути", sum(buckets.slice(2)), "inv-group")}
       ${row("К покупателям", buckets[2])}${row("От покупателей", buckets[3])}
       ${row("Всего", total, "inv-total")}
-      ${warnings.length ? `<p class="banner small">По доступным данным. ${warnings.join(". ")}. * Неполная оценка. Прочерк — нет данных.</p>` : ""}
+      ${warnings.length ? `<p class="banner small">По доступным данным. ${warnings.join(" · ")}<br>* Неполная оценка. Прочерк — нет данных.</p>` : ""}
+      ${gaps.length ? `<details class="inv-gaps"><summary>Не хватает цен или себестоимости · ${gaps.length} арт.</summary>${gaps.join("")}</details>` : ""}
       <p class="muted small">Розница рассчитана по цене продавца в карточке. ${stores.some(s => s.mp === "ozon") ? "По Ozon в пути учтены только отправления FBO." : ""}</p>
     </section>`;
   }
@@ -2389,6 +2407,54 @@
         <br>${esc(String(p.sku||pid))} · ${days}
         <br>${next?`С ${dmy(next[0])} · ${rub2(next[1])} × ${int(count)} = ${rub2(next[1]*count)}`:"Нет более поздней цены"}</div>`).join("")}</details>`;
   }
+  // Итог дня не зависит от сохранённых на конкретном телефоне фильтров отчёта.
+  function todayOrders(today, filtered) {
+    const shops = new Map(D.stores.map(store => [store.id, {store, qty:0, sum:0, missing:0}]));
+    for (const [date,pid,qty,sum,cq,cs,missing] of D.orders) {
+      if (date !== today) continue;
+      const row = shops.get(storeOf(pid));
+      if (!row) continue;
+      row.qty += qty - cq;
+      row.sum += sum - cs;
+      row.missing += missing ?? (sum === 0 && row.store.mp === "ozon" ? qty - cq : 0);
+    }
+    const rows = [...shops.values()];
+    const total = field => rows.reduce((acc,row) => acc + row[field],0);
+    const timestamps = rows.map(r => Date.parse(orderSnapshot(r.store)));
+    const valid = timestamps.filter(Number.isFinite);
+    const oldest = valid.length ? Math.min(...valid) : null;
+    const issues = rows.filter(({store},i) => !Number.isFinite(timestamps[i]) ||
+      dayStr(new Date(timestamps[i])) !== today || orderIssue(store));
+    const amount = (qty,sum,missing) => qty && missing >= qty ? "—" : rub2(sum);
+    const alerts = [];
+    if (!D.demo && issues.length) alerts.push("Неполные данные · " + issues.map(r=>esc(r.store.name)).join(", "));
+    if (total("missing")) alerts.push("Нет цены для " + int(total("missing")) + " шт.");
+    const empty = !D.demo && issues.length === rows.length && !total("qty");
+    return `<section class="day-total">
+      <div>Сегодня, ${dm(today)} · Все магазины · Все схемы</div>
+      <div class="day-sum"><strong>${empty ? "Нет данных" : amount(total("qty"),total("sum"),total("missing"))}</strong>
+      ${empty ? "" : `<span>${int(total("qty"))} шт. без отмен</span>`}</div>
+      ${D.demo ? "" : `<div>Сбор · ${oldest ? ekbStamp.format(new Date(oldest))+" Екб" : "нет данных"}${new Set(valid).size>1?" · самый ранний":""}</div>
+        <div class="sync-warning" role="status" data-snapshot="${oldest||0}"></div>`}
+      ${alerts.map(t=>`<div class="sync-warning">${t}</div>`).join("")}
+      <details class="today-shops"><summary>По магазинам</summary>
+      ${rows.map(({store,qty,sum,missing})=>`<div><span>${esc(store.name)}</span><b>${!qty && issues.some(r=>r.store===store) && !D.demo ? "—" : int(qty)+" шт. · "+amount(qty,sum,missing)}${missing?"*":""}</b></div>`).join("")}</details>
+      ${filtered ? '<button class="btn" data-act="today-all">Показать отчёт за сегодня по всем магазинам и схемам</button><div>Ниже — отчёт по выбранным фильтрам</div>' : ""}
+    </section>`;
+  }
+
+  let syncFailed = false;
+  function showSyncState() {
+    const box = app.querySelector("[data-snapshot]");
+    if (!box) return;
+    const time = Number(box.dataset.snapshot);
+    box.textContent = !navigator.onLine ? "Нет сети · сохранённые данные" :
+      syncFailed ? "Не удалось проверить обновление" :
+      time && Date.now()-time > 20*60000 ? "Данные старше 20 минут" : "";
+  }
+  window.addEventListener("offline", showSyncState);
+  window.addEventListener("online", showSyncState);
+
   function renderOrders(parts, q) {
     const v = state.view;
     const returnsTab = q.get("tab") === "returns";
@@ -2500,6 +2566,7 @@
           ${!D.demo ? '<button type="button" class="btn" data-act="orders-refresh">Проверить обновление</button>' : ""}
         </div>
       </div>
+      ${!returnsTab && !checking ? todayOrders(today, v.stores !== "all" || scheme !== "all" || from !== today || to !== today) : ""}
       <nav class="orders-tabs" aria-label="Подразделы заказов">
         <a href="#/orders"${returnsTab || checking ? "" : ' aria-current="page"'}>Сводка</a>
         <a href="#/orders?tab=check"${checking?' aria-current="page"':""}>Проверка</a>
@@ -4309,6 +4376,11 @@
       }
       if (act === "demo") return openDemo();
       if (act === "lock") { D = null; IX = null; sharedCosts = null; sessionPhrase = null; location.hash = "#/"; return render(); }
+      if (act === "today-all") {
+        RANGE.ord=null;
+        Object.assign(state.view,{stores:"all",ordScheme:"all",ord:1,ordUnit:"rub"});
+        save(); render(); checkWhenVisible(); return;
+      }
       if (act === "orders-refresh") return refreshOrders(b);
       if (act === "orders-list-jump") {
         const heading = document.getElementById("order-list-heading");
