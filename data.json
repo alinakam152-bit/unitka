@@ -27,8 +27,8 @@
     ]
   },
   "checked": {
-    "rates": "2026-12-20T20:05+05:00",
-    "news": "2026-12-20T20:05+05:00"
+    "rates": "2026-12-21T15:00+05:00",
+    "news": "2026-12-21T15:00+05:00"
   },
   "news": {
     "source": "Google Новости",
@@ -38,16 +38,16 @@
         "label": "Wildberries",
         "items": [
           {
+            "title": "Wildberries с 21 декабря обязал продавцов РФ сдавать товары только в выбранный ПВЗ",
+            "source": "Techora.ru",
+            "link": "https://news.google.com/rss/articles/CBMihgFBVV95cUxQNjZsX0F1OUthQm1ScFhlbUNxck8wRncwSEpRVWdiUDJSakd2Z0x5MF8zb0RHZzFpY0hFYXhYd181WG1tcFhHbF9QTVoyVDhWdHp5MERuRnhSR2hsOGNsLU1Lbmg1RnRYT25hZHQ4emhsUEYxNnIyeVVfcld1T3NqMlBZMEsyZw?oc=5",
+            "date": "2026-12-21T12:39+05:00"
+          },
+          {
             "title": "Продавец Wildberries признался: в какой день недели товары стоят дешевле всего",
             "source": "PG21.RU",
             "link": "https://news.google.com/rss/articles/CBMiQEFVX3lxTE55U1NDUk51NjBvYW5PQWVSTU9BZzZ1ZFhxTTU5V1BITmtwd2dOUllMLS1xLVhHdUJVdHBoZ3FyUlA?oc=5",
             "date": "2026-12-20T03:20+05:00"
-          },
-          {
-            "title": "Селлерам Wildberries запретили поставки почти на все склады",
-            "source": "Вёрстка",
-            "link": "https://news.google.com/rss/articles/CBMiigFBVV95cUxQeEZTRVVOa1lpdzk1OVJ4ZFVKcjlzSmJsUGZYMEVneFVYaTdfQ001LVRZVFdLS1RiSUxkaVJET2VPSTV4R2hMRWsyb042NGw1bE9kdGtURW4xRUFxSWY5MkpDM2VRWXZ0cFJYNUtpRWNkLVJZakx5dk5NbXBhTjJ3VEszcFJuWTFNZ1E?oc=5",
-            "date": "2026-12-18T22:57+05:00"
           },
           {
             "title": "«МойСклад»: как изменилось поведение селлеров Wildberries и Ozon после периода летних атак?",
@@ -62,27 +62,27 @@
         "label": "Ozon",
         "items": [
           {
-            "title": "Ozon снизил комиссии для продавцов с оборотом до 2 млн рублей",
-            "source": "Клерк.ру",
-            "link": "https://news.google.com/rss/articles/CBMiTkFVX3lxTE95WHdOWko3UDk3cUpMU1FjSFZBbmxkT0R2VWtRNTNjbUZrLVJ4RHhpT3prQ3RJNzdITWxwMjlLLXF0QS1obHQ2UkdRUFJ2dw?oc=5",
-            "date": "2026-12-20T18:06+05:00"
+            "title": "Ozon снизил комиссию для продавцов с небольшими оборотами",
+            "source": "Т-Бизнес секреты",
+            "link": "https://news.google.com/rss/articles/CBMicEFVX3lxTE5RUWdINVpHbk1fYlZwakJpT1BWekxHdWxEVXVKcnc1ZUN3VGRlOWVmNVZ6b1RpS1VLY2t0RE9IQUxGN1lqZExEaTBRWFkzb3oxVGptSFVWNlh2bVNETXNUYTlQRlVET1BqbFhNMUJQWmE?oc=5",
+            "date": "2026-12-21T12:42+05:00"
           },
           {
-            "title": "Отзыв об акции Озон «100% за обзор»",
-            "source": "Банки.ру",
-            "link": "https://news.google.com/rss/articles/CBMiVkFVX3lxTFAtWndseXpuN1FxTTZVWWFCX0F6VU5kMkVONXMyYjQxYlZyRWFxdllma2tfMHhHcUFwN0sxSFk3WDducVZJbHJnLWZXRlE4ZmNNSGJhelF3?oc=5",
-            "date": "2026-12-19T07:52+05:00"
+            "title": "Ozon снизил комиссии для начинающих продавцов",
+            "source": "Sostav.ru",
+            "link": "https://news.google.com/rss/articles/CBMinwFBVV95cUxOcmdrckxlcms3Q3R3UndPNlRQSUdwckJudEdxamNyTFB6TG5jYUQ0TVBJajdMQlFvLVJ3T1RvaUlNM21WSThfdG9LOTFNSEhMaHdJZS02aFVaWXhucUZ1djB0REpPRE9vVnUyWUdnd0NEWlhNMXFrMExEdjBmZjNDRVJoX0dVVXN3RTRId2xUQW5jbDdlM3VnYlJSME5ZUTA?oc=5",
+            "date": "2026-12-21T08:15+05:00"
           },
           {
-            "title": "Ozon начал делать предзаказы у продавцов, чтобы оформлять товары в праздники",
-            "source": "RB.RU",
-            "link": "https://news.google.com/rss/articles/CBMizwFBVV95cUxNMTRsQ3ZBdzJObGxReUs5LUJzQzR3dWJSODdqNTFUTFRnU3UwUENpRERnMmRDa004XzVtZUxvRGswWFd2TUZGSzZWZE12SXR3QWx1aFZoSTR1TmFrZk1EblFhcE9rNVp2cUNCYlpwanB0NzlDcGpYd01SczdPUzRrVXF6aEZyZnFxNllJaHlxZGxKSFViLUlRWThseU9taHkzdDRPUmFmLVZLNV9SbzV5MFNaRFFyNk4xUWRoNnZRSjF6QjJDejZ2bFNwMWNIUWc?oc=5",
-            "date": "2026-12-18T20:30+05:00"
+            "title": "Ozon с 1 января меняет правила ценообразования: как будет работать новая оферта",
+            "source": "primpress.ru",
+            "link": "https://news.google.com/rss/articles/CBMiS0FVX3lxTE44TE5QZmtmRFBJWHNUUUQzWnM2eEozQW0wVGNXX1BNeTI4WWU3U182RVB6S3NMN3ZvaHZhZklCV1FPejFMMTB2UDk1bw?oc=5",
+            "date": "2026-12-21T00:30+05:00"
           }
         ]
       }
     ]
   },
-  "updated_at": "2026-12-20T20:05+05:00",
+  "updated_at": "2026-12-21T15:00+05:00",
   "errors": []
 }
