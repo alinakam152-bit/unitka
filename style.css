@@ -1207,3 +1207,19 @@ main:has(.orders-heading) .lite-check { padding: 1px 9px; margin: 5px 0; font-si
 .drr-panel .drr-gap{grid-column:1/-1;color:#98560c;text-align:left}
 .order-sync { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; margin:10px 0; color:var(--ink); font-size:.85rem; }
 .order-sync .btn { font-size:.82rem; padding:8px 12px; }
+
+.inventory { margin: 16px 0; font-variant-numeric: tabular-nums }
+.inventory .finance-section-head { flex-wrap: wrap }
+.inv-row { display:grid; grid-template-columns: 1.2fr 0.8fr 1fr 1fr; gap:6px; padding:10px 12px; text-align:right; font-size:14px; border-bottom:1px solid var(--line) }
+.inv-row span:first-child { text-align:left }
+.inv-label { color:var(--ink-2); font-size:13px }
+.inv-group { background:var(--accent-soft); font-weight:650 }
+.inv-total { background:var(--accent); color:white; font-weight:700; border:0 }
+.inventory p { margin:10px 0 0 }
+@media(max-width:740px) {
+  .inv-row { grid-template-columns:repeat(2,minmax(0,1fr)); padding:9px 7px; font-size:13px }
+  .inv-row span:nth-child(3) { text-align:left }
+  .inv-row span:nth-child(n+3) { overflow-wrap:anywhere }
+  .inv-label span:nth-child(-n+2) { display:none }
+  .inv-label { font-size:12px }
+}

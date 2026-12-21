@@ -621,6 +621,63 @@
     if (parts[1] === "ads") return renderAnalyticsAds();
     renderAnalyticsSummary();
   }
+  function stockSummary(stores) {
+    const keys = ["fbo", "fbs", "toClient", "fromClient"];
+    const buckets = keys.map(() => ({ qty: 0, cost: 0, retail: 0, seen: 0, gaps: 0, noCost: 0, noPrice: 0 }));
+    const dates = new Set(), warnings = [];
+    const selected = new Map(stores.map(s => [s.id, s]));
+    for (const store of stores) {
+      if (!storeHasStocks(store.id)) warnings.push(esc(store.name) + " — нет остатков");
+      else {
+        if (store.updatedAt) dates.add(dmy(dayStr(new Date(store.updatedAt))));
+        if (store.stockPartial || store.warnings?.some(w => /^Остатки.*WB:/.test(w)))
+          warnings.push(esc(store.name) + " — неполные остатки");
+      }
+    }
+    for (const [pid, stock] of Object.entries(D.stocks || {})) {
+      const store = selected.get(storeOf(pid));
+      if (!store) continue;
+      const price = IX.prod.get(pid)?.price;
+      const cost = costFor(pid, store.updatedAt ? dayStr(new Date(store.updatedAt)) : IX.today);
+      keys.forEach((key, i) => {
+        const b = buckets[i], n = stock?.[key];
+        if (!Number.isFinite(n)) { b.gaps++; return; }
+        b.seen++;
+        b.qty += n;
+        if (Number.isFinite(cost)) b.cost += n * cost;
+        else b.noCost += n;
+        if (Number.isFinite(price) && price > 0) b.retail += n * price;
+        else b.noPrice += n;
+      });
+    }
+    const sum = rows => Object.fromEntries(Object.keys(buckets[0]).map(k =>
+      [k, rows.reduce((v, b) => v + b[k], 0)]));
+    const total = sum(buckets);
+    if (!total.seen) return '<p class="banner small">Нет данных для оценки остатков и товаров в пути.</p>';
+    const row = (label, b, cls = "") => {
+      const money = (amount, missing) => !b.seen || (missing && missing === b.qty) ? "—" :
+        rub2(amount) + (missing || b.gaps ? "*" : "");
+      return `<div class="inv-row ${cls}"><span>${label}</span>
+        <span>${b.seen ? int(b.qty) + " шт." + (b.gaps ? "*" : "") : "—"}</span>
+        <span>${money(b.cost,b.noCost)}</span><span>${money(b.retail,b.noPrice)}</span></div>`;
+    };
+    if (total.gaps) warnings.push("Часть количеств неизвестна");
+    if (total.noCost) warnings.push("Без себестоимости " + int(total.noCost) + " шт.");
+    if (total.noPrice) warnings.push("Без цены " + int(total.noPrice) + " шт.");
+    return `<section class="finance-section inventory">
+      <div class="finance-section-head"><h2>Остатки и товары в пути</h2>
+      <span class="muted small">Последние данные · ${[...dates].join(" / ") || "дата неизвестна"}</span></div>
+      <div class="inv-row inv-label"><span>Где товар</span><span>Количество</span><span>Себестоимость</span><span>Розница</span></div>
+      ${row("На складах", sum(buckets.slice(0,2)), "inv-group")}
+      ${row("FBO / FBW", buckets[0])}${row("FBS", buckets[1])}
+      ${row("В пути", sum(buckets.slice(2)), "inv-group")}
+      ${row("К покупателям", buckets[2])}${row("От покупателей", buckets[3])}
+      ${row("Всего", total, "inv-total")}
+      ${warnings.length ? `<p class="banner small">По доступным данным. ${warnings.join(". ")}. * Неполная оценка. Прочерк — нет данных.</p>` : ""}
+      <p class="muted small">Розница рассчитана по цене продавца в карточке. ${stores.some(s => s.mp === "ozon") ? "По Ozon в пути учтены только отправления FBO." : ""}</p>
+    </section>`;
+  }
+
   function renderAnalyticsSummary() {
     const preset = [7, 14, 28].includes(state.view.analyticsSummary) ? state.view.analyticsSummary : 14;
     const today = calendarToday();
@@ -654,6 +711,7 @@
       ])}
       ${unavailable.length ? `<p class="banner small">Данные о заказах по ${dmy(to)} доступны не полностью · ${unavailable.map((s) => esc(s.name)).join(", ")}.</p>` : ""}
       ${issues.length ? `<p class="banner small">${issues.join(" ")}</p>` : ""}
+      ${stockSummary(stores)}
       <section class="finance-section">
         <div class="finance-section-head"><h2>Заказы ${n === 1 ? "по часам" : "по дням"}</h2><a href="#/orders" class="btn">Открыть заказы</a></div>
         ${hasOrders ? `${n === 1 ? barChart(Array.from({ length: 24 }, (_, h) => h), ordByTime(from, to, "all", true).sum, null,
@@ -992,6 +1050,7 @@
       ${warehouse ? sectionHeading("analytics", "stock")+window.Stock94.nav("balance") : ""}
       <div class="head-row">${warehouse ? "<h2>Склад МП</h2>" : "<h1>Список товаров</h1>"}<button class="btn" data-act="csv-products">Скачать CSV</button></div>
       ${storeChips()}
+      ${warehouse ? stockSummary(stores) : ""}
       <nav class="tabs">${tabLink("all", "Все", counts.all)}${tabLink("in", "В наличии", counts.in)}${tabLink("out", "Нет в наличии", counts.out)}</nav>
       ${selling ? `<p class="banner small">Показаны только товары с заказами за 28 дней. <a href="${href}?tab=${tab}">Показать все</a></p>` : ""}
       ${warehouse && stores.some((s) => storeHasStocks(s.id)) ? `<p class="updated">Последние остатки по магазинам · ${stores.filter((s) => s.updatedAt && storeHasStocks(s.id)).map((s) => `${esc(s.name)} за ${dmy(dayStr(new Date(s.updatedAt)))}`).join(" · ")}</p>` : ""}
