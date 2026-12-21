@@ -25,6 +25,7 @@ await t("Лента WB: один заказ не удваивается, нов�
   assert.deepEqual(r.orders,[[date,"w:1",3,600,1,200,0]]);
   assert.deepEqual(r.ordersFbs,[[date,"w:1",2,400,1,200,0]]);
   assert.deepEqual(r.orderStages,[[date,"w:1","wbFeedCancel",1,1]]);
+  assert.deepEqual(r.wbCountCheck,[[date,"w:1",1,3,1,2]]);
 });
 await t("дневной сбор: заменяет выбранные дни, сохраняет финансы и не стирает заказы при сбое", async () => {
   const wb = { id: "wb", name: "WB", mp: "wb", updatedAt: "2026-12-08T01:00:00Z", finTo: "2026-12-07" };
@@ -649,3 +650,14 @@ await t("Пропуск артикула не скрывается ростом 
   assert.deepEqual(check([[d,"a:1",1],[d,"a:1",1],[d,"a:2",1]]),[]);
 });
 console.log(`\nВсе проверки пройдены: ${n}`);
+
+await t("Прогноз доставки по дневной ставке и защита факта",async()=>{
+ const sample={qty:3,amount:100};
+ assert.equal(checks.liteShipping(sample,2,"all",false),66.67);
+ assert.equal(checks.liteShipping(sample,3,"all",false),100);
+ assert.equal(checks.liteShipping(sample,4,"all",false),133.33);
+ assert.equal(checks.liteShipping(sample,2,"all",true),null);
+ for(const scheme of ["fbs","fbo"])assert.equal(checks.liteShipping(sample,1,scheme,false),null);
+ assert.equal(checks.liteShipping(sample,0,"all",false),null);
+ assert.equal(checks.liteShipping({qty:2,amount:0},1,"all",false),null);
+});

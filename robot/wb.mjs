@@ -75,9 +75,25 @@ export async function collectWbOrders(store, token, { http, log, orderFrom, thro
       log("Лента WB недоступна: "+(e.status||"формат"));
     }
   }
+  // Только агрегаты по дню и товару. Номера заказов не включаем в выгрузку.
+  const audit=new Map();
+  function auditRow(d,id){
+    const key=d+"|"+id;
+    if(!audit.has(key))audit.set(key,[d,id,0,rows && d>=start?0:null,0,0]);
+    return audit.get(key);
+  }
+  if(rows)for(const [ref,item] of rows){
+    const d=mskParts(item.createdAt).day;
+    if(d<start||d>through)continue;
+    const counts=auditRow(d,pid(item.nmId));
+    counts[3]++;
+    const pair=seenOrders.get(ref);
+    if(pair && String(pair.nmId)===String(item.nmId) && String(pair.date).slice(0,10)===d)counts[4]++;
+  }
   let applied=false, mismatch=false;
   for(const [ref,o] of seenOrders) {
       const d=String(o.date).slice(0,10);
+      auditRow(d,pid(o.nmId))[2]++;
       let cancelled=!!o.isCancel;
       const event=rows?.get(ref);
       if(event && String(event.nmId)===String(o.nmId) && mskParts(event.createdAt).day===d &&
@@ -115,12 +131,13 @@ export async function collectWbOrders(store, token, { http, log, orderFrom, thro
         const cancelled=status==="cancel", id=pid(r.nmId);
         orderFin.order(ref,id,d,r.isMp,cancelled,price);
         ord.add(d,id,hour,r.isMp,cancelled,price,1,null,{stage:cancelled?"wbFeedCancel":null});
+        auditRow(d,id)[5]++;
         added=true;
       }
       log("Лента WB: совпадение номеров "+overlap+", дополнение "+added+", статусы "+[...statuses].join(","));
   }
   if(rows)log("Сверка WB: отмена только в ленте "+mismatch+", подтверждена более поздней меткой "+applied);
-  return ord.result();
+  return {...ord.result(),wbCountCheck:[...audit.values()]};
 }
 
 export async function collectWB(store, token, { http, log, now = new Date(), finDays = 90, orderDays = 60, pause = 61000, linkedOnly = false }) {

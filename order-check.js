@@ -52,6 +52,8 @@
       const byOffer = candidates.filter(p => norm(p.offerId) && norm(p.offerId) === norm(r.offer));
       const exact = candidates.find(p => String(p.sku) === r.sku && (!r.offer || !p.offerId || norm(p.offerId) === norm(r.offer)));
       const product = exact || (byOffer.length === 1 ? byOffer[0] : null);
+      r.pid=product?.pid;
+      r.matchedSku=product?.sku;
       const units = r.qty - r.ret;
       const unit = units ? readCost(product, date, r.offer, store.id, r.sku) : 0;
       r.ownCost = Number.isFinite(unit) ? unit * units : null;
@@ -312,7 +314,14 @@
     }
     return out;
   }
-  const api = { ozonFeeBreakdown, ozonFeeKind, unlinkedCredits, wbDefects, ozonServiceMoves, acquiringMoves, reconcile, dateFromName, pendingAds, allocateAds };
+  // Дневной прогноз. При изменении количества пересчитываем по средней
+  // цене единицы. Фактические услуги, возвраты и отдельные схемы не трогаем.
+  function liteShipping(lite,qty,scheme,blocked){
+    if(blocked || scheme!=="all" || !Number.isSafeInteger(qty) || qty<=0 ||
+       !Number.isSafeInteger(lite?.qty) || lite.qty<=0 || !(lite.amount>0) || !Number.isFinite(lite.amount))return null;
+    return qty===lite.qty?lite.amount:Math.round((lite.amount*100*qty)/lite.qty)/100;
+  }
+  const api = { liteShipping, ozonFeeBreakdown, ozonFeeKind, unlinkedCredits, wbDefects, ozonServiceMoves, acquiringMoves, reconcile, dateFromName, pendingAds, allocateAds };
   if (typeof module !== "undefined") module.exports = api;
   else window.UnitkaOrderCheck = api;
 })();

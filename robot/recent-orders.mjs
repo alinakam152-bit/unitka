@@ -4,14 +4,14 @@ import { day, daysAgo, finAgg, F, eachDay } from "./lib.mjs";
 import { collectWbOrders, readWbCharges, readWbAds } from "./wb.mjs";
 import { collectOzonOrders, readOzonCharges } from "./ozon.mjs";
 
-export const ORDER_FIELDS = ["orders", "ordersFbs", "ordH", "orderPrices", "orderStages", "orderSizes"];
+export const ORDER_FIELDS = ["orders", "ordersFbs", "ordH", "orderPrices", "orderStages", "orderSizes", "wbCountCheck"];
 export const isOrderError = (warning) => /^Заказы (?:WB|FB[OS] Ozon):/.test(warning);
 
 export function updateRecentOrders(data, store, part, { orderFrom, through, updatedAt, keep=new Set() }) {
   for (const field of ORDER_FIELDS) {
     data[field] = (data[field] || []).filter(([date, pid]) =>
       keep.has(date) || date < orderFrom || date > through || !pid.startsWith(store.id + ":"));
-    data[field].push(...part[field].filter(([d])=>!keep.has(d)));
+    data[field].push(...(part[field] || []).filter(([d])=>!keep.has(d)));
   }
   store.orderFrom ||= orderFrom;
   store.ordersUpdatedAt = updatedAt;
