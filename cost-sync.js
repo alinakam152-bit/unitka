@@ -155,7 +155,7 @@
       return `<div class="price-sync">
         <span data-sync-status class="${problem?"num-loss":""}" role="status">${esc(status)}</span>
         <button class="btn" type="button" data-sync-check>Синхронизировать</button>
-        ${enroll && !meta?'<label>Первое подключение базы <input type="file" data-sync-init></label>':""}
+        ${enroll && !meta?'<label>Первое подключение базы <input type="file" data-sync-init></label><button class="btn" type="button" data-sync-start>Подключить базу</button>':""}
         ${entries.length?`<details><summary>Сравнить цены · ${entries.length}</summary>
         <p>Пока действует общая цена. Выберите, какую оставить на всех устройствах.</p>
         ${entries.map(([key,mine])=>{
@@ -170,10 +170,17 @@
       const check=root.querySelector("[data-sync-check]");
       if(check)check.onclick=()=>{notify("Проверяю цены…");queue(0);};
       const init=root.querySelector("[data-sync-init]");
-      if(init)init.onchange=async()=>{
-        const f=init.files[0];if(!f || f.size>100)return;
-        const value=(await f.text()).trim();init.value="";
-        if(/^[a-f0-9]{64}$/.test(value)){notify("Подключаю общую базу…");await run(value);}
+      if(init)root.querySelector("[data-sync-start]").onclick=async()=>{
+        const f=init.files[0];
+        if(!f || f.size!==64)return notify("Выберите файл подключения Юнитки.",true);
+        let value;
+        try{value=await f.text();}catch{return notify("Не удалось прочитать файл подключения.",true);}
+        if(!/^[a-f0-9]{64}$/.test(value))return notify("Проверьте файл подключения.",true);
+        clearTimeout(timer);
+        while(running && init.isConnected)await new Promise(resolve=>setTimeout(resolve,100));
+        if(!init.isConnected || !valid())return;
+        notify("Подключаю общую базу…");
+        await run(value);
       };
       for(const b of root.querySelectorAll("[data-local],[data-shared]"))b.onclick=()=>{
         const {meta,data}=io.read(), key=b.dataset.local||b.dataset.shared;
