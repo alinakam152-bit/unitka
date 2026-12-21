@@ -1,4 +1,4 @@
-/* Синхронизация только себестоимости. Обмен зашифрованными версиями с проверкой номера. */
+/* Синхронизация себестоимости и параметров расчёта. Обмен зашифрованными версиями с проверкой номера. */
 (() => {
   "use strict";
   const endpoint = "https://192.255.232.61/cost/v1/";
@@ -80,8 +80,8 @@
       queue(50);
     }
     function ready(meta){
-      const n=Object.keys(meta.pending).length;
-      notify("Цены синхронизированы · "+stamp(Date.now())+" Екб"+(n?" · различий для проверки: "+n:""),!!n);
+      const n=Object.keys(meta.pending).length+Object.keys(meta.paramConflicts||{}).length;
+      notify("Цены синхронизированы"+(meta.params?" · расчёт №"+meta.rev:"")+" · "+stamp(Date.now())+" Екб"+(n?" · различий для проверки: "+n:""),!!n);
     }
     async function run(setup=null) {
       if(!valid())return;
@@ -99,18 +99,19 @@
         }
         if(!valid())return;
         const {meta,data,fallback}=io.read();
-        const local=flatten(data), snapshot=JSON.stringify([meta,local]);
+        const local=flatten(data), params=io.params(data), snapshot=io.version();
+        const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
         const same=()=>valid() && snapshot===io.version();
         const head=setup?{rev:0}:await request("head",token);
         if(!Number.isSafeInteger(head.rev) || (meta && head.rev<meta.rev))throw Error();
         if(!same()){again=true;return;}
-        if(meta && head.rev===meta.rev && JSON.stringify(local)===JSON.stringify(meta.base)){ready(meta);return;}
-        let remote={}, ref=flatten(fallback), rev=head.rev, at=head.at;
+        if(meta && head.rev===meta.rev && eq(local,meta.base) && eq(params,meta.params)){ready(meta);return;}
+        let remote={}, remoteParams, ref=flatten(fallback), rev=head.rev, at=head.at;
         if(!setup) {
           const entry=await request("state",token);
           const plain=await unpack(entry.blob,"unitka-sync-v1");
           if(plain.rev!==entry.rev || plain.rev<rev)throw Error();
-          remote=plain.prices;
+          remote=plain.prices;remoteParams=plain.params;
           ref=plain.reference;
           expand(ref);
           expand(remote);
@@ -118,11 +119,25 @@
         }
         if(!same()){again=true;return;}
         const {next,pending}=setup?{next:local,pending:{}}:merge(meta,local,remote,ref);
+        // Первую общую конфигурацию задаёт владелец при загрузке отчёта.
+        // Старый клиент мог записать цены, не зная про параметры.
+        const combined=remoteParams ? {...remoteParams} : params;
+        let conflicts={...meta?.paramConflicts};
+        if(remoteParams && params && meta?.params){
+          for(const k of Object.keys(params)){
+            if(eq(params[k],meta.params[k]))continue;
+            if(eq(remoteParams[k],meta.params[k]) || eq(remoteParams[k],params[k])) combined[k]=params[k];
+            else conflicts[k]=params[k];
+          }
+        }
+        for(const k of Object.keys(conflicts))if(eq(conflicts[k],combined?.[k]))delete conflicts[k];
         const values=expand(next);
+        if(combined)Object.assign(values,io.clean(combined));
+        const cfg={params:combined,paramConflicts:conflicts};
         if(!await io.backup())throw Error();
         if(!same()){again=true;return;}
-        if(setup || JSON.stringify(next)!==JSON.stringify(remote)) {
-          const blob=await pack({kind:"unitka-sync-v1",rev:rev+1,prices:next,reference:ref});
+        if(setup || !eq(next,remote) || !eq(combined,remoteParams)) {
+          const blob=await pack({kind:"unitka-sync-v1",rev:rev+1,prices:next,reference:ref,...(combined?{params:combined}:{})});
           const box=setup?await pack({kind:"unitka-key-v1",key:token}):undefined;
           if(!same()){again=true;return;}
           const result=await request("state",token,{base:rev,blob,box});
@@ -130,10 +145,10 @@
           rev=result.rev;at=result.at;
         }
         if(!same()){
-          if(valid() && rev && io.read().meta?.rev===meta?.rev && JSON.stringify(next)!==JSON.stringify(remote))io.acceptBase({rev,at,base:flatten(values),pending,ref});
+          if(valid() && rev && io.read().meta?.rev===meta?.rev && JSON.stringify(next)!==JSON.stringify(remote))io.acceptBase({rev,at,base:flatten(values),pending,ref,...cfg});
           again=true;return;
         }
-        const info={rev,at,base:flatten(values),pending,ref};
+        const info={rev,at,base:flatten(values),pending,ref,...cfg};
         if(!io.apply(values,info)){
           notify("Цены ожидают обновления. Завершите редактирование и проверьте место на устройстве.",true);
           return;
@@ -156,6 +171,9 @@
         <span data-sync-status class="${problem?"num-loss":""}" role="status">${esc(status)}</span>
         <button class="btn" type="button" data-sync-check>Синхронизировать</button>
         ${enroll && !meta?'<label>Первое подключение базы <input type="file" data-sync-init></label><button class="btn" type="button" data-sync-start>Подключить базу</button>':""}
+        ${Object.keys(meta?.paramConflicts||{}).map(k=>`<p>Одновременно изменён параметр «${esc(io.names[k]||k)}». Действует общая версия.</p>
+        <button type="button" class="btn" data-use="${esc(k)}">Оставить общую</button>
+        <button type="button" class="btn" data-mine="${esc(k)}">Применить мою</button>`).join("")}
         ${entries.length?`<details><summary>Сравнить цены · ${entries.length}</summary>
         <p>Пока действует общая цена. Выберите, какую оставить на всех устройствах.</p>
         ${entries.map(([key,mine])=>{
@@ -181,6 +199,13 @@
         if(!init.isConnected || !valid())return;
         notify("Подключаю общую базу…");
         await run(value);
+      };
+      for(const b of root.querySelectorAll("[data-use],[data-mine]"))b.onclick=()=>{
+        const {meta,data}=io.read(),key=b.dataset.use||b.dataset.mine;
+        const paramConflicts={...meta.paramConflicts},values=expand(flatten(data));
+        if(b.dataset.mine) Object.assign(values,io.clean({...io.params(data),[key]:paramConflicts[key]}));
+        delete paramConflicts[key];
+        if(io.apply(values,{...meta,paramConflicts},true))changed();
       };
       for(const b of root.querySelectorAll("[data-local],[data-shared]"))b.onclick=()=>{
         const {meta,data}=io.read(), key=b.dataset.local||b.dataset.shared;

@@ -15,7 +15,7 @@
     ledger: [],
     demoLedger: [],
     tax: { rate: null, base: "revenue" },       // ставка %, база revenue | profit
-    orderTaxHistory: {},
+    orderTaxHistory: {}, liteDelivery:{}, shareRules:false,
     vat: 0,                                     // НДС, %: 0 — без НДС; 5, 7, 10, 22 — ставка (НДС внутри цены)
     thresholds: { margin: 15, drr: 20 },        // принято: 15% и 20%
     internal: 0,                                // свои расходы, ₽ на 1 шт (упаковка, фулфилмент…)
@@ -56,6 +56,8 @@
       if (raw) {
         if (Number.isSafeInteger(raw.costSync?.rev) && raw.costSync.base && raw.costSync.pending)
           s.costSync=raw.costSync;
+        s.shareRules=raw.shareRules===true;
+        s.liteDelivery=cleanDelivery(raw.liteDelivery);
         s.costs = cleanCosts(raw.costs);
         s.costHistory = cleanCostHistory(raw.costHistory);
         s.ozonPerformance = cleanPerformance(raw.ozonPerformance);
@@ -99,19 +101,36 @@
     return out;
   }
   const num = (v, d = 0) => { const n = Number(v); return isFinite(n) ? n : d; };
+  function cleanDelivery(raw){
+    const out={};
+    for(const [date,items] of Object.entries(raw||{})){
+      if(!isoDate(date))continue;
+      out[date]=Object.fromEntries(Object.entries(items).filter(([pid,x])=>pid.includes(":") &&
+        Number.isSafeInteger(x?.qty)&&x.qty>0&&Number.isFinite(x.amount)&&x.amount>=0));
+    }
+    return out;
+  }
+  const names={tax:"Налог",vat:"НДС",internal:"Свои расходы",orderTaxHistory:"База Ozon",ozonPerformance:"Реклама Ozon",liteDelivery:"Логистика LiteStat"};
+  const rules=s=>s.shareRules?Object.fromEntries(Object.keys(names).map(k=>[k,s[k]])):undefined;
+  function cleanRules(p){
+    if(!p.tax||!["revenue","profit"].includes(p.tax.base)||
+      !(p.tax.rate===null || (Number.isFinite(p.tax.rate)&&p.tax.rate>=0&&p.tax.rate<=100)))throw Error("Проверьте налог");
+    return {shareRules:true,tax:{rate:p.tax.rate,base:p.tax.base},vat:cleanVat(p.vat),internal:cleanMoney(p.internal),
+      orderTaxHistory:cleanOrderTaxHistory(p.orderTaxHistory),ozonPerformance:cleanPerformance(p.ozonPerformance),liteDelivery:cleanDelivery(p.liteDelivery)};
+  }
   let state = loadState();
   // При смене магазина старая вкладка не должна вернуть устаревшие цены.
-  const pricesOf = s => JSON.stringify([s.costs,s.costHistory,s.costSync]);
+  const pricesOf = s => JSON.stringify([s.costs,s.costHistory,s.costSync,rules(s)]);
   let priceRevision=pricesOf(state);
   window.addEventListener("storage",e=>{
     if(e.key!==KEY || !e.newValue || D?.demo)return;
     const fresh=loadState();
     if(pricesOf(fresh)===priceRevision)return;
-    state.costs=fresh.costs;
+    Object.assign(state,rules(fresh),{shareRules:fresh.shareRules});state.costs=fresh.costs;
     state.costHistory=fresh.costHistory; state.costSync=fresh.costSync;
     priceRevision=pricesOf(fresh);
     if(fresh.costSync?.ref && D && !D.demo)sharedCosts=window.UnitkaCostSync.expand(fresh.costSync.ref);
-    if(D && !D.demo) {render();toast("Цены обновлены из другой вкладки");}
+    if(D && !D.demo) {render();toast("Расчёт обновлён из другой вкладки");}
   });
   function protectCosts() {
     if (D && !D.demo && sessionPhrase) return window.UnitkaVault.snapshot(state.costs,state.costHistory,sessionPhrase,decrypt);
@@ -124,7 +143,7 @@
       const current=loadState();
       if(pricesOf(current)!==priceRevision) {
         const conflict=pricesOf(state)!==priceRevision;
-        state.costs=current.costs; state.costHistory=current.costHistory; state.costSync=current.costSync;
+        Object.assign(state,rules(current),{shareRules:current.shareRules});state.costs=current.costs; state.costHistory=current.costHistory; state.costSync=current.costSync;
         priceRevision=pricesOf(current);
         if(conflict) {
           queueMicrotask(()=>{ render();toast("Цены изменились в другой вкладке. Проверьте последнее значение."); });
@@ -179,6 +198,7 @@
     const minOf = (rows) => rows.reduce((m, r) => (r[0] < m ? r[0] : m), today);
     IX = { credits:window.UnitkaOrderCheck.unlinkedCredits(D,F.acq), wbDefects:window.UnitkaOrderCheck.wbDefects(D), serviceMoves:window.UnitkaOrderCheck.ozonServiceMoves(D), acquiring:window.UnitkaOrderCheck.acquiringMoves(D,F.acq), wbLinked:new Set((D.wbTransfers||[]).map(r=>storeOf(r[1]))), prod, stores, today, finTo: finTos[0] || addDays(today, -1), finToMax: finTos[finTos.length - 1] || addDays(today, -1), ordMin: minOf(D.orders), finMin: minOf(D.fin) };
     if (!keepSelection) {
+      if(!D.demo)Object.assign(state.view,{stores:"all",ordScheme:"all",ord:1,ordUnit:"rub"});
       RANGE.ord = null; RANGE.fin = null; RANGE.report = null; RANGE.finance = null; RANGE.analyticsSummary = null; RANGE.analyticsAds = null;
       DAY.home = null; DAY.fin = null; UNIT = null;
     }
@@ -190,23 +210,25 @@
   // Исторический файл остаётся резервным источником для дат без локальной цены.
   let sharedCosts = null;
   const costSync = window.UnitkaCostSync.connect({
+    names,params:rules,clean:cleanRules,
     active:()=>!!(sessionPhrase && D && !D.demo),
     canSeed:()=>!!sharedCosts,
     acceptBase:meta=>{
       if(pricesOf(loadState())===priceRevision){state.costSync=meta;save(true);}
     },
     read:()=>({meta:state.costSync,data:state,fallback:sharedCosts||{costs:{},costHistory:{}}}),
-    version:()=>JSON.stringify([state.costSync,window.UnitkaCostSync.flatten(state)]),
+    version:()=>JSON.stringify([state.costSync,window.UnitkaCostSync.flatten(state),rules(state)]),
     open:blob=>decrypt(blob,sessionPhrase),
     seal:text=>window.UnitkaVault.seal(text,sessionPhrase),
     backup:protectCosts, esc:s=>esc(s), rub:v=>rub2(v),
     apply:(values,meta,force)=>{
-      const before={costs:state.costs,costHistory:state.costHistory,costSync:state.costSync};
+      const before={...state};
+      if(meta.params&&!state.shareRules&&!ls.get(KEY+".beforeRules")&&!ls.set(KEY+".beforeRules",JSON.stringify(rules({...state,shareRules:true}))))return false;
       if(pricesOf(loadState())!==priceRevision)return false;
-      const redraw=force || !before.costSync || JSON.stringify(before.costSync.pending)!==JSON.stringify(meta.pending)
+      const redraw=force || JSON.stringify(rules(state))!==JSON.stringify(meta.params) || JSON.stringify(before.costSync?.paramConflicts)!==JSON.stringify(meta.paramConflicts) || !before.costSync || JSON.stringify(before.costSync.pending)!==JSON.stringify(meta.pending)
         || JSON.stringify([before.costs,before.costHistory])!==JSON.stringify([values.costs,values.costHistory]);
       if(redraw && !force && (document.activeElement?.matches("input:not([type=file]),textarea,select") ||
-         app.querySelector("form input[type=file]")?.files?.length || document.querySelector("dialog[open]")))return false;
+         [...app.querySelectorAll("form input[type=file],#daily-lite")].some(x=>x.files?.length) || document.querySelector("dialog[open]")))return false;
       Object.assign(state,values,{costSync:meta});
       if(!save(true)){Object.assign(state,before);return false;}
       if(meta.ref)sharedCosts=window.UnitkaCostSync.expand(meta.ref);
@@ -486,7 +508,7 @@
   }
   document.addEventListener("visibilitychange",checkWhenVisible);
   for(const event of ["pageshow","online","focus","hashchange"])window.addEventListener(event,checkWhenVisible);
-  window.setInterval(checkWhenVisible,60000);
+  window.setInterval(checkWhenVisible,30000);
   async function refreshOrders(button) {
     const phrase = sessionPhrase, current = D;
     if (!phrase || checkingOrders) return;
@@ -1466,7 +1488,10 @@
     const comm = factComm + projected.value + acqForecast;
     const openFbs=(fbs?.qty??0)-(fbs?.cq??0)-(fbsEvidence?.[3]??0);
     const shipping=evidence ? U.rateFor.shipping(pid,o.date,scheme,missingLogistics,openFbs) : null;
-    const logi = factLogi + (shipping ?? missingLogistics * (estimate?.logi ?? pick("logiU")));
+    const lite=!D.demo && state.liteDelivery[o.date]?.[pid];
+    const useLite=!!lite && scheme==="all" && !ret && !refund && !logiQty && !factLogi &&
+      !logiOnlyQty && qty===lite.qty && !o.unpriced;
+    const logi = useLite ? lite.amount : factLogi + (shipping ?? missingLogistics * (estimate?.logi ?? pick("logiU")));
     // У заказа одна цена. Выручка по дате начисления нужна только для восстановления пропущенной цены.
     const income = o.unpriced ? revenue + Math.max(0, sum - coveredSum) : sum - refund;
     const units = Math.max(0, qty - ret);
@@ -1485,7 +1510,7 @@
     const taxBase = state.tax.base === "profit" ? Math.max(0, pre - vat) : Math.max(0, grossTaxBase - vat);
     const t = taxRate();
     const tax = taxBase * t;
-    return { pid, qty, sum, pendingRefund:fact[14]||0, feeSources, splitShipping:shipping!=null, orders: o.qty, cq: o.cq, cs: o.cs, unpriced: o.unpriced, covered, ret, refund, refundQty,
+    return { pid, qty, sum, liteUnits:useLite?qty:0, pendingRefund:fact[14]||0, feeSources, splitShipping:shipping!=null, orders: o.qty, cq: o.cq, cs: o.cs, unpriced: o.unpriced, covered, ret, refund, refundQty,
       coveredSum, revenue, factComm, factLogi, commQty, commSum, logiQty, acqForecast, commForecast: comm - factComm,
       linkedBase:base?.linked??0, buyerPaid:base?.paid??0, coPaid:base?.co??0, withMonth: base?.monthly??0, pendingBase:base?.pending??0, grossTaxBase,
       fullFact: both + cancelledWithFact + cancelledWithoutCharges, partialFact: Math.max(0, commQty + logiQty - 2 * both),
@@ -1626,7 +1651,7 @@
       costs.set(id, cost);
     }
     const allocation=window.UnitkaOrderCheck.allocateAds(reportStores(),costs,D.funnel,all,from,to);
-    const T = { orders: 0, cq: 0, cs: 0, unpriced: 0, covered: 0, fullFact: 0, partialFact: 0, qty: 0, sum: 0,
+    const T = { liteUnits:0, orders: 0, cq: 0, cs: 0, unpriced: 0, covered: 0, fullFact: 0, partialFact: 0, qty: 0, sum: 0,
       coveredSum: 0, revenue: 0, factComm: 0, factLogi: 0, commQty: 0, commSum: 0, logiQty: 0, acqForecast: 0, commForecast: 0,
       linkedBase:0, buyerPaid:0, coPaid:0, withMonth: 0, pendingBase:0, grossTaxBase:0,
       netSold: 0, comm: 0, logi: 0, ads: 0, internal: 0, comp: 0, estimatedPay: 0, ownCosts: 0, cogs: 0, vat: 0, taxBase: 0, tax: 0,
@@ -2127,6 +2152,61 @@
         }).join("") || `<tr><td colspan="6">С ${dm(from)} по ${dm(to)} в загруженных данных отмен и возвратов нет.</td></tr>`}</tbody>
       </table></div></section>`;
   }
+  function bindImport(){
+    const input=app.querySelector("#daily-lite"), preview=app.querySelector("#daily-preview"), apply=app.querySelector("#daily-apply");
+    if(!input)return;
+    input.onchange=async()=>{
+      const f=input.files[0],source=D,version=priceRevision;
+      apply.disabled=true;
+      if(!f)return;
+      try{
+        const date=window.UnitkaOrderCheck.dateFromName(f.name);
+        if(date>calendarToday() || !state.costSync)throw Error("Проверьте дату и соединение с общей базой.");
+        let lines;
+        if(/\.xlsx$/i.test(f.name)){
+          const check=window.UnitkaOrderCheck.reconcile(await parseXlsx(await f.arrayBuffer()),date,D.stores,D.products,()=>0);
+          lines=check.rows.filter(r=>r.qty>0).map(r=>{
+            if(r.ret)throw Error("Есть возвраты. Нужна проверка по товарам.");
+            return [storeName(r.store),r.sku,r.qty,-r.cogs,-r.logi];
+          });
+        }else{
+          const [head,...list]=(await f.text()).trim().split(/\r?\n/);
+          if(head!=="Магазин;SKU;Штук;Себестоимость;Логистика")throw Error("Проверьте заголовок CSV.");
+          lines=list.map(s=>s.split(";"));
+        }
+        const shipping={},changes=[];
+        let units=0,costs=0,delivery=0;
+        for(const [name,sku,n,c,l] of lines){
+          const matches=D.products.filter(p=>String(p.sku)===String(sku)&&storeName(p.store)===name);
+          const qty=Number(n),amount=Number(l),total=Number(c),price=total/qty;
+          if(matches.length!==1||!Number.isSafeInteger(qty)||qty<1||!(price>0)||!Number.isFinite(price)||
+            Math.abs(price*100-Math.round(price*100))>1e-5||!Number.isFinite(amount)||amount<0||l==="")
+            throw Error("Проверьте строку "+sku+" · "+name);
+          const pid=matches[0].pid;
+          if(shipping[pid])throw Error("Повтор артикула "+sku);
+          shipping[pid]={qty,amount};
+          if(costFor(pid,date)!==price)changes.push([pid,price]);
+          units+=qty;costs+=total;delivery+=amount;
+        }
+        if(!units)throw Error("Нет строк для переноса.");
+        if(input.files[0]!==f)return;
+        preview.textContent=dmy(date)+" · "+lines.length+" арт. · "+units+" шт. · себестоимость "+rub2(costs)+" · логистика "+rub2(delivery)+" · изменений цен "+changes.length;
+        apply.disabled=false;
+        apply.onclick=async()=>{
+          apply.disabled=true;
+          if(!await protectCosts()||priceRevision!==version||D!==source||!input.isConnected||input.files[0]!==f){
+            preview.textContent="Данные изменились или не удалось создать копию. Выберите файл заново.";return;
+          }
+          state={...state,shareRules:true,liteDelivery:{...state.liteDelivery,[date]:{...state.liteDelivery[date],...shipping}},costHistory:{...state.costHistory}};
+          for(const [pid,price] of changes)state.costHistory[pid]={...state.costHistory[pid],[date]:price};
+          if(!save()){state=loadState();priceRevision=pricesOf(state);render();return;}
+          input.value="";UNIT=null;
+          preview.textContent="Сохранено · "+preview.textContent;
+        };
+      }catch(e){preview.textContent=e.message;}
+    };
+  }
+
   function bindLiteCheck() {
     const input = app.querySelector("#lite-files");
     if (!input) return;
@@ -2473,9 +2553,9 @@
     if (!D.demo && issues.length) alerts.push("Неполные данные · " + issues.map(r=>esc(r.store.name)).join(", "));
     if (total("missing")) alerts.push("Нет цены для " + int(total("missing")) + " шт.");
     const empty = !D.demo && issues.length === rows.length && !total("qty");
-    return `<section class="day-total">
+    return `<section class="today-detail">
       <div>Сегодня, ${dm(today)} · Все магазины · Все схемы</div>
-      <div class="day-sum"><strong>${empty ? "Нет данных" : amount(total("qty"),total("sum"),total("missing"))}</strong>
+      <div class="today-amount"><strong>${empty ? "Нет данных" : amount(total("qty"),total("sum"),total("missing"))}</strong>
       ${empty ? "" : `<span>${int(total("qty"))} шт. без отмен</span>`}</div>
       ${D.demo ? "" : `<div>Сбор · ${oldest ? ekbStamp.format(new Date(oldest))+" Екб" : "нет данных"}${new Set(valid).size>1?" · самый ранний":""}</div>
         <div class="sync-warning" role="status" data-snapshot="${oldest||0}"></div>`}
@@ -2513,6 +2593,12 @@
       if(start>=IX.ordMin && start<=calendarToday())RANGE.ord={from:start,to:end>calendarToday()?calendarToday():end};
       else {location.replace("#/finance/history?period="+month+","+month);return;}
       history.replaceState(null,"","#/orders?tab=check");
+    }
+    if(!checking && !returnsTab && ["today","yesterday"].includes(requested)){
+      const day=addDays(calendarToday(),requested==="today"?0:-1);
+      Object.assign(v,{stores:"all",ordScheme:"all",ord:1,ordUnit:"rub"});
+      RANGE.ord=requested==="today"?null:{from:day,to:day};
+      history.replaceState(null,"","#/orders");
     }
     const preset = Number(v.ord) || 1, scheme = v.ordScheme || "all", unit = v.ordUnit === "qty" ? "qty" : "rub";
     const today = calendarToday();
@@ -2609,7 +2695,16 @@
           ${!D.demo ? '<button type="button" class="btn" data-act="orders-refresh">Проверить обновление</button>' : ""}
         </div>
       </div>
-      ${!returnsTab && !checking ? todayOrders(today, v.stores !== "all" || scheme !== "all" || from !== today || to !== today) : ""}
+      ${!returnsTab && !checking ? `<section class="day-total">
+        <div>${from===to?dmy(to):dmy(from)+" – "+dmy(to)} · ${v.stores==="all"?"Все магазины":esc(storeName(v.stores))} · ${scheme==="all"?"Все схемы":scheme.toUpperCase()}</div>
+        <div class="day-sum"><strong>${noOrdersYet||incomplete?"—":rub2(T.sum)}</strong><span>${int(T.qty)} шт. без отмен</span></div>
+        ${noOrdersYet?"Нет данных":`<div>Себестоимость ${rub2(T.cogs)}${noCost?" (частично)":""}<br>Прогноз прибыли ${incomplete||cur.rows.some(r=>r.noCost)?"неполный":rub2(T.profit)}</div>`}
+        <div class="small">Сбор · ${esc(shops.map(s=>orderSnapshot(s)).filter(Boolean).sort().slice(0,1).map(d=>ekbStamp.format(new Date(d))+" Екб").join("")||"нет данных")} · v105</div>
+        <div data-snapshot="${Math.min(...shops.map(s=>Date.parse(orderSnapshot(s))||0))}" class="sync-warning"></div>
+        ${stale.length||T.unpriced?'<div class="sync-warning">Есть пропуски в данных</div>':""}
+        ${T.liteUnits?`<div class="small">Логистика по прогнозу LiteStat · ${int(T.liteUnits)} шт. за совпавшие дни и количество, все схемы</div>`:""}
+        <div class="btn-row"><a class="btn" href="#/orders?day=today">Все сегодня</a><a class="btn" href="#/orders?day=yesterday">Все вчера</a></div>
+        </section><details class="panel"><summary>Сегодня по всем магазинам · разбивка</summary>${todayOrders(today,v.stores!=="all"||scheme!=="all"||from!==today||to!==today)}</details>` : ""}
       <nav class="orders-tabs" aria-label="Подразделы заказов">
         <a href="#/orders"${returnsTab || checking ? "" : ' aria-current="page"'}>Сводка</a>
         <a href="#/orders?tab=check"${checking?' aria-current="page"':""}>Проверка</a>
@@ -4047,6 +4142,11 @@
         <section class="panel wide">
           <h2>Себестоимость за 1 шт</h2>
           ${D.demo ? "" : costSync.panel(q.get("connect")==="1")}
+          ${D.demo?"":`<p class="small">${state.shareRules?"Общие настройки":"Настройки этого устройства"} · НДС ${state.vat}% · налог ${state.tax.rate??"—"}% · свои расходы ${rub2(state.internal)}/шт.</p>
+          <details class="panel"><summary>Перенести себестоимость и логистику из LiteStat</summary>
+          <p>Один день, все магазины и схемы. Изменённые цены действуют с даты отчёта до следующей записи. Прогноз доставки применяется только в заказах за этот день при совпадении количества, до поступления факта. При первом переносе налог, НДС, свои расходы, база и реклама Ozon этого устройства станут общими.</p>
+          <input type="file" id="daily-lite" aria-label="Дневной отчёт LiteStat" accept=".xlsx,.csv"><p id="daily-preview" role="status"></p>
+          <button type="button" id="daily-apply" class="btn primary" disabled>Применить на всех устройствах</button></details>`}
           ${!D.demo?'<p class="muted small">Себестоимость и история цен общие для всех подключённых устройств. Датированные цены действуют с указанного дня. При отключении сети изменения сохраняются здесь до подключения.</p>':""}
           <p class="muted small">По артикулу продавца — одна цифра для всех магазинов. Сохраняется сразу.
             Быстрее всего: скачайте таблицу, заполните колонку «себестоимость» в Excel и загрузите обратно (CSV или XLSX).</p>
@@ -4145,7 +4245,7 @@
           <div class="btn-row"><button class="btn danger" data-act="forget">Забыть фразу на этом устройстве</button></div>
         </section>
       </div>`;
-    if(!D.demo)costSync.bind(app);
+    if(!D.demo){costSync.bind(app);bindImport();}
     window.UnitkaVault.panel(app.querySelector("#cost-vault"),sessionPhrase,decrypt,download,async data=>{
       if(!confirm("Заменить только себестоимость и историю цен выбранной копией на всех подключённых устройствах? Текущие цены останутся в локальном архиве.")) return;
       if(!await protectCosts()) return toast("Не удалось сохранить текущую копию. Восстановление отменено.");
