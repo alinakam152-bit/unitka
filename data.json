@@ -1,34 +1,34 @@
 {
   "rates": {
-    "date": "2026-12-19",
+    "date": "2026-12-22",
     "source": "ЦБ РФ (cbr-xml-daily.ru)",
     "items": [
       {
         "code": "CNY",
         "name": "Юань",
-        "value": 12.3702,
-        "previous": 12.3969,
-        "change": -0.0267
+        "value": 12.3718,
+        "previous": 12.3702,
+        "change": 0.0016
       },
       {
         "code": "USD",
         "name": "Доллар",
-        "value": 83.4458,
-        "previous": 83.2852,
-        "change": 0.1606
+        "value": 83.2114,
+        "previous": 83.4458,
+        "change": -0.2344
       },
       {
         "code": "EUR",
         "name": "Евро",
-        "value": 89.3788,
-        "previous": 89.1485,
-        "change": 0.2303
+        "value": 89.0695,
+        "previous": 89.3788,
+        "change": -0.3093
       }
     ]
   },
   "checked": {
-    "rates": "2026-12-21T15:00+05:00",
-    "news": "2026-12-21T15:00+05:00"
+    "rates": "2026-12-22T14:47+05:00",
+    "news": "2026-12-22T14:47+05:00"
   },
   "news": {
     "source": "Google Новости",
@@ -38,16 +38,16 @@
         "label": "Wildberries",
         "items": [
           {
+            "title": "Селлерам Wildberries запретили поставки почти на все склады",
+            "source": "Вёрстка",
+            "link": "https://news.google.com/rss/articles/CBMiigFBVV95cUxQeEZTRVVOa1lpdzk1OVJ4ZFVKcjlzSmJsUGZYMEVneFVYaTdfQ001LVRZVFdLS1RiSUxkaVJET2VPSTV4R2hMRWsyb042NGw1bE9kdGtURW4xRUFxSWY5MkpDM2VRWXZ0cFJYNUtpRWNkLVJZakx5dk5NbXBhTjJ3VEszcFJuWTFNZ1E?oc=5",
+            "date": "2026-12-21T23:10+05:00"
+          },
+          {
             "title": "Wildberries с 21 декабря обязал продавцов РФ сдавать товары только в выбранный ПВЗ",
             "source": "Techora.ru",
             "link": "https://news.google.com/rss/articles/CBMihgFBVV95cUxQNjZsX0F1OUthQm1ScFhlbUNxck8wRncwSEpRVWdiUDJSakd2Z0x5MF8zb0RHZzFpY0hFYXhYd181WG1tcFhHbF9QTVoyVDhWdHp5MERuRnhSR2hsOGNsLU1Lbmg1RnRYT25hZHQ4emhsUEYxNnIyeVVfcld1T3NqMlBZMEsyZw?oc=5",
             "date": "2026-12-21T12:39+05:00"
-          },
-          {
-            "title": "Продавец Wildberries признался: в какой день недели товары стоят дешевле всего",
-            "source": "PG21.RU",
-            "link": "https://news.google.com/rss/articles/CBMiQEFVX3lxTE55U1NDUk51NjBvYW5PQWVSTU9BZzZ1ZFhxTTU5V1BITmtwd2dOUllMLS1xLVhHdUJVdHBoZ3FyUlA?oc=5",
-            "date": "2026-12-20T03:20+05:00"
           },
           {
             "title": "«МойСклад»: как изменилось поведение селлеров Wildberries и Ozon после периода летних атак?",
@@ -62,27 +62,27 @@
         "label": "Ozon",
         "items": [
           {
-            "title": "Ozon снизил комиссию для продавцов с небольшими оборотами",
-            "source": "Т-Бизнес секреты",
-            "link": "https://news.google.com/rss/articles/CBMicEFVX3lxTE5RUWdINVpHbk1fYlZwakJpT1BWekxHdWxEVXVKcnc1ZUN3VGRlOWVmNVZ6b1RpS1VLY2t0RE9IQUxGN1lqZExEaTBRWFkzb3oxVGptSFVWNlh2bVNETXNUYTlQRlVET1BqbFhNMUJQWmE?oc=5",
-            "date": "2026-12-21T12:42+05:00"
+            "title": "\"Ингосстрах\" уточнил объем выплат продавцам Ozon в этом году",
+            "source": "Интерфакс",
+            "link": "https://news.google.com/rss/articles/CBMiUkFVX3lxTE95NS10TUV6WmhvcGw2VDRvMEFGOFJvOG9MRzV2ck5zSFAxNERDQkQ4cklFa2M2MUx5Z2d3NnphLXpYalExd1NBLUc2MWxsaHlyNVHSAUtBVV95cUxOcmpxWFFOUFRsX25TSURoNHFWSzZMWjhKckZHYVVEWXpCQ0pHNnNCRXZKeUxScUxwelVFWkhMSDNLeXpJcjFSaGRGWkk?oc=5",
+            "date": "2026-12-22T14:07+05:00"
           },
           {
-            "title": "Ozon снизил комиссии для начинающих продавцов",
-            "source": "Sostav.ru",
-            "link": "https://news.google.com/rss/articles/CBMinwFBVV95cUxOcmdrckxlcms3Q3R3UndPNlRQSUdwckJudEdxamNyTFB6TG5jYUQ0TVBJajdMQlFvLVJ3T1RvaUlNM21WSThfdG9LOTFNSEhMaHdJZS02aFVaWXhucUZ1djB0REpPRE9vVnUyWUdnd0NEWlhNMXFrMExEdjBmZjNDRVJoX0dVVXN3RTRId2xUQW5jbDdlM3VnYlJSME5ZUTA?oc=5",
-            "date": "2026-12-21T08:15+05:00"
+            "title": "Малому бизнесу дадут передышку: Ozon начал тестировать сниженные комиссии для продавцов",
+            "source": "www1.ru",
+            "link": "https://news.google.com/rss/articles/CBMiwAFBVV95cUxNemJsQ0VLaTdPcTBQaG1ZdXRXcmdJZDk5enpQS3RGTnNuT0dxWEFvZ1RZbjhyWFRNb0hXWFV4dmZTU1dDZHlGSE02YUdQR1lGcUE3RFpnREJHTDdKaHVpS1paX21LRjVDVDk3R3dmQmgwM3kxd2JyMlJiZEhxSnFBeWJXNmtRWlNGN0Z0bGVpNmNwaXBhY0dzaExtY3Z3NjhzbC1xcXlhX2h1NVhzeTJfQ1hmNVBvOUpiNmIzMkJMWVXSAcYBQVVfeXFMUDdKZG5sczFCNF9Dc3Zud1NDQ3N1bU1tSE9qWURYTXdqM19fYjhxelQza1M4M3VlNXZkcnhKbF9STm9TSW53cGplV3R3MmVQaVlQMXZoaHdJTlhQZ1ZJaWIyem1jVll6T1pfY1lNeng3ZTFwdXd5NXI5VHJnUVY3aExoZDFVQW55V1B2eHNEWm5EVHA4TUtmSnA5N0c3Rm9yYVI0b1RoRjdHRWpaRm5qRlJzbGV4UTNBVjMzdFdhdXJid3VSS2FB?oc=5",
+            "date": "2026-12-21T23:31+05:00"
           },
           {
-            "title": "Ozon с 1 января меняет правила ценообразования: как будет работать новая оферта",
-            "source": "primpress.ru",
-            "link": "https://news.google.com/rss/articles/CBMiS0FVX3lxTE44TE5QZmtmRFBJWHNUUUQzWnM2eEozQW0wVGNXX1BNeTI4WWU3U182RVB6S3NMN3ZvaHZhZklCV1FPejFMMTB2UDk1bw?oc=5",
-            "date": "2026-12-21T00:30+05:00"
+            "title": "Продавцы Ozon получили 13,7 млрд рублей страховых выплат за товары, пострадавшие от атак БПЛА",
+            "source": "Телеканал «Дождь»",
+            "link": "https://news.google.com/rss/articles/CBMiwwFBVV95cUxQZDZRdXpRUjFudE1fQ3ljdWtYa08xN2hscHJIZGoxU3BGdWhiUGNrbGlDRy1XcFBxZzRhQW83TUxDUmk0ZFVkMjRqR3RNWGdQTWhjcG16R2lGNWI3ejJXcTlkYTBCemFkblNVTno3UE12MVlyTXdCUG0yU09ydEFCQlI2cjZQVV9PamNNd01leklCSkNWS1NPT2h3WHBONVBBUzhlZk1TeVBWbG5IcWdvSnJHbnJEQUc4TWJHZzRQV25INVnSAUNBVV95cUxQOG1VM00za3NSRmd2MUl0aWJpTTdCOEQ1dVZKZHl5TzJFMmxzVGJuQ0dnNUFVYWhLWVhtb25fMlNZQXE0?oc=5",
+            "date": "2026-12-21T22:11+05:00"
           }
         ]
       }
     ]
   },
-  "updated_at": "2026-12-21T15:00+05:00",
+  "updated_at": "2026-12-22T14:47+05:00",
   "errors": []
 }
