@@ -822,7 +822,6 @@ table.report { border-collapse: collapse; width: 100%; min-width: 720px; }
   .order-phone-totals > div { flex: 1 1 130px; border: 1px solid var(--line); border-radius: var(--r-small); background: var(--sheet); padding: 6px 10px; }
   .order-phone-totals span { display: block; color: var(--ink-2); font-size: .78rem; }
   .order-report th:first-child { width: 155px; min-width: 155px; }
-  .order-product-name > .thumb { display: none; }
   .order-report th:not(:first-child), .order-report td { padding-inline: 6px; }
   .order-coverage progress { width: 27px; }
   .order-report #order-store-rows th { padding-left: 12px; }
@@ -911,7 +910,8 @@ main:has(.orders-heading) .updated { margin: 5px 0; font-size: 12px; }
 .order-report thead th { font-size: 12px; }
 .order-product-name .small { font-size: 11.5px; line-height: 1.25; }
 .order-product-name a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.order-product-name .thumb { width: 32px; height: 36px; }
+.order-product-name .thumb { width: 48px; height: 64px; border-radius: 6px; }
+.order-product-name .thumb img { object-fit: contain; background: #fff; }
 .order-list-scroll { max-height: 78vh; }
 @media (min-width: 861px) {
   .ord-grid { grid-template-columns: minmax(390px, 36%) minmax(0, 1fr); gap: 12px; }
@@ -926,8 +926,8 @@ main:has(.orders-heading) .updated { margin: 5px 0; font-size: 12px; }
   main:has(.orders-heading) { padding: 8px; }
   .order-list-tools input { min-height: 42px; font-size: 16px; }
   .order-list-scheme select { min-height: 42px; }
-  .order-product-name { gap: 2px; }
-  .order-report th:first-child { width: 150px; min-width: 150px; }
+  .order-product-name { gap: 4px; }
+  .order-product-name .thumb { width: 39px; height: 52px; }
   .order-report td, .order-report th { padding: 5px; }
   .order-product-name .small { font-size: 11px; }
   .order-product-name .small { display: inline; margin-right: 3px; }
@@ -935,7 +935,7 @@ main:has(.orders-heading) .updated { margin: 5px 0; font-size: 12px; }
   .order-report .order-column-head { gap: 3px; }
   .order-report thead th { font-size: 11px; }
   .order-report td { font-size: 12px; }
-  .order-report th:first-child { width: 146px; min-width: 146px; }
+  .order-report th:first-child { width: 184px; min-width: 184px; }
   .order-list-tools { margin-top: 4px; gap: 5px; }
   .order-phone-totals { display: none; }
   #order-list .order-scroll-hint { display: block; float: right; margin-top: -20px; }
