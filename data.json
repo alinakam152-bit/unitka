@@ -1,34 +1,34 @@
 {
   "rates": {
-    "date": "2026-12-25",
+    "date": "2026-12-26",
     "source": "ЦБ РФ (cbr-xml-daily.ru)",
     "items": [
       {
         "code": "CNY",
         "name": "Юань",
-        "value": 12.2587,
-        "previous": 12.2625,
-        "change": -0.0038
+        "value": 12.2364,
+        "previous": 12.2587,
+        "change": -0.0223
       },
       {
         "code": "USD",
         "name": "Доллар",
-        "value": 82.0458,
-        "previous": 82.3316,
-        "change": -0.2858
+        "value": 81.904,
+        "previous": 82.0458,
+        "change": -0.1418
       },
       {
         "code": "EUR",
         "name": "Евро",
-        "value": 87.6085,
-        "previous": 88.0125,
-        "change": -0.404
+        "value": 87.5963,
+        "previous": 87.6085,
+        "change": -0.0122
       }
     ]
   },
   "checked": {
-    "rates": "2026-12-25T14:48+05:00",
-    "news": "2026-12-25T14:48+05:00"
+    "rates": "2026-12-26T14:21+05:00",
+    "news": "2026-12-26T14:21+05:00"
   },
   "news": {
     "source": "Google Новости",
@@ -38,22 +38,22 @@
         "label": "Wildberries",
         "items": [
           {
-            "title": "Брянчанка взыскала с продавца Wildberries 70 тысяч рублей за бракованную мебель",
-            "source": "Брянская Губерния",
-            "link": "https://news.google.com/rss/articles/CBMiT0FVX3lxTE45RU9DOGM3bERKQkJ3YzdNcVluTmZSdWVnaGxlR1lFVld6UFNweEJ4RXBwelRnWFlfNXpZRk9nSndOaUZ0M2tCV0hUNnV5MHM?oc=5",
-            "date": "2026-12-24T21:46+05:00"
+            "title": "Правила реферальной программы Wildberries как публичная оферта: неденежный приз, условие о продажах партнёра и одностороннее изменение",
+            "source": "zakon.ru",
+            "link": "https://news.google.com/rss/articles/CBMizgFBVV95cUxQXzUycU1FajlhX1VuMGZRRzdvN3ROdEVVNlZlSjd1OTVDMTc5U21xOGpsdlFqM3kzLVZaS0JJR3p4NXZBd1RtRFdKanJ0SkZuMk9ZMGtiVVVfS0o4akZPcWFlZHNaQ1ZhVkpWTnUtdHhTdkJ4MGRpMkFqa2Rfb3c0WDJYeGRfY0RaUVFFRzVlUUFsMnlNdkNwNUMwVDN5U3JOQUltaVdqVm56ZFdQRjl4QkJ0dUFMRkt4SmgzMHRVMHRtYk9Uakdxb1QzZ01sUQ?oc=5",
+            "date": "2026-12-26T10:00+05:00"
           },
           {
-            "title": "Через Wildberries продали товаров военного назначения на сотни миллионов рублей",
+            "title": "Селлерам Wildberries запретили поставки почти на все склады",
             "source": "Вёрстка",
-            "link": "https://news.google.com/rss/articles/CBMipwFBVV95cUxQSlRHaS02RGNVakNEVE9BdmMya3Y3VXdiaEhINWV4UDNPbUhmNkJpQ0FiOWJHSGVmQlVhU05GcTAtLVJHRzkxa2JqLWxnWmw2MVNzVkFVZ2VXMmEwOTQ2YkhEdTlaWFU5R25XQzYySEhxMGEzcjdScGVrcTBQeGpkTlU2V20xM1ZjUExnb2VMRTU2OHNsRUJfbU9DU1d3QURYR09pTE5LMA?oc=5",
-            "date": "2026-12-23T21:02+05:00"
+            "link": "https://news.google.com/rss/articles/CBMiigFBVV95cUxQeEZTRVVOa1lpdzk1OVJ4ZFVKcjlzSmJsUGZYMEVneFVYaTdfQ001LVRZVFdLS1RiSUxkaVJET2VPSTV4R2hMRWsyb042NGw1bE9kdGtURW4xRUFxSWY5MkpDM2VRWXZ0cFJYNUtpRWNkLVJZakx5dk5NbXBhTjJ3VEszcFJuWTFNZ1E?oc=5",
+            "date": "2026-12-26T01:00+05:00"
           },
           {
-            "title": "Массовый отток селлеров с маркетплейсов: почему это произошло и как мы изменили подход к торговле, убрав главные риски",
-            "source": "Sostav.ru",
-            "link": "https://news.google.com/rss/articles/CBMiUkFVX3lxTFAwSnN2MG1NdGRGYVlHQWRtRWdXSGQ1RjJiOGs3VXNaZ05aU0NzNEJ6alFjSWNVb1JKbXl4T29rMmNtSERobENvRmpsNTFDZGYxRUE?oc=5",
-            "date": "2026-12-23T15:18+05:00"
+            "title": "ИИ для продавцов Wildberries: 7 задач для нейросети и где нужен человек",
+            "source": "Т-Бизнес секреты",
+            "link": "https://news.google.com/rss/articles/CBMiZ0FVX3lxTE40SGViaVY5SGNhVVkxNXpzUGl0QXdQQ3QzQUV2anVRbURHeFkwazJJZDRvMkJOZkdzVGpGemFmWnYwSi1jR1pHNEZyN1QtMkxrZFBBbXI1SXBHeGlyNnZuZElCN25wczA?oc=5",
+            "date": "2026-12-25T17:03+05:00"
           }
         ]
       },
@@ -65,7 +65,7 @@
             "title": "Праздничный график выплат Ozon и договорный срок перечисления: когда задержка выплаты продавцу становится просрочкой",
             "source": "zakon.ru",
             "link": "https://news.google.com/rss/articles/CBMizgFBVV95cUxQOG9fdE5KdklHdFhhbG9OdjBKRTB0UUJJY2dPWDBZTi02SzhlRGlwV2dtZ0dUZnFZNUtuMU5Tb3VqMWRHMWFWR1ZfczhVaHNvUVB1WTFHVFFKMnJsbjlZZG8tRGxiQ3lCTHFpWlFCU19ReUFjTDdqUnNKWHlSZFdEQ19maXJpY0NEYzhkVlNNT2JJN2h6VjQ3cjVNNUJ0Y1hnUFZZSEZLTnVVZmRDTTZuVkphbTR6WW5XMEJTSXRocjk1UjhhUEJlTi1MZk5DZw?oc=5",
-            "date": "2026-12-25T08:25+05:00"
+            "date": "2026-12-25T14:09+05:00"
           },
           {
             "title": "Страховые выплаты продавцам Ozon за год составят около 13,7 млрд рублей",
@@ -74,15 +74,15 @@
             "date": "2026-12-23T15:40+05:00"
           },
           {
-            "title": "Продавцы Ozon получили 13,7 млрд рублей выплат по страховке от «Ингосстраха»",
-            "source": "Финам",
-            "link": "https://news.google.com/rss/articles/CBMiywFBVV95cUxPRXYtc2pyNnFqQ05vd2hhdjhWTzhVcTBsX051aU9PWnN6TF9rZS1ZZ0p5dkJreHlNWEVHN0lFSUxFRUJzS3dZQURFVVpzeEhkMUktNGkyT2g5dkkzM3dpZGYzMWZOVTQ4MGZob0tEN2FtNHpnZ3lELWxycjFpdEhuVFFCLVJJdDF5ak12QndUVkxPOFhrOWJVaDRDRU5tNFFWOWNnMFBVZFYwbk9ETVkza3hkZVNVNDI1eFlNbnlPZWJUaVhmUDJjbTVqNA?oc=5",
-            "date": "2026-12-22T20:44+05:00"
+            "title": "МойСклад сравнил, как летние сбои повлияли на продавцов Wildberries и Ozon",
+            "source": "E-pepper",
+            "link": "https://news.google.com/rss/articles/CBMiqgFBVV95cUxPY1VHWFY2TmltU3VqMk1pUmFrd0dUdnBTTEdqYlM4OEZJRTlHVHRlZVVvTGo3R0FwTzF3ZFVCRlZXRDYzYWZyVkIxNms1WDZ4UEQxVVN6UEk5ckVwQjdhQVYzQnIwZC05Y195WXUzN2QxRDZkRFV1ZzBnblVnbU53R3BPbFRaUHdmT01teS1DWlY4ZGh6MnMyYi1RTVp2em8wY1JVVk9Vc0VUUQ?oc=5",
+            "date": "2026-12-23T04:52+05:00"
           }
         ]
       }
     ]
   },
-  "updated_at": "2026-12-25T14:48+05:00",
+  "updated_at": "2026-12-26T14:21+05:00",
   "errors": []
 }
