@@ -27,8 +27,8 @@
     ]
   },
   "checked": {
-    "rates": "2026-12-26T14:21+05:00",
-    "news": "2026-12-26T14:21+05:00"
+    "rates": "2026-12-27T14:45+05:00",
+    "news": "2026-12-27T14:45+05:00"
   },
   "news": {
     "source": "Google Новости",
@@ -44,16 +44,16 @@
             "date": "2026-12-26T10:00+05:00"
           },
           {
-            "title": "Селлерам Wildberries запретили поставки почти на все склады",
-            "source": "Вёрстка",
-            "link": "https://news.google.com/rss/articles/CBMiigFBVV95cUxQeEZTRVVOa1lpdzk1OVJ4ZFVKcjlzSmJsUGZYMEVneFVYaTdfQ001LVRZVFdLS1RiSUxkaVJET2VPSTV4R2hMRWsyb042NGw1bE9kdGtURW4xRUFxSWY5MkpDM2VRWXZ0cFJYNUtpRWNkLVJZakx5dk5NbXBhTjJ3VEszcFJuWTFNZ1E?oc=5",
-            "date": "2026-12-26T01:00+05:00"
-          },
-          {
             "title": "ИИ для продавцов Wildberries: 7 задач для нейросети и где нужен человек",
             "source": "Т-Бизнес секреты",
             "link": "https://news.google.com/rss/articles/CBMiZ0FVX3lxTE40SGViaVY5SGNhVVkxNXpzUGl0QXdQQ3QzQUV2anVRbURHeFkwazJJZDRvMkJOZkdzVGpGemFmWnYwSi1jR1pHNEZyN1QtMkxrZFBBbXI1SXBHeGlyNnZuZElCN25wczA?oc=5",
             "date": "2026-12-25T17:03+05:00"
+          },
+          {
+            "title": "С 1 января изменятся цены на Wildberries и Ozon из-за новых правил",
+            "source": "Пруфы",
+            "link": "https://news.google.com/rss/articles/CBMitwFBVV95cUxNUEo5YkFnWVc1VkZXSWoyRWQ3ZnJBQ0tqU2oxVll6MjQwZzdOSTJIUGNCSTVVZ0xRR2hBcHAyN1VPY29JM3ZMMHFWTW1lNVMyTVp2MV93U0FPZXVOMjNRNVdnNDBqWjFQZ2x5M2hkMDBmeDJmS3c1QzZMa2tmVlJYRXBHY3NRd3B3NXRITVp1aDM2c1dERU5kU1BENzU2R1JfT2xEWFdyOHh5VlVzUnpfd3RROFZrN0nSAb8BQVVfeXFMTlJWQ2hFcXFuVy1MNGVSYXBUdTJ1UEl1VmpnbV9QZkpxYk5OdlNrNnREYTV4ZjNReGdRNFZXR21VVkpGZDY1YzAyNm83bHJ2Z0FRdnIwWm5MNE4zT0FleDRSejlMdXFDSEllSjFhU3dXVERyY3ZWN3A0WlRDRjVRcVJPZkp6UXRQSDJYTVV2Z0JTTDJSVF9pdnVBUWpVV05aYUVNdTF5MXI3YlZ3d3F6TjUxbUdsWnZYTUU0VFBGVDg?oc=5",
+            "date": "2026-12-25T13:38+05:00"
           }
         ]
       },
@@ -62,27 +62,27 @@
         "label": "Ozon",
         "items": [
           {
-            "title": "Праздничный график выплат Ozon и договорный срок перечисления: когда задержка выплаты продавцу становится просрочкой",
+            "title": "Предзаказ от имени площадки: правовая природа нового инструмента Ozon для продавцов FBS",
             "source": "zakon.ru",
-            "link": "https://news.google.com/rss/articles/CBMizgFBVV95cUxQOG9fdE5KdklHdFhhbG9OdjBKRTB0UUJJY2dPWDBZTi02SzhlRGlwV2dtZ0dUZnFZNUtuMU5Tb3VqMWRHMWFWR1ZfczhVaHNvUVB1WTFHVFFKMnJsbjlZZG8tRGxiQ3lCTHFpWlFCU19ReUFjTDdqUnNKWHlSZFdEQ19maXJpY0NEYzhkVlNNT2JJN2h6VjQ3cjVNNUJ0Y1hnUFZZSEZLTnVVZmRDTTZuVkphbTR6WW5XMEJTSXRocjk1UjhhUEJlTi1MZk5DZw?oc=5",
-            "date": "2026-12-25T14:09+05:00"
+            "link": "https://news.google.com/rss/articles/CBMiwAFBVV95cUxNYTBPeXgzN2JqOXZvMVU0Q2xUSWtFSVVPU1lLcERoUUR4eHlDQWliLTJIdklXeUlZd1lXV2U3cTV3RGphY2hLdGRYRll1Nm8yNVBhT1dNU2U2Nm55NktzNHdrQmI3WHRfS1pTQ2U2ZFpiazhRODBRY1VIeEF2cXdmWmV3c1dhbXo2Q3lGeEI1TmUyazFsTVhZdHhsS04tQXdQRlFVMXFjNnZtOWkwVUZOaWlMR1QzckZMTlBXNzVuVEI?oc=5",
+            "date": "2026-12-27T12:39+05:00"
           },
           {
-            "title": "Страховые выплаты продавцам Ozon за год составят около 13,7 млрд рублей",
-            "source": "TKS.RU",
-            "link": "https://news.google.com/rss/articles/CBMivgFBVV95cUxNRGZ2OGdQZEVRZ3BGMlYxQkZ0VTk2OG9iMzVvMkliQVZ1VXNZcFQzeWhEWGNCSks4azY0OHBGYjd2VVR5cE1TaUFyM0JhZF9BQVd3Y0gyRXJqcmNCSDlpX3ROMENqTnUyMUphNDlYd1FqR1JjdXAtdHpuVnEyRDl6bzNIcUg0NDNKOUNEWHVkaFIwdzlNelRZVHVtN0wwSTA2cXpTYjF6ZDM1amczZHVhOVhDVFN2UnFtd3k1RHdn?oc=5",
-            "date": "2026-12-23T15:40+05:00"
+            "title": "Заказы на Ozon и AliExpress отменяют и просят перезаказать тот же товар дороже",
+            "source": "AppleInsider.ru",
+            "link": "https://news.google.com/rss/articles/CBMiwwFBVV95cUxQX1BHSGhBamk4czRQVS11UVhEdXhVRGkzeERzOUViQVcwRGxEbm5JVHNWTWs4Z2dYNVFITld6Sm5udDl2bjAycFhNSU5XTjd2N191d2ZvOTZzQ0NiUVd5V2tQYzdsb2VpVTk0VGE2eml1aV9GS0twS1J5UDVjNHlPWWFBSmxEbDRXcmx4bFJjc0tPZEtJZVh1ajBOSWs1UnlhcG9KMURtVWhmMjRUM21IeElNZmpuMndSVDJOY0t4REN4Nnc?oc=5",
+            "date": "2026-12-26T21:07+05:00"
           },
           {
-            "title": "МойСклад сравнил, как летние сбои повлияли на продавцов Wildberries и Ozon",
-            "source": "E-pepper",
-            "link": "https://news.google.com/rss/articles/CBMiqgFBVV95cUxPY1VHWFY2TmltU3VqMk1pUmFrd0dUdnBTTEdqYlM4OEZJRTlHVHRlZVVvTGo3R0FwTzF3ZFVCRlZXRDYzYWZyVkIxNms1WDZ4UEQxVVN6UEk5ckVwQjdhQVYzQnIwZC05Y195WXUzN2QxRDZkRFV1ZzBnblVnbU53R3BPbFRaUHdmT01teS1DWlY4ZGh6MnMyYi1RTVp2em8wY1JVVk9Vc0VUUQ?oc=5",
-            "date": "2026-12-23T04:52+05:00"
+            "title": "Продавцы на Ozon не отправляют заказы из Китая из-за НДС",
+            "source": "Код.ру",
+            "link": "https://news.google.com/rss/articles/CBMiTkFVX3lxTE4zWkI5c1ZXOV9SdmhnODBsbHZ0c2NyZWk4WVR5U3lVbkIwZDhYZVZfR2dHSmtPZloxQ1pUQzc3a3hTYmgtXzY3dDRyNXgzQQ?oc=5",
+            "date": "2026-12-26T15:37+05:00"
           }
         ]
       }
     ]
   },
-  "updated_at": "2026-12-26T14:21+05:00",
+  "updated_at": "2026-12-27T14:45+05:00",
   "errors": []
 }
