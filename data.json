@@ -1,33 +1,33 @@
 {
   "rates": {
-    "date": "2026-12-30",
+    "date": "2026-12-31",
     "source": "ЦБ РФ (cbr-xml-daily.ru)",
     "items": [
       {
         "code": "CNY",
         "name": "Юань",
-        "value": 12.2955,
-        "previous": 12.264,
-        "change": 0.0315
+        "value": 12.4264,
+        "previous": 12.2955,
+        "change": 0.1309
       },
       {
         "code": "USD",
         "name": "Доллар",
-        "value": 82.081,
-        "previous": 81.9726,
-        "change": 0.1084
+        "value": 83.0028,
+        "previous": 82.081,
+        "change": 0.9218
       },
       {
         "code": "EUR",
         "name": "Евро",
-        "value": 87.6379,
-        "previous": 87.6697,
-        "change": -0.0318
+        "value": 88.4976,
+        "previous": 87.6379,
+        "change": 0.8597
       }
     ]
   },
   "checked": {
-    "rates": "2026-12-30T15:13+05:00",
+    "rates": "2026-12-31T15:06+05:00",
     "news": "2026-12-30T15:13+05:00"
   },
   "news": {
@@ -83,6 +83,8 @@
       }
     ]
   },
-  "updated_at": "2026-12-30T15:13+05:00",
-  "errors": []
+  "updated_at": "2026-12-31T15:06+05:00",
+  "errors": [
+    "news: HTTP Error 429: Too Many Requests"
+  ]
 }
